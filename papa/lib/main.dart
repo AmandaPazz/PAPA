@@ -1,11 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+// Importa o pacote que lê o arquivo .env
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-// Importamos o arquivo da tela que acabamos de criar na pasta screens.
 import 'screens/home_screen.dart';
 
-// A função main() é a porta de entrada do aplicativo.
-// O Flutter sempre procura essa função para começar a rodar o app.
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 1. Carrega o arquivo .env para a memória do aplicativo
+  await dotenv.load(fileName: ".env");
+
+  // 2. Inicializa o Supabase lendo as variáveis de ambiente sem hardcode
+  // O símbolo "!" no final garante ao Flutter que a variável não será nula
+  await Supabase.initialize(
+    url: dotenv.env['SUPABASE_URL']!,
+    anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+  );
+
   runApp(const MeuApp());
 }
 
@@ -14,16 +26,10 @@ class MeuApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      // O title define o nome do aplicativo (aparece quando minimizamos o app no celular).
-      title: 'Projeto Papa',
-
-      // Remove aquela faixa vermelha com a palavra "DEBUG" que fica no canto superior direito.
+    return const MaterialApp(
       debugShowCheckedModeBanner: false,
-
-      // A propriedade "home" define qual é a primeira tela que o aplicativo vai mostrar.
-      // Aqui nós conectamos com a HomeScreen que criamos no Passo A.
-      home: const HomeScreen(),
+      title: 'Projeto Papa',
+      home: HomeScreen(),
     );
   }
 }
