@@ -1,82 +1,101 @@
 import 'package:flutter/material.dart';
-// Importamos o Supabase para podermos conversar com o banco de dados
+// Importamos o pacote do Supabase para comunicação com o banco
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  // 1. Criamos a função que vai buscar os dados no Supabase.
-  // Usamos "Future" porque a resposta não é imediata, ela vem do futuro (depende da internet).
-  Future<String> testarConexao() async {
-    try {
-      // Retiramos o .single() e deixamos apenas o .limit(1).
-      // Agora o Supabase vai nos devolver uma LISTA (que pode estar vazia ou ter 1 item).
-      final resposta = await Supabase.instance.client
-          .from('teste')
-          .select('mensagem')
-          .limit(1);
+  // 1. Função assíncrona para buscar os dados na tabela oficial
+  Future<List<dynamic>> buscarProblemas() async {
+    // Apontamos para a tabela 'problems' criada pelo seu schema
+    // e pedimos para trazer apenas as colunas title, difficulty e topic
+    final resposta = await Supabase.instance.client
+        .from('problems')
+        .select('title, difficulty, topic');
 
-      // Verificamos se a lista veio vazia (zero linhas).
-      // Isso evita o erro de JSON e nos dá uma mensagem amigável.
-      if (resposta.isEmpty) {
-        return "Nenhuma mensagem encontrada. Verifique se a tabela tem dados ou se o RLS está bloqueando.";
-      }
-
-      // Como sabemos que a lista não está vazia, pegamos o primeiro item (posição 0)
-      // e extraímos a coluna 'mensagem'.
-      return resposta[0]['mensagem'] as String;
-    } catch (erro) {
-      // Se qualquer outro erro bizarro acontecer, nós o capturamos aqui
-      return "Erro técnico: $erro";
-    }
+    // Retornamos a lista de problemas recebida
+    return resposta;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Center(
-        // 2. O FutureBuilder é o componente que gerencia a nossa função assíncrona.
-        child: FutureBuilder<String>(
-          future: testarConexao(), // Dizemos a ele qual função ele deve esperar
-          builder: (context, snapshot) {
-            // Estado A: O aplicativo ainda está esperando a resposta da internet
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const CircularProgressIndicator(color: Colors.white);
-            }
+      // Adicionamos uma barra superior para deixar com cara de app real
+      appBar: AppBar(
+        title: const Text('PAPA - Lista de Problemas'),
+        backgroundColor: Colors.grey[900],
+        foregroundColor: Colors.white,
+      ),
+      body: FutureBuilder<List<dynamic>>(
+        // Conectamos o construtor à nossa função de busca
+        future: buscarProblemas(),
+        builder: (context, snapshot) {
+          // Estado A: Carregando (aguardando a internet)
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            );
+          }
 
-            // Estado B: Deu algum erro na conexão (ex: chaves erradas ou sem internet)
-            if (snapshot.hasError) {
-              return Padding(
+          // Estado B: Erro (falha na conexão ou bloqueio de permissão)
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: Text(
-                  'Erro de conexão:\n${snapshot.error}',
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 18),
+                  'Erro ao conectar:\n${snapshot.error}',
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 16),
                   textAlign: TextAlign.center,
                 ),
-              );
-            }
-
-            // Estado C: Sucesso! Os dados chegaram perfeitamente.
-            // Extraímos a mensagem (se por acaso vier nula, usamos um texto padrão)
-            final mensagemDoBanco =
-                snapshot.data ?? 'Nenhuma mensagem encontrada.';
-
-            return Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Text(
-                mensagemDoBanco,
-                style: const TextStyle(
-                  color:
-                      Colors.greenAccent, // Verde para comemorarmos o sucesso!
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
               ),
             );
-          },
-        ),
+          }
+
+          final problemas = snapshot.data;
+
+          // Estado C: Conectou, mas a tabela está vazia
+          if (problemas == null || problemas.isEmpty) {
+            return const Center(
+              child: Text(
+                'Nenhum problema encontrado no banco de dados.',
+                style: TextStyle(color: Colors.white, fontSize: 18),
+              ),
+            );
+          }
+
+          // Estado D: Sucesso! Vamos desenhar uma lista (ListView) com os dados.
+          return ListView.builder(
+            itemCount: problemas.length,
+            itemBuilder: (context, index) {
+              final problema =
+                  problemas[index]; // Pega o problema atual da lista
+
+              // O Card cria um retângulo visual elegante para cada item
+              return Card(
+                color: Colors.grey[850],
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: ListTile(
+                  // Exibe o título do problema (ex: "Jogo das Conchas")
+                  title: Text(
+                    problema['title'] ?? 'Sem título',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                  // Exibe o tópico e a dificuldade como subtítulo
+                  subtitle: Text(
+                    'Tópico: ${problema['topic']} | Nível: ${problema['difficulty']}',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  leading: const Icon(Icons.code, color: Colors.greenAccent),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
