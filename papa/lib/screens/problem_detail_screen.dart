@@ -27,8 +27,6 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   static const Color _textMuted = Color(0xFF475569);
   static const Color _textSubtle = Color(0xFF64748B);
   static const Color _borderLight = Color(0xFFE2E8F0);
-  static const Color _terminalBg = Color(0xFF111827);
-  static const Color _terminalOrange = Color(0xFFFF6B4A);
 
   // Cores de dificuldade (easy -> verde, medium -> amarelo, hard -> vermelho)
   static const Color _easyGreen = Color(0xFF16A34A);
@@ -157,38 +155,6 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
     }).toList();
   }
 
-  // Retorna as linhas do bloco de código estilizado de acordo com o problema
-  List<_CodeLine> _getCodeLinesForProblem(Map<String, dynamic> problem) {
-    final id = problem['id'];
-    final title = (problem['title'] ?? '').toString().toLowerCase();
-
-    if (id == 1 || title.contains('cerca') || title.contains('cercado')) {
-      return const [
-        _CodeLine('largura = maxX - minX'),
-        _CodeLine('altura = maxY - minY'),
-        _CodeLine('lado = max(largura, altura)', isHighlighted: true),
-      ];
-    } else if (id == 2 || title.contains('leite')) {
-      return const [
-        _CodeLine('espacoLivre = capDestino - leiteDestino'),
-        _CodeLine('transferir = min(leiteOrigem, espacoLivre)'),
-        _CodeLine('leiteDestino += transferir', isHighlighted: true),
-      ];
-    } else if (id == 3 || title.contains('concha')) {
-      return const [
-        _CodeLine('se (pedrinha == a) pedrinha = b'),
-        _CodeLine('senao se (pedrinha == b) pedrinha = a'),
-        _CodeLine('se (palpite == pedrinha) pontos++', isHighlighted: true),
-      ];
-    }
-
-    return const [
-      _CodeLine('largura = maxX - minX'),
-      _CodeLine('altura = maxY - minY'),
-      _CodeLine('lado = max(largura, altura)', isHighlighted: true),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -233,7 +199,6 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
     ].join(' • ');
 
     final steps = _parseLogicSteps(problem['logic']?.toString());
-    final codeLines = _getCodeLinesForProblem(problem);
 
     return Column(
       children: [
@@ -339,7 +304,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                         'RESUMO DO PROBLEMA',
                         style: GoogleFonts.poppins(
                           color: _primaryBlue,
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.4,
                         ),
@@ -427,7 +392,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                         final step = steps[index];
                         return Padding(
                           padding: EdgeInsets.only(
-                            bottom: index == steps.length - 1 ? 18 : 14,
+                            bottom: index == steps.length - 1 ? 0 : 14,
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -492,41 +457,6 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                           ),
                         );
                       }),
-
-                      // Bloco de Código Estilizado (formato terminal escuro)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _terminalBg,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: codeLines.map((line) {
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2.5),
-                              child: Text(
-                                line.code,
-                                style: TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 13,
-                                  height: 1.4,
-                                  fontWeight: line.isHighlighted
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: line.isHighlighted
-                                      ? _terminalOrange
-                                      : const Color(0xFFE2E8F0),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -832,13 +762,6 @@ class _LogicStep {
   final String? subtitle;
 
   const _LogicStep({required this.title, this.subtitle});
-}
-
-class _CodeLine {
-  final String code;
-  final bool isHighlighted;
-
-  const _CodeLine(this.code, {this.isHighlighted = false});
 }
 
 /// Ícone de barras de sinal (nível de dificuldade) do badge "Bronze"
