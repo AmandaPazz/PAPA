@@ -793,7 +793,7 @@ enum _RobotMood {
 }
 
 /// Ilustração vetorial do mascote robô do PAPA fiel aos 3 estados do Figma
-class _RobotIllustration extends StatelessWidget {
+class _RobotIllustration extends StatefulWidget {
   final _RobotMood mood;
   final double width;
   final double height;
@@ -805,21 +805,113 @@ class _RobotIllustration extends StatelessWidget {
   });
 
   @override
+  State<_RobotIllustration> createState() => _RobotIllustrationState();
+}
+
+class _RobotIllustrationState extends State<_RobotIllustration>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _setupAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RobotIllustration oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mood != widget.mood) {
+      _setupAnimation();
+    }
+  }
+
+  void _setupAnimation() {
+    if (widget.mood == _RobotMood.sadHead) {
+      _controller ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2400),
+      )..repeat();
+    } else {
+      _controller?.dispose();
+      _controller = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  // Calcula a abertura vertical dos olhos: 2 piscadas rápidas + intervalo aberto
+  double _computeEyeOpenFactor(double t) {
+    // 1ª piscada rápida: t em [0.04, 0.12]
+    if (t >= 0.04 && t <= 0.12) {
+      final local = (t - 0.04) / 0.08; // 0 -> 1
+      final closeAmount = 1.0 - (2.0 * local - 1.0).abs(); // 0 -> 1 -> 0
+      return 1.0 - 0.88 * closeAmount;
+    }
+    // 2ª piscada rápida: t em [0.16, 0.24]
+    if (t >= 0.16 && t <= 0.24) {
+      final local = (t - 0.16) / 0.08; // 0 -> 1
+      final closeAmount = 1.0 - (2.0 * local - 1.0).abs(); // 0 -> 1 -> 0
+      return 1.0 - 0.88 * closeAmount;
+    }
+    // Intervalo com os olhos abertos no restante do ciclo
+    return 1.0;
+  }
+
+  // Calcula o piscar da bolinha da antena entre laranja (0.0) e branco (1.0)
+  double _computeAntennaBlinkFactor(double t) {
+    // Pisca 3 vezes por ciclo de 2.4s (a cada 800ms alterna entre laranja e branco)
+    final cycle = (t * 3.0) % 1.0;
+    return 1.0 - (2.0 * cycle - 1.0).abs();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      height: height,
-      child: CustomPaint(
-        painter: _RobotPainter(mood: mood),
-      ),
+    final controller = _controller;
+    if (controller == null) {
+      return SizedBox(
+        width: widget.width,
+        height: widget.height,
+        child: CustomPaint(
+          painter: _RobotPainter(mood: widget.mood),
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final t = controller.value;
+        return SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: CustomPaint(
+            painter: _RobotPainter(
+              mood: widget.mood,
+              eyeOpenFactor: _computeEyeOpenFactor(t),
+              antennaWhiteFactor: _computeAntennaBlinkFactor(t),
+            ),
+          ),
+        );
+      },
     );
   }
 }
 
 class _RobotPainter extends CustomPainter {
   final _RobotMood mood;
+  final double eyeOpenFactor;
+  final double antennaWhiteFactor;
 
-  _RobotPainter({required this.mood});
+  _RobotPainter({
+    required this.mood,
+    this.eyeOpenFactor = 1.0,
+    this.antennaWhiteFactor = 0.0,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1016,11 +1108,14 @@ class _RobotPainter extends CustomPainter {
       darkPaint,
     );
 
-    // 2. Bolinha laranja da antena
+    // 2. Bolinha da antena (pisca de laranja para branco na tela de erro)
+    final Paint antennaPaint = Paint()
+      ..color = Color.lerp(accentOrange, Colors.white, antennaWhiteFactor)!
+      ..style = PaintingStyle.fill;
     canvas.drawCircle(
       Offset(cx, h * 0.135),
       w * 0.062,
-      orangePaint,
+      antennaPaint,
     );
 
     // 3. Pontinhos de pensamento no estado Loading (Imagem 2)
@@ -1085,16 +1180,33 @@ class _RobotPainter extends CustomPainter {
     );
     canvas.drawRRect(visorRect, darkPaint);
 
-    // 7. Olhos brancos
+    // 7. Olhos brancos (com suporte à animação de piscar na tela de erro)
     final double eyeY = h * 0.52;
-    canvas.drawCircle(
-      Offset(cx - w * 0.135, eyeY),
-      w * 0.048,
+    final double eyeDiameter = w * 0.096;
+    final double eyeHeight = (eyeDiameter * eyeOpenFactor).clamp(
+      h * 0.018,
+      eyeDiameter,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(cx - w * 0.135, eyeY),
+          width: eyeDiameter,
+          height: eyeHeight,
+        ),
+        Radius.circular(eyeDiameter * 0.5),
+      ),
       whitePaint,
     );
-    canvas.drawCircle(
-      Offset(cx + w * 0.135, eyeY),
-      w * 0.048,
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(cx + w * 0.135, eyeY),
+          width: eyeDiameter,
+          height: eyeHeight,
+        ),
+        Radius.circular(eyeDiameter * 0.5),
+      ),
       whitePaint,
     );
 
@@ -1144,6 +1256,8 @@ class _RobotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RobotPainter oldDelegate) {
-    return oldDelegate.mood != mood;
+    return oldDelegate.mood != mood ||
+        oldDelegate.eyeOpenFactor != eyeOpenFactor ||
+        oldDelegate.antennaWhiteFactor != antennaWhiteFactor;
   }
 }
