@@ -827,7 +827,8 @@ class _RobotIllustrationState extends State<_RobotIllustration>
   }
 
   void _setupAnimation() {
-    if (widget.mood == _RobotMood.sadHead) {
+    if (widget.mood == _RobotMood.sadHead ||
+        widget.mood == _RobotMood.thinkingHead) {
       _controller ??= AnimationController(
         vsync: this,
         duration: const Duration(milliseconds: 2400),
@@ -893,7 +894,12 @@ class _RobotIllustrationState extends State<_RobotIllustration>
             painter: _RobotPainter(
               mood: widget.mood,
               eyeOpenFactor: _computeEyeOpenFactor(t),
-              antennaWhiteFactor: _computeAntennaBlinkFactor(t),
+              antennaWhiteFactor: widget.mood == _RobotMood.sadHead
+                  ? _computeAntennaBlinkFactor(t)
+                  : 0.0,
+              thinkingProgress: widget.mood == _RobotMood.thinkingHead
+                  ? (t * 2.0) % 1.0
+                  : 0.0,
             ),
           ),
         );
@@ -906,11 +912,13 @@ class _RobotPainter extends CustomPainter {
   final _RobotMood mood;
   final double eyeOpenFactor;
   final double antennaWhiteFactor;
+  final double thinkingProgress;
 
   _RobotPainter({
     required this.mood,
     this.eyeOpenFactor = 1.0,
     this.antennaWhiteFactor = 0.0,
+    this.thinkingProgress = 0.0,
   });
 
   @override
@@ -1118,18 +1126,30 @@ class _RobotPainter extends CustomPainter {
       antennaPaint,
     );
 
-    // 3. Pontinhos de pensamento no estado Loading (Imagem 2)
+    // 3. Bolinhas de pensamento subindo na diagonal e aumentando até sumir (Loading)
     if (mood == _RobotMood.thinkingHead) {
-      canvas.drawCircle(
-        Offset(cx + w * 0.285, h * 0.25),
-        w * 0.023,
-        orangePaint,
-      );
-      canvas.drawCircle(
-        Offset(cx + w * 0.355, h * 0.18),
-        w * 0.036,
-        orangePaint,
-      );
+      final Offset startPos = Offset(cx + w * 0.255, h * 0.28);
+      final Offset endPos = Offset(cx + w * 0.365, h * 0.17);
+      final double maxRadius = w * 0.036;
+
+      for (int i = 0; i < 2; i++) {
+        final double phase = (thinkingProgress + i * 0.5) % 1.0;
+        final Offset center = Offset.lerp(startPos, endPos, phase)!;
+
+        // Cresce progressivamente até 85% do trajeto e depois some no topo
+        final double growth = (phase / 0.85).clamp(0.0, 1.0);
+        final double fadeOut = phase <= 0.85
+            ? 1.0
+            : 1.0 - ((phase - 0.85) / 0.15).clamp(0.0, 1.0);
+
+        final double radius = maxRadius * growth * fadeOut;
+        if (radius > 0.2) {
+          final Paint bubblePaint = Paint()
+            ..color = accentOrange.withValues(alpha: fadeOut)
+            ..style = PaintingStyle.fill;
+          canvas.drawCircle(center, radius, bubblePaint);
+        }
+      }
     }
 
     // 4. Orelhas laterais escuras em formato pílula
@@ -1258,6 +1278,7 @@ class _RobotPainter extends CustomPainter {
   bool shouldRepaint(covariant _RobotPainter oldDelegate) {
     return oldDelegate.mood != mood ||
         oldDelegate.eyeOpenFactor != eyeOpenFactor ||
-        oldDelegate.antennaWhiteFactor != antennaWhiteFactor;
+        oldDelegate.antennaWhiteFactor != antennaWhiteFactor ||
+        oldDelegate.thinkingProgress != thinkingProgress;
   }
 }
