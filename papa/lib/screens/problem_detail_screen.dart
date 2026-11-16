@@ -107,17 +107,11 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   }
 
   // Extrai os passos numerados da coluna 'logic' do banco
-  List<_LogicStep> _parseLogicSteps(String? rawLogic) {
+  List<String> _parseLogicSteps(String? rawLogic) {
     if (rawLogic == null || rawLogic.trim().isEmpty) {
-      return [
-        const _LogicStep(
-          title: 'Encontre os limites externos',
-          subtitle: 'Pegue o menor X, maior X, menor Y e maior Y.',
-        ),
-        const _LogicStep(
-          title: 'Calcule largura e altura totais',
-          subtitle: 'Subtraia os extremos de cada eixo.',
-        ),
+      return const [
+        'Encontre os limites externos: pegue o menor X, maior X, menor Y e maior Y.',
+        'Calcule largura e altura totais: subtraia os extremos de cada eixo.',
       ];
     }
 
@@ -131,27 +125,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
 
     return lines.map((line) {
       // Remove prefixos como "1. ", "2) ", "- "
-      final cleaned = line.replaceFirst(RegExp(r'^(\d+[\.\)\-]\s*|\-\s*)'), '');
-
-      // Se a frase tiver dois-pontos ou vírgula separando ideia central e detalhe,
-      // divide em título em negrito e subtítulo explicativo como no Figma
-      final colonIndex = cleaned.indexOf(':');
-      if (colonIndex > 0 && colonIndex < cleaned.length - 1) {
-        return _LogicStep(
-          title: cleaned.substring(0, colonIndex).trim(),
-          subtitle: cleaned.substring(colonIndex + 1).trim(),
-        );
-      }
-
-      final commaIndex = cleaned.indexOf(',');
-      if (commaIndex > 12 && commaIndex < 48 && commaIndex < cleaned.length - 1) {
-        return _LogicStep(
-          title: cleaned.substring(0, commaIndex).trim(),
-          subtitle: cleaned.substring(commaIndex + 1).trim(),
-        );
-      }
-
-      return _LogicStep(title: cleaned, subtitle: null);
+      return line.replaceFirst(RegExp(r'^(\d+[\.\)\-]\s*|\-\s*)'), '');
     }).toList();
   }
 
@@ -389,7 +363,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
 
                       // Passos sequenciais numerados em círculos azuis
                       ...List.generate(steps.length, (index) {
-                        final step = steps[index];
+                        final stepText = steps[index];
                         return Padding(
                           padding: EdgeInsets.only(
                             bottom: index == steps.length - 1 ? 0 : 14,
@@ -417,40 +391,15 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      step.title,
-                                      textAlign: TextAlign.justify,
-                                      style: step.subtitle != null
-                                          ? GoogleFonts.poppins(
-                                              color: _textDark,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                              height: 1.35,
-                                            )
-                                          : GoogleFonts.inter(
-                                              color: _textDark,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w400,
-                                              height: 1.35,
-                                            ),
-                                    ),
-                                    if (step.subtitle != null) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        step.subtitle!,
-                                        textAlign: TextAlign.justify,
-                                        style: GoogleFonts.inter(
-                                          color: _textMuted,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w400,
-                                          height: 1.35,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
+                                child: Text(
+                                  stepText,
+                                  textAlign: TextAlign.justify,
+                                  style: GoogleFonts.inter(
+                                    color: _textDark,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.35,
+                                  ),
                                 ),
                               ),
                             ],
@@ -756,13 +705,6 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
 // =============================================================================
 // COMPONENTES AUXILIARES DE UI E ILUSTRAÇÕES VETORIAIS
 // =============================================================================
-
-class _LogicStep {
-  final String title;
-  final String? subtitle;
-
-  const _LogicStep({required this.title, this.subtitle});
-}
 
 /// Ícone de barras de sinal (nível de dificuldade) do badge "Bronze"
 /// Muda de cor conforme a dificuldade: verde (easy), amarelo (medium), vermelho (hard)
