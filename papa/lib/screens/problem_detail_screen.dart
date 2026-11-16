@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -811,6 +813,7 @@ class _RobotIllustration extends StatefulWidget {
 class _RobotIllustrationState extends State<_RobotIllustration>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
+  final Stopwatch _stopwatch = Stopwatch();
 
   @override
   void initState() {
@@ -827,20 +830,18 @@ class _RobotIllustrationState extends State<_RobotIllustration>
   }
 
   void _setupAnimation() {
-    if (widget.mood == _RobotMood.sadHead ||
-        widget.mood == _RobotMood.thinkingHead) {
-      _controller ??= AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 2400),
-      )..repeat();
-    } else {
-      _controller?.dispose();
-      _controller = null;
-    }
+    _stopwatch
+      ..reset()
+      ..start();
+    _controller ??= AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..repeat();
   }
 
   @override
   void dispose() {
+    _stopwatch.stop();
     _controller?.dispose();
     super.dispose();
   }
@@ -887,6 +888,33 @@ class _RobotIllustrationState extends State<_RobotIllustration>
       animation: controller,
       builder: (context, _) {
         final t = controller.value;
+        final double elapsedSec = _stopwatch.elapsedMilliseconds / 1000.0;
+
+        double fullBodyThinkTransition = 0.0;
+        double fullBodyArmWave = 0.0;
+        double fullBodyHeadScratch = 0.0;
+        double thinkingProgress = 0.0;
+
+        if (widget.mood == _RobotMood.happyFullBody) {
+          if (elapsedSec < 3.0) {
+            // Primeiros 3s: balança o braço levantado apontando para a lógica
+            fullBodyThinkTransition = 0.0;
+            fullBodyArmWave = math.sin(elapsedSec * math.pi * 3.0);
+          } else if (elapsedSec < 3.5) {
+            // Transição suave (0.5s) inclinando a cabeça e levando a mão à cabeça
+            final raw = ((elapsedSec - 3.0) / 0.5).clamp(0.0, 1.0);
+            fullBodyThinkTransition = Curves.easeInOut.transform(raw);
+          } else {
+            // A partir daí fica pensando em loop contínuo
+            fullBodyThinkTransition = 1.0;
+            final thinkSec = elapsedSec - 3.5;
+            fullBodyHeadScratch = math.sin(thinkSec * math.pi * 4.5);
+            thinkingProgress = (thinkSec / 1.2) % 1.0;
+          }
+        } else if (widget.mood == _RobotMood.thinkingHead) {
+          thinkingProgress = (t * 2.0) % 1.0;
+        }
+
         return SizedBox(
           width: widget.width,
           height: widget.height,
@@ -897,9 +925,10 @@ class _RobotIllustrationState extends State<_RobotIllustration>
               antennaWhiteFactor: widget.mood == _RobotMood.sadHead
                   ? _computeAntennaBlinkFactor(t)
                   : 0.0,
-              thinkingProgress: widget.mood == _RobotMood.thinkingHead
-                  ? (t * 2.0) % 1.0
-                  : 0.0,
+              thinkingProgress: thinkingProgress,
+              fullBodyThinkTransition: fullBodyThinkTransition,
+              fullBodyArmWave: fullBodyArmWave,
+              fullBodyHeadScratch: fullBodyHeadScratch,
             ),
           ),
         );
@@ -913,12 +942,18 @@ class _RobotPainter extends CustomPainter {
   final double eyeOpenFactor;
   final double antennaWhiteFactor;
   final double thinkingProgress;
+  final double fullBodyThinkTransition;
+  final double fullBodyArmWave;
+  final double fullBodyHeadScratch;
 
   _RobotPainter({
     required this.mood,
     this.eyeOpenFactor = 1.0,
     this.antennaWhiteFactor = 0.0,
     this.thinkingProgress = 0.0,
+    this.fullBodyThinkTransition = 0.0,
+    this.fullBodyArmWave = 0.0,
+    this.fullBodyHeadScratch = 0.0,
   });
 
   @override
@@ -948,8 +983,44 @@ class _RobotPainter extends CustomPainter {
     final double h = size.height;
 
     if (mood == _RobotMood.happyFullBody) {
-      // Versão de corpo inteiro ("Como pensar na lógica" - Imagem 1)
+      // Versão de corpo inteiro ("Como pensar na lógica")
       final double cx = w * 0.43;
+
+      // 0. Bolinhas de pensamento subindo na diagonal após entrar no estado pensativo
+      if (fullBodyThinkTransition > 0.6) {
+        final double bubbleVisibility =
+            ((fullBodyThinkTransition - 0.6) / 0.4).clamp(0.0, 1.0);
+        final Offset startPos = Offset(cx + w * 0.25, h * 0.20);
+        final Offset endPos = Offset(cx + w * 0.41, h * 0.05);
+        final double maxRadius = w * 0.033;
+
+        for (int i = 0; i < 2; i++) {
+          final double phase = (thinkingProgress + i * 0.5) % 1.0;
+          final Offset center = Offset.lerp(startPos, endPos, phase)!;
+
+          final double growth = (phase / 0.85).clamp(0.0, 1.0);
+          final double fadeOut = phase <= 0.85
+              ? 1.0
+              : 1.0 - ((phase - 0.85) / 0.15).clamp(0.0, 1.0);
+
+          final double radius = maxRadius * growth * fadeOut;
+          if (radius > 0.2) {
+            final Paint bubblePaint = Paint()
+              ..color = accentOrange.withValues(
+                alpha: (fadeOut * bubbleVisibility).clamp(0.0, 1.0),
+              )
+              ..style = PaintingStyle.fill;
+            canvas.drawCircle(center, radius, bubblePaint);
+          }
+        }
+      }
+
+      // Grupo da cabeça (inclina levemente para a direita ao pensar)
+      canvas.save();
+      final Offset headPivot = Offset(cx, h * 0.42);
+      canvas.translate(headPivot.dx, headPivot.dy);
+      canvas.rotate(0.14 * fullBodyThinkTransition);
+      canvas.translate(-headPivot.dx, -headPivot.dy);
 
       // 1. Haste da antena e bolinha laranja no topo
       canvas.drawRRect(
@@ -969,7 +1040,7 @@ class _RobotPainter extends CustomPainter {
         orangePaint,
       );
 
-      // 2. Cabeça azul arredondada (sem orelhas laterais, fiel à Imagem 1)
+      // 2. Cabeça azul arredondada
       final RRect headRect = RRect.fromRectAndRadius(
         Rect.fromCenter(
           center: Offset(cx, h * 0.315),
@@ -991,31 +1062,58 @@ class _RobotPainter extends CustomPainter {
       );
       canvas.drawRRect(visorRect, darkPaint);
 
-      // 4. Olhos claros e sorriso laranja dentro do visor
-      canvas.drawCircle(
-        Offset(cx - w * 0.095, h * 0.288),
-        w * 0.033,
+      // 4. Olhos claros (piscando) e boca (sorriso -> expressão séria ao pensar)
+      final double eyeDiameter = w * 0.066;
+      final double eyeHeight = (eyeDiameter * eyeOpenFactor).clamp(
+        h * 0.012,
+        eyeDiameter,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(cx - w * 0.095, h * 0.288),
+            width: eyeDiameter,
+            height: eyeHeight,
+          ),
+          Radius.circular(eyeDiameter * 0.5),
+        ),
         whitePaint,
       );
-      canvas.drawCircle(
-        Offset(cx + w * 0.095, h * 0.288),
-        w * 0.033,
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(cx + w * 0.095, h * 0.288),
+            width: eyeDiameter,
+            height: eyeHeight,
+          ),
+          Radius.circular(eyeDiameter * 0.5),
+        ),
         whitePaint,
       );
 
-      final Path smilePath = Path()
-        ..moveTo(cx - w * 0.052, h * 0.322)
-        ..quadraticBezierTo(cx, h * 0.355, cx + w * 0.052, h * 0.322);
+      final double mouthStartY =
+          h * (0.322 + 0.008 * fullBodyThinkTransition);
+      final double mouthControlY =
+          h * (0.355 - 0.025 * fullBodyThinkTransition);
+      final Path mouthPath = Path()
+        ..moveTo(cx - w * 0.052, mouthStartY)
+        ..quadraticBezierTo(cx, mouthControlY, cx + w * 0.052, mouthStartY);
       canvas.drawPath(
-        smilePath,
+        mouthPath,
         Paint()
-          ..color = accentOrange
+          ..color = Color.lerp(
+            accentOrange,
+            eyeWhite,
+            fullBodyThinkTransition,
+          )!
           ..strokeWidth = w * 0.024
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round,
       );
 
-      // 5. Braços azuis (esquerdo caído curvo e direito acenando com mão redonda)
+      canvas.restore();
+
+      // 5. Braços azuis (desenhados antes do tronco para o ombro ficar atrás do corpo)
       final Paint armStrokePaint = Paint()
         ..color = robotBlue
         ..strokeWidth = w * 0.074
@@ -1034,19 +1132,47 @@ class _RobotPainter extends CustomPainter {
         );
       canvas.drawPath(leftArmPath, armStrokePaint);
 
+      final Offset pointingControl = Offset(
+        cx + w * 0.34,
+        h * 0.57 + h * 0.02 * fullBodyArmWave,
+      );
+      final Offset pointingHand = Offset(
+        cx + w * 0.44 + w * 0.025 * fullBodyArmWave,
+        h * 0.495 + h * 0.048 * fullBodyArmWave,
+      );
+
+      final Offset scratchingControl = Offset(
+        cx + w * 0.45,
+        h * 0.45 + h * 0.015 * fullBodyHeadScratch,
+      );
+      final Offset scratchingHand = Offset(
+        cx + w * 0.285,
+        h * 0.315 + h * 0.032 * fullBodyHeadScratch,
+      );
+
+      final Offset rightArmControl = Offset.lerp(
+        pointingControl,
+        scratchingControl,
+        fullBodyThinkTransition,
+      )!;
+      final Offset rightHandCenter = Offset.lerp(
+        pointingHand,
+        scratchingHand,
+        fullBodyThinkTransition,
+      )!;
+
       final Path rightArmPath = Path()
         ..moveTo(cx + w * 0.18, h * 0.57)
         ..quadraticBezierTo(
-          cx + w * 0.34,
-          h * 0.57,
-          cx + w * 0.43,
-          h * 0.50,
+          rightArmControl.dx,
+          rightArmControl.dy,
+          rightHandCenter.dx,
+          rightHandCenter.dy,
         );
       canvas.drawPath(rightArmPath, armStrokePaint);
 
-      // Mãozinha redonda na ponta do braço direito
       canvas.drawCircle(
-        Offset(cx + w * 0.44, h * 0.495),
+        rightHandCenter,
         w * 0.052,
         bluePaint,
       );
@@ -1279,6 +1405,9 @@ class _RobotPainter extends CustomPainter {
     return oldDelegate.mood != mood ||
         oldDelegate.eyeOpenFactor != eyeOpenFactor ||
         oldDelegate.antennaWhiteFactor != antennaWhiteFactor ||
-        oldDelegate.thinkingProgress != thinkingProgress;
+        oldDelegate.thinkingProgress != thinkingProgress ||
+        oldDelegate.fullBodyThinkTransition != fullBodyThinkTransition ||
+        oldDelegate.fullBodyArmWave != fullBodyArmWave ||
+        oldDelegate.fullBodyHeadScratch != fullBodyHeadScratch;
   }
 }
