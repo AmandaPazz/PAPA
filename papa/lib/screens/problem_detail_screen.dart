@@ -40,13 +40,25 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   }
 
   Future<Map<String, dynamic>> _fetchProblemDetails() async {
-    final response = await Supabase.instance.client
-        .from('problems')
-        .select('id, title, summary, topic, difficulty, logic, contest, year')
-        .eq('id', widget.problemId)
-        .single();
+    try {
+      final response = await Supabase.instance.client
+          .from('problems')
+          .select(
+            'id, title, summary, topic, difficulty, logic, contest, year, questions(id)',
+          )
+          .eq('id', widget.problemId)
+          .single();
 
-    return response;
+      return response;
+    } catch (_) {
+      final response = await Supabase.instance.client
+          .from('problems')
+          .select('id, title, summary, topic, difficulty, logic, contest, year')
+          .eq('id', widget.problemId)
+          .single();
+
+      return response;
+    }
   }
 
   void _retryFetch() {
@@ -165,14 +177,22 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
     final String contest = (problem['contest'] ?? '').toString().trim();
     final String year = (problem['year'] ?? '').toString().trim();
 
+    final steps = _parseLogicSteps(problem['logic']?.toString());
+
+    final dynamic rawQuestions = problem['questions'];
+    final int questionCount = (rawQuestions is List && rawQuestions.isNotEmpty)
+        ? rawQuestions.length
+        : (steps.isNotEmpty ? steps.length : 3);
+    final String questionsLabel = questionCount == 1
+        ? '1 pergunta de lógica'
+        : '$questionCount perguntas de lógica';
+
     final String sourceDetails = [
       'USACO Bronze',
       if (contest.isNotEmpty || year.isNotEmpty)
         [contest, year].where((s) => s.isNotEmpty).join(' '),
-      '3 perguntas de lógica',
+      questionsLabel,
     ].join(' • ');
-
-    final steps = _parseLogicSteps(problem['logic']?.toString());
 
     return Column(
       children: [
