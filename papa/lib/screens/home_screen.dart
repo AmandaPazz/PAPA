@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 // Importamos o pacote do Supabase para comunicação com o banco
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'quiz_screen.dart'; // TEMPORÁRIO (quiz)
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -11,7 +13,7 @@ class HomeScreen extends StatelessWidget {
     // e pedimos para trazer apenas as colunas title, difficulty e topic
     final resposta = await Supabase.instance.client
         .from('problems')
-        .select('title, difficulty, topic');
+        .select('id, title, difficulty, topic'); // TEMPORÁRIO (quiz): id
 
     // Retornamos a lista de problemas recebida
     return resposta;
@@ -91,6 +93,15 @@ class HomeScreen extends StatelessWidget {
                     style: const TextStyle(color: Colors.white70),
                   ),
                   leading: const Icon(Icons.code, color: Colors.greenAccent),
+                  // TEMPORÁRIO (quiz): abre o quiz do problema para testes
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => QuizScreen(
+                        problemId: (problema['id'] as num).toInt(),
+                        problemTitle: problema['title'] ?? 'Quiz',
+                      ),
+                    ),
+                  ),
                 ),
               );
             },
