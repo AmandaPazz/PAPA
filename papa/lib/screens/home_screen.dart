@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 // Importamos o pacote do Supabase para comunicação com o banco
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'quiz_screen.dart'; // TEMPORÁRIO (quiz)
+import 'problem_detail_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -10,10 +10,11 @@ class HomeScreen extends StatelessWidget {
   // 1. Função assíncrona para buscar os dados na tabela oficial
   Future<List<dynamic>> buscarProblemas() async {
     // Apontamos para a tabela 'problems' criada pelo seu schema
-    // e pedimos para trazer apenas as colunas title, difficulty e topic
+    // e pedimos para trazer as colunas id, title, difficulty e topic
     final resposta = await Supabase.instance.client
         .from('problems')
-        .select('id, title, difficulty, topic'); // TEMPORÁRIO (quiz): id
+        .select('id, title, difficulty, topic')
+        .order('id', ascending: true);
 
     // Retornamos a lista de problemas recebida
     return resposta;
@@ -78,6 +79,19 @@ class HomeScreen extends StatelessWidget {
                 color: Colors.grey[850],
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: ListTile(
+                  onTap: () {
+                    final int? problemId = (problema['id'] as num?)?.toInt();
+                    if (problemId != null) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ProblemDetailScreen(
+                            problemId: problemId,
+                          ),
+                        ),
+                      );
+                    }
+                  },
                   // Exibe o título do problema (ex: "Jogo das Conchas")
                   title: Text(
                     problema['title'] ?? 'Sem título',
@@ -93,14 +107,9 @@ class HomeScreen extends StatelessWidget {
                     style: const TextStyle(color: Colors.white70),
                   ),
                   leading: const Icon(Icons.code, color: Colors.greenAccent),
-                  // TEMPORÁRIO (quiz): abre o quiz do problema para testes
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => QuizScreen(
-                        problemId: (problema['id'] as num).toInt(),
-                        problemTitle: problema['title'] ?? 'Quiz',
-                      ),
-                    ),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: Colors.white54,
                   ),
                 ),
               );
