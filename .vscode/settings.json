@@ -1,0 +1,8 @@
+{
+  "dart.flutterSdkPath": "C:\\src\\flutter",
+  "terminal.integrated.cwd": "${workspaceFolder}/papa",
+  "terminal.integrated.env.windows": {
+    "PATH": "C:\\src\\flutter\\bin;C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.21.9-hotspot\\bin;${env:PATH}",
+    "JAVA_HOME": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.21.9-hotspot"
+  }
+}
