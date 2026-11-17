@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'quiz_screen.dart';
+
 class ProblemDetailScreen extends StatefulWidget {
   final int problemId;
 
@@ -49,7 +51,8 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
             'id, title, summary, topic, difficulty, logic, contest, year, questions(id)',
           )
           .eq('id', widget.problemId)
-          .single();
+          .single()
+          .timeout(const Duration(seconds: 8));
 
       return response;
     } catch (_) {
@@ -57,7 +60,8 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
           .from('problems')
           .select('id, title, summary, topic, difficulty, logic, contest, year')
           .eq('id', widget.problemId)
-          .single();
+          .single()
+          .timeout(const Duration(seconds: 8));
 
       return response;
     }
@@ -451,13 +455,13 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
             height: 52,
             child: ElevatedButton(
               onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Quiz do problema em breve!',
-                      style: GoogleFonts.inter(),
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => QuizScreen(
+                      problemId: id,
+                      problemTitle: title,
                     ),
-                    behavior: SnackBarBehavior.floating,
                   ),
                 );
               },
