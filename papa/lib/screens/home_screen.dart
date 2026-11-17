@@ -4,8 +4,21 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'problem_detail_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late Future<List<dynamic>> _problemasFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _problemasFuture = buscarProblemas();
+  }
 
   // 1. Função assíncrona para buscar os dados na tabela oficial
   Future<List<dynamic>> buscarProblemas() async {
@@ -32,7 +45,7 @@ class HomeScreen extends StatelessWidget {
       ),
       body: FutureBuilder<List<dynamic>>(
         // Conectamos o construtor à nossa função de busca
-        future: buscarProblemas(),
+        future: _problemasFuture,
         builder: (context, snapshot) {
           // Estado A: Carregando (aguardando a internet)
           if (snapshot.connectionState == ConnectionState.waiting) {
