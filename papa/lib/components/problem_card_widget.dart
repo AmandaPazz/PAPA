@@ -6,6 +6,7 @@ class ProblemCardWidget extends StatelessWidget {
   final Color statusBgColor;
   final String title;
   final String description;
+  final Color? backgroundColor;
   final VoidCallback? onTap;
 
   const ProblemCardWidget({
@@ -15,6 +16,7 @@ class ProblemCardWidget extends StatelessWidget {
     required this.statusBgColor,
     required this.title,
     required this.description,
+    this.backgroundColor,
     this.onTap,
   });
 
@@ -26,7 +28,8 @@ class ProblemCardWidget extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          // Fundo alterado para o mesmo tom do widget do robô (cinza claro suave)
+          color: backgroundColor ?? const Color(0xFFF9FAFB),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE5E7EB)),
         ),
