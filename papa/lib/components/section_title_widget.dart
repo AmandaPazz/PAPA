@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class SectionTitleWidget extends StatelessWidget {
   final String title;
@@ -8,10 +9,10 @@ class SectionTitleWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
+      style: GoogleFonts.poppins(
         fontSize: 18,
         fontWeight: FontWeight.w700,
-        color: Color(0xFF111827),
+        color: const Color(0xFF0F172A),
       ),
     );
   }

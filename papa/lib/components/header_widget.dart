@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'container_dot.dart';
 
 class HeaderWidget extends StatelessWidget {
@@ -12,7 +13,7 @@ class HeaderWidget extends StatelessWidget {
         // LOGO COMPLETA (Ícone + Texto integrados na imagem)
         Image.asset(
           'assets/images/logo_papa.png',
-          height: 36, // Ajuste a altura conforme necessário para o layout
+          height: 38,
           fit: BoxFit.contain,
           errorBuilder: (context, error, stackTrace) => Row(
             mainAxisSize: MainAxisSize.min,
@@ -20,7 +21,7 @@ class HeaderWidget extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0052FF),
+                  color: const Color(0xFF0047FF),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
@@ -29,37 +30,38 @@ class HeaderWidget extends StatelessWidget {
                   size: 24,
                 ),
               ),
-              const SizedBox(width: 12),
-              const Text(
+              const SizedBox(width: 10),
+              Text(
                 'PAPA',
-                style: TextStyle(
+                style: GoogleFonts.poppins(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF111827),
-                  letterSpacing: 1.2,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: 0.8,
                 ),
               ),
             ],
           ),
         ),
-        
-        // Badge de Dias
+
+        // Badge de Dias (pílula fiel ao protótipo)
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
-            color: const Color(0xFFF3F4F6),
+            color: const Color(0xFFEEF3FF),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(
-            children: const [
-              ContainerDot(color: Color(0xFFFF5722), size: 8),
-              SizedBox(width: 6),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ContainerDot(color: Color(0xFFFF4D00), size: 10),
+              const SizedBox(width: 7),
               Text(
                 '5 dias',
-                style: TextStyle(
+                style: GoogleFonts.poppins(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF1F2937),
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF0F172A),
                 ),
               ),
             ],

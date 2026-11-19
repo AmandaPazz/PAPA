@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'container_dot.dart';
 
 class ProgressCardWidget extends StatelessWidget {
@@ -20,11 +21,11 @@ class ProgressCardWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -34,47 +35,57 @@ class ProgressCardWidget extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 14,
+                style: GoogleFonts.poppins(
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF111827),
+                  color: const Color(0xFF0F172A),
                 ),
               ),
               Text(
                 progressPercentage,
-                style: const TextStyle(
-                  fontSize: 14,
+                style: GoogleFonts.poppins(
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0052FF),
+                  color: const Color(0xFF0047FF),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: progressValue,
-              backgroundColor: const Color(0xFFE5EEFF),
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF0052FF)),
-              minHeight: 6,
+              backgroundColor: const Color(0xFFEEF3FF),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xFF0047FF),
+              ),
+              minHeight: 8,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
-              const ContainerDot(color: Color(0xFF00C853), size: 8),
-              const SizedBox(width: 6),
+              const ContainerDot(color: Color(0xFF16A34A), size: 10),
+              const SizedBox(width: 7),
               Text(
                 completedText,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w400,
+                  color: const Color(0xFF475569),
+                ),
               ),
-              const SizedBox(width: 16),
-              const ContainerDot(color: Color(0xFFFF5722), size: 8),
-              const SizedBox(width: 6),
+              const SizedBox(width: 24),
+              const ContainerDot(color: Color(0xFFFF4D00), size: 10),
+              const SizedBox(width: 7),
               Text(
                 inProgressText,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w400,
+                  color: const Color(0xFF475569),
+                ),
               ),
             ],
           ),
