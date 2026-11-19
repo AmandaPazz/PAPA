@@ -1,7 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-// Importamos o pacote do Supabase para comunicação com o banco
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../components/bottom_nav_bar.dart';
+import '../components/header_widget.dart';
+import '../components/problem_card_widget.dart';
+import '../components/progress_card_widget.dart';
+import '../components/section_title_widget.dart';
+import '../components/welcome_card_widget.dart';
 import 'problem_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -17,119 +25,253 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _problemasFuture = buscarProblemas();
+    _carregarProblemas();
   }
 
-  // 1. Função assíncrona para buscar os dados na tabela oficial
-  Future<List<dynamic>> buscarProblemas() async {
-    // Apontamos para a tabela 'problems' criada pelo seu schema
-    // e pedimos para trazer as colunas id, title, difficulty e topic
-    final resposta = await Supabase.instance.client
-        .from('problems')
-        .select('id, title, difficulty, topic')
-        .order('id', ascending: true);
+  void _carregarProblemas() {
+    setState(() {
+      _problemasFuture = buscarProblemas();
+    });
+  }
 
-    // Retornamos a lista de problemas recebida
-    return resposta;
+  Future<List<dynamic>> buscarProblemas() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    try {
+      final resposta = await Supabase.instance.client
+          .from('problems')
+          .select('id, title, difficulty, topic, summary, logic')
+          .order('id', ascending: true);
+
+      await prefs.setString('cache_problemas', jsonEncode(resposta));
+      return resposta;
+    } catch (erro) {
+      final dadosSalvos = prefs.getString('cache_problemas');
+
+      if (dadosSalvos != null) {
+        return jsonDecode(dadosSalvos);
+      } else {
+        rethrow;
+      }
+    }
+  }
+
+  // Traduz e define a cor da tag pelo nível de dificuldade do problema
+  ({String label, Color textColor, Color bgColor}) _difficultyTagStyle(
+    String? difficulty,
+  ) {
+    switch (difficulty?.trim().toLowerCase()) {
+      case 'easy':
+        return (
+          label: 'Fácil',
+          textColor: const Color(0xFF16A34A), // Verde (como "Concluído" no Figma)
+          bgColor: Colors.white,
+        );
+      case 'medium':
+        return (
+          label: 'Médio',
+          textColor: const Color(0xFFFF4D00), // Laranja (como "Em andamento" no Figma)
+          bgColor: Colors.white,
+        );
+      case 'hard':
+        return (
+          label: 'Difícil',
+          textColor: const Color(0xFFDC2626), // Vermelho para nível difícil
+          bgColor: Colors.white,
+        );
+      default:
+        return (
+          label: 'Iniciante',
+          textColor: const Color(0xFF0047FF),
+          bgColor: Colors.white,
+        );
+    }
+  }
+
+  // Formata o tópico vindo do banco para português
+  String _formatTopic(String? rawTopic) {
+    if (rawTopic == null || rawTopic.trim().isEmpty) {
+      return 'Lógica Geral';
+    }
+    const topicMap = {
+      'simulation': 'Simulação passo a passo',
+      'sorting': 'Ordenação de dados',
+      'complete_search': 'Busca completa',
+      'two_pointers': 'Dois ponteiros',
+      'prefix_sum': 'Soma de prefixos',
+      'ad_hoc': 'Geometria básica e áreas',
+      'greedy': 'Estratégia gulosa',
+      'recursion': 'Recursão',
+      'other': 'Raciocínio lógico',
+    };
+    final key = rawTopic.trim().toLowerCase();
+    return topicMap[key] ?? rawTopic;
+  }
+
+  // Conta quantas etapas existem na coluna 'logic' para exibir "X etapas" como no Figma
+  int _countLogicSteps(String? rawLogic) {
+    if (rawLogic == null || rawLogic.trim().isEmpty) return 3;
+    final normalized = rawLogic.replaceAll(r'\n', '\n');
+    final count = normalized
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .length;
+    return count > 0 ? count : 3;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
-      // Adicionamos uma barra superior para deixar com cara de app real
-      appBar: AppBar(
-        title: const Text('PAPA - Lista de Problemas'),
-        backgroundColor: Colors.grey[900],
-        foregroundColor: Colors.white,
-      ),
-      body: FutureBuilder<List<dynamic>>(
-        // Conectamos o construtor à nossa função de busca
-        future: _problemasFuture,
-        builder: (context, snapshot) {
-          // Estado A: Carregando (aguardando a internet)
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: Colors.white),
-            );
-          }
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Cabeçalho (Logo e Streak)
+              const HeaderWidget(),
+              const SizedBox(height: 20),
 
-          // Estado B: Erro (falha na conexão ou bloqueio de permissão)
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Text(
-                  'Erro ao conectar:\n${snapshot.error}',
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 16),
-                  textAlign: TextAlign.center,
-                ),
+              // 2. Card de Boas-vindas com o Robô Animado
+              const WelcomeCardWidget(
+                userName: 'Ana',
+                userSubtitle: 'Pronta para destravar\nmais um raciocínio hoje?',
+                buttonText: 'USACO Bronze',
               ),
-            );
-          }
+              const SizedBox(height: 24),
 
-          final problemas = snapshot.data;
-
-          // Estado C: Conectou, mas a tabela está vazia
-          if (problemas == null || problemas.isEmpty) {
-            return const Center(
-              child: Text(
-                'Nenhum problema encontrado no banco de dados.',
-                style: TextStyle(color: Colors.white, fontSize: 18),
+              // 3. Seção de Progresso
+              const SectionTitleWidget(title: 'Seu progresso'),
+              const SizedBox(height: 12),
+              const ProgressCardWidget(
+                title: 'Trilha Lógica Bronze',
+                progressPercentage: '40%',
+                progressValue: 0.4,
+                completedText: '4 concluídos',
+                inProgressText: '2 em andamento',
               ),
-            );
-          }
+              const SizedBox(height: 24),
 
-          // Estado D: Sucesso! Vamos desenhar uma lista (ListView) com os dados.
-          return ListView.builder(
-            itemCount: problemas.length,
-            itemBuilder: (context, index) {
-              final problema =
-                  problemas[index]; // Pega o problema atual da lista
+              // 4. Seção de Problemas Disponíveis (Dinâmica via Supabase)
+              const SectionTitleWidget(title: 'Problemas disponíveis'),
+              const SizedBox(height: 12),
 
-              // O Card cria um retângulo visual elegante para cada item
-              return Card(
-                color: Colors.grey[850],
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: ListTile(
-                  onTap: () {
-                    final int? problemId = (problema['id'] as num?)?.toInt();
-                    if (problemId != null) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ProblemDetailScreen(
-                            problemId: problemId,
+              FutureBuilder<List<dynamic>>(
+                future: _problemasFuture,
+                builder: (context, snapshot) {
+                  // Estado A: Carregando
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20.0),
+                        child: CircularProgressIndicator(
+                          color: Color(0xFF0047FF),
+                        ),
+                      ),
+                    );
+                  }
+
+                  // Estado B: Erro (Com estratégia de Retry)
+                  if (snapshot.hasError) {
+                    return Padding(
+                      padding: const EdgeInsets.all(12.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Ops! Tivemos um problema de conexão.',
+                            style: TextStyle(
+                              color: Colors.red,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
+                          const SizedBox(height: 8),
+                          ElevatedButton.icon(
+                            onPressed: _carregarProblemas,
+                            icon: const Icon(Icons.refresh, size: 16),
+                            label: const Text('Tentar novamente'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0047FF),
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  final problemas = snapshot.data;
+
+                  // Estado C: Vazio
+                  if (problemas == null || problemas.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.all(12.0),
+                      child: Text(
+                        'Nenhum problema encontrado no momento.',
+                        style: TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 13,
+                        ),
+                      ),
+                    );
+                  }
+
+                  // Estado D: Sucesso - Renderiza os cards fieis ao Figma
+                  return ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: problemas.length,
+                    itemBuilder: (context, index) {
+                      final problema = problemas[index];
+                      final int? problemId = (problema['id'] as num?)?.toInt();
+
+                      final titulo = (problema['title'] ?? 'Sem título')
+                          .toString();
+                      final tagStyle = _difficultyTagStyle(
+                        problema['difficulty']?.toString(),
+                      );
+                      final topicoFormatado = _formatTopic(
+                        problema['topic']?.toString(),
+                      );
+                      final etapas = _countLogicSteps(
+                        problema['logic']?.toString(),
+                      );
+                      final subtitulo = '$topicoFormatado • $etapas etapas';
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12.0),
+                        child: ProblemCardWidget(
+                          status: tagStyle.label,
+                          statusColor: tagStyle.textColor,
+                          statusBgColor: tagStyle.bgColor,
+                          title: '${problemId ?? (index + 1)}. $titulo',
+                          description: subtitulo,
+                          onTap: () {
+                            if (problemId != null) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => ProblemDetailScreen(
+                                    problemId: problemId,
+                                  ),
+                                ),
+                              );
+                            }
+                          },
                         ),
                       );
-                    }
-                  },
-                  // Exibe o título do problema (ex: "Jogo das Conchas")
-                  title: Text(
-                    problema['title'] ?? 'Sem título',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                    ),
-                  ),
-                  // Exibe o tópico e a dificuldade como subtítulo
-                  subtitle: Text(
-                    'Tópico: ${problema['topic']} | Nível: ${problema['difficulty']}',
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                  leading: const Icon(Icons.code, color: Colors.greenAccent),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: Colors.white54,
-                  ),
-                ),
-              );
-            },
-          );
-        },
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
       ),
+      bottomNavigationBar: const CustomBottomNavBar(),
     );
   }
 }
