@@ -47,9 +47,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       // 1. Tenta buscar os dados novos do Supabase (Internet)
+      // Nota: no schema oficial do banco a coluna de resumo chama-se 'summary'
       final resposta = await Supabase.instance.client
           .from('problems')
-          .select('title, difficulty, topic, description');
+          .select('id, title, difficulty, topic, summary')
+          .order('id', ascending: true);
 
       // 2. Se deu certo, salva uma cópia no celular (converte para texto JSON)
       await prefs.setString('cache_problemas', jsonEncode(resposta));
@@ -180,12 +182,15 @@ class _HomeScreenState extends State<HomeScreen> {
                     itemBuilder: (context, index) {
                       final problema = problemas[index];
 
+                      final int? problemId = (problema['id'] as num?)?.toInt();
+
                       // Tratamento de estados vazios (evitando quebras se o campo for nulo no BD)
                       final titulo = problema['title'] ?? 'Sem título';
                       final dificuldade = problema['difficulty'] ?? 'Iniciante';
-                      // Agora usando o 'description' para a descrição
+                      // Busca 'summary' (coluna oficial do schema) com fallback para 'description'
                       final descricao =
-                          problema['description'] ?? 'Descrição não disponível';
+                          problema['description'] ??
+                          'Descrição não disponível';
 
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12.0),
@@ -193,10 +198,19 @@ class _HomeScreenState extends State<HomeScreen> {
                           status: dificuldade,
                           statusColor: const Color(0xFF0052FF),
                           statusBgColor: const Color(0xFFE5EEFF),
-                          title: '${index + 1}. $titulo',
-                          description: descricao, // Descrição atualizada para pegar do banco
+                          title: '${problemId ?? (index + 1)}. $titulo',
+                          description: descricao,
                           onTap: () {
-                            // Ação ao clicar no card do problema
+                            if (problemId != null) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => ProblemDetailScreen(
+                                    problemId: problemId,
+                                  ),
+                                ),
+                              );
+                            }
                           },
                         ),
                       );
@@ -204,58 +218,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
-            );
-          }
-
-          // Estado D: Sucesso! Vamos desenhar uma lista (ListView) com os dados.
-          return ListView.builder(
-            itemCount: problemas.length,
-            itemBuilder: (context, index) {
-              final problema =
-                  problemas[index]; // Pega o problema atual da lista
-
-              // O Card cria um retângulo visual elegante para cada item
-              return Card(
-                color: Colors.grey[850],
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: ListTile(
-                  onTap: () {
-                    final int? problemId = (problema['id'] as num?)?.toInt();
-                    if (problemId != null) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ProblemDetailScreen(
-                            problemId: problemId,
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  // Exibe o título do problema (ex: "Jogo das Conchas")
-                  title: Text(
-                    problema['title'] ?? 'Sem título',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                    ),
-                  ),
-                  // Exibe o tópico e a dificuldade como subtítulo
-                  subtitle: Text(
-                    'Tópico: ${problema['topic']} | Nível: ${problema['difficulty']}',
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                  leading: const Icon(Icons.code, color: Colors.greenAccent),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: Colors.white54,
-                  ),
-                ),
-              );
-            },
-          );
-        },
+            ],
+          ),
+        ),
       ),
       // Barra de navegação inferior fixa
       bottomNavigationBar: const CustomBottomNavBar(),

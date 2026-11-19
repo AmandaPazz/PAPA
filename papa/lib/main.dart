@@ -18,37 +18,36 @@ void main() async {
     anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
   );
 
-  // 3. Autenticação Anônima (Critério de Aceite: Método de autenticação definido)
-  // Verifica se o usuário já está logado. Se não estiver, cria uma sessão anônima.
-  // Isso permite salvar o progresso do usuário no banco futuramente, como pedido no print.
-  final session = Supabase.instance.client.auth.currentSession;
-  if (session == null) {
-    await Supabase.instance.client.auth.signInAnonymously();
-  }
+  // 3. Autenticação inicial (tenta login de teste do .env ou sessão anônima)
+  await _loginDeTeste();
 
   runApp(const MeuApp());
-} // <- Chave que estava faltando para fechar o main()
+}
 
 /// PROVISÓRIO: em modo debug, entra com o usuário de teste do .env
-/// (TEST_EMAIL e TEST_PASSWORD). Se as variáveis não existirem, não faz nada.
+/// (TEST_EMAIL e TEST_PASSWORD) ou tenta criar uma sessão anônima sem travar o app.
 Future<void> _loginDeTeste() async {
-  if (!kDebugMode) return;
-
   final auth = Supabase.instance.client.auth;
   // Já existe sessão salva: não precisa logar de novo
   if (auth.currentSession != null) return;
 
   final email = dotenv.env['TEST_EMAIL'];
   final senha = dotenv.env['TEST_PASSWORD'];
-  if (email == null || email.isEmpty || senha == null || senha.isEmpty) {
-    return;
-  }
 
   try {
-    await auth.signInWithPassword(email: email, password: senha);
+    if (kDebugMode &&
+        email != null &&
+        email.isNotEmpty &&
+        senha != null &&
+        senha.isNotEmpty) {
+      await auth.signInWithPassword(email: email, password: senha);
+      return;
+    }
+
+    await auth.signInAnonymously();
   } catch (erro) {
-    // Falha no login de teste não deve impedir o app de abrir
-    debugPrint('Login de teste falhou: $erro');
+    // Falha no login de teste/anônimo não deve impedir o app de abrir
+    debugPrint('Autenticação inicial falhou: $erro');
   }
 }
 
