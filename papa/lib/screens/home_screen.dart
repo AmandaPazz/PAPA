@@ -1,7 +1,19 @@
 import 'package:flutter/material.dart';
-// Importamos o pacote do Supabase para comunicação com o banco
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'dart:convert'; // Para converter os dados em formato de texto (JSON)
+
+import 'package:shared_preferences/shared_preferences.dart'; // Para salvar no celular
+
+// O '../' serve para sair da pasta 'screens' e entrar na pasta 'components'
+import '../components/header_widget.dart';
+import '../components/welcome_card_widget.dart';
+import '../components/section_title_widget.dart';
+import '../components/progress_card_widget.dart';
+import '../components/problem_card_widget.dart';
+import '../components/bottom_nav_bar.dart';
+
+// 1. Transformamos em StatefulWidget para permitir atualizar a tela (Estratégia de Retry)
 import 'problem_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -12,70 +24,185 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  // Variável que vai guardar a nossa requisição ao banco
   late Future<List<dynamic>> _problemasFuture;
 
   @override
   void initState() {
     super.initState();
-    _problemasFuture = buscarProblemas();
+    _carregarProblemas(); // Carrega os problemas assim que a tela abre
   }
 
-  // 1. Função assíncrona para buscar os dados na tabela oficial
-  Future<List<dynamic>> buscarProblemas() async {
-    // Apontamos para a tabela 'problems' criada pelo seu schema
-    // e pedimos para trazer as colunas id, title, difficulty e topic
-    final resposta = await Supabase.instance.client
-        .from('problems')
-        .select('id, title, difficulty, topic')
-        .order('id', ascending: true);
+  // 2. Método para buscar/recarregar os dados
+  void _carregarProblemas() {
+    setState(() {
+      _problemasFuture = buscarProblemas();
+    });
+  }
 
-    // Retornamos a lista de problemas recebida
-    return resposta;
+  // 3. Função assíncrona para buscar os dados (Agora com Offline First!)
+  Future<List<dynamic>> buscarProblemas() async {
+    // Acessa o armazenamento físico do celular
+    final prefs = await SharedPreferences.getInstance();
+
+    try {
+      // 1. Tenta buscar os dados novos do Supabase (Internet)
+      final resposta = await Supabase.instance.client
+          .from('problems')
+          .select('title, difficulty, topic, description');
+
+      // 2. Se deu certo, salva uma cópia no celular (converte para texto JSON)
+      await prefs.setString('cache_problemas', jsonEncode(resposta));
+
+      return resposta;
+    } catch (erro) {
+      // 3. Se a internet caiu ou deu erro, verificamos se há algo salvo no celular
+      final dadosSalvos = prefs.getString('cache_problemas');
+
+      if (dadosSalvos != null) {
+        // Se achou dados antigos no celular, converte de volta para Lista e mostra na tela!
+        return jsonDecode(dadosSalvos);
+      } else {
+        // Se não tem internet E não tem nada salvo no celular (primeiro acesso da vida do usuário)
+        // Repassamos o erro para a tela mostrar o botão de "Tentar novamente"
+        rethrow;
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
-      // Adicionamos uma barra superior para deixar com cara de app real
-      appBar: AppBar(
-        title: const Text('PAPA - Lista de Problemas'),
-        backgroundColor: Colors.grey[900],
-        foregroundColor: Colors.white,
-      ),
-      body: FutureBuilder<List<dynamic>>(
-        // Conectamos o construtor à nossa função de busca
-        future: _problemasFuture,
-        builder: (context, snapshot) {
-          // Estado A: Carregando (aguardando a internet)
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: Colors.white),
-            );
-          }
+      backgroundColor: const Color(
+        0xFFF8F9FA,
+      ), // Mantém o fundo limpo do design
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Cabeçalho (Logo e Streak)
+              const HeaderWidget(),
+              const SizedBox(height: 20),
 
-          // Estado B: Erro (falha na conexão ou bloqueio de permissão)
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Text(
-                  'Erro ao conectar:\n${snapshot.error}',
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 16),
-                  textAlign: TextAlign.center,
-                ),
+              // 2. Card de Boas-vindas com o Robô
+              const WelcomeCardWidget(
+                userName: 'Ana',
+                userSubtitle: 'Pronta para destravar\nmais um raciocínio hoje?',
+                buttonText: 'USACO Bronze',
               ),
-            );
-          }
+              const SizedBox(height: 24),
 
-          final problemas = snapshot.data;
+              // 3. Seção de Progresso (Estática por enquanto)
+              const SectionTitleWidget(title: 'Seu progresso'),
+              const SizedBox(height: 12),
+              const ProgressCardWidget(
+                title: 'Trilha Lógica Bronze',
+                progressPercentage: '40%',
+                progressValue: 0.4,
+                completedText: '4 concluídos',
+                inProgressText: '2 em andamento',
+              ),
+              const SizedBox(height: 24),
 
-          // Estado C: Conectou, mas a tabela está vazia
-          if (problemas == null || problemas.isEmpty) {
-            return const Center(
-              child: Text(
-                'Nenhum problema encontrado no banco de dados.',
-                style: TextStyle(color: Colors.white, fontSize: 18),
+              // 4. Seção de Problemas Disponíveis (Dinâmica via Supabase)
+              const SectionTitleWidget(title: 'Problemas disponíveis'),
+              const SizedBox(height: 12),
+
+              // FutureBuilder consumindo a variável de estado
+              FutureBuilder<List<dynamic>>(
+                future: _problemasFuture,
+                builder: (context, snapshot) {
+                  // Estado A: Carregando
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20.0),
+                        child: CircularProgressIndicator(
+                          color: Color(0xFF0052FF),
+                        ),
+                      ),
+                    );
+                  }
+
+                  // Estado B: Erro (Com estratégia de Retry solicitada no print)
+                  if (snapshot.hasError) {
+                    return Padding(
+                      padding: const EdgeInsets.all(12.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Ops! Tivemos um problema de conexão.',
+                            style: TextStyle(
+                              color: Colors.red,
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ElevatedButton.icon(
+                            onPressed: _carregarProblemas, // Recarrega a consulta sem quebrar o app
+                            icon: const Icon(Icons.refresh, size: 16),
+                            label: const Text('Tentar novamente'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0052FF),
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  final problemas = snapshot.data;
+
+                  // Estado C: Vazio (Tratamento de estados vazios)
+                  if (problemas == null || problemas.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.all(12.0),
+                      child: Text(
+                        'Nenhum problema encontrado no momento.',
+                        style: TextStyle(
+                          color: Color(0xFF6B7280),
+                          fontSize: 13,
+                        ),
+                      ),
+                    );
+                  }
+
+                  // Estado D: Sucesso - Renderiza os cards
+                  return ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: problemas.length,
+                    itemBuilder: (context, index) {
+                      final problema = problemas[index];
+
+                      // Tratamento de estados vazios (evitando quebras se o campo for nulo no BD)
+                      final titulo = problema['title'] ?? 'Sem título';
+                      final dificuldade = problema['difficulty'] ?? 'Iniciante';
+                      // Agora usando o 'description' para a descrição
+                      final descricao =
+                          problema['description'] ?? 'Descrição não disponível';
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12.0),
+                        child: ProblemCardWidget(
+                          status: dificuldade,
+                          statusColor: const Color(0xFF0052FF),
+                          statusBgColor: const Color(0xFFE5EEFF),
+                          title: '${index + 1}. $titulo',
+                          description: descricao, // Descrição atualizada para pegar do banco
+                          onTap: () {
+                            // Ação ao clicar no card do problema
+                          },
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
             );
           }
@@ -130,6 +257,8 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
+      // Barra de navegação inferior fixa
+      bottomNavigationBar: const CustomBottomNavBar(),
     );
   }
 }

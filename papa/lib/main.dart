@@ -13,17 +13,21 @@ void main() async {
   await dotenv.load(fileName: ".env");
 
   // 2. Inicializa o Supabase lendo as variáveis de ambiente sem hardcode
-  // O símbolo "!" no final garante ao Flutter que a variável não será nula
   await Supabase.initialize(
     url: dotenv.env['SUPABASE_URL']!,
     anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
   );
 
-  // 3. Login provisório só para testes, enquanto o app não tem tela de login
-  await _loginDeTeste();
+  // 3. Autenticação Anônima (Critério de Aceite: Método de autenticação definido)
+  // Verifica se o usuário já está logado. Se não estiver, cria uma sessão anônima.
+  // Isso permite salvar o progresso do usuário no banco futuramente, como pedido no print.
+  final session = Supabase.instance.client.auth.currentSession;
+  if (session == null) {
+    await Supabase.instance.client.auth.signInAnonymously();
+  }
 
   runApp(const MeuApp());
-}
+} // <- Chave que estava faltando para fechar o main()
 
 /// PROVISÓRIO: em modo debug, entra com o usuário de teste do .env
 /// (TEST_EMAIL e TEST_PASSWORD). Se as variáveis não existirem, não faz nada.
