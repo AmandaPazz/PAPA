@@ -46,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await prefs.setString('cache_problemas', jsonEncode(resposta));
       return resposta;
     } catch (erro) {
+      debugPrint('Erro ao buscar problemas no Supabase: $erro');
       final dadosSalvos = prefs.getString('cache_problemas');
 
       if (dadosSalvos != null) {
