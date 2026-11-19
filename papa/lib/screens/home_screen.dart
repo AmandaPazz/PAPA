@@ -14,6 +14,8 @@ import '../components/problem_card_widget.dart';
 import '../components/bottom_nav_bar.dart';
 
 // 1. Transformamos em StatefulWidget para permitir atualizar a tela (Estratégia de Retry)
+import 'problem_detail_screen.dart';
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -202,9 +204,58 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
-            ],
-          ),
-        ),
+            );
+          }
+
+          // Estado D: Sucesso! Vamos desenhar uma lista (ListView) com os dados.
+          return ListView.builder(
+            itemCount: problemas.length,
+            itemBuilder: (context, index) {
+              final problema =
+                  problemas[index]; // Pega o problema atual da lista
+
+              // O Card cria um retângulo visual elegante para cada item
+              return Card(
+                color: Colors.grey[850],
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: ListTile(
+                  onTap: () {
+                    final int? problemId = (problema['id'] as num?)?.toInt();
+                    if (problemId != null) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ProblemDetailScreen(
+                            problemId: problemId,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  // Exibe o título do problema (ex: "Jogo das Conchas")
+                  title: Text(
+                    problema['title'] ?? 'Sem título',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                  // Exibe o tópico e a dificuldade como subtítulo
+                  subtitle: Text(
+                    'Tópico: ${problema['topic']} | Nível: ${problema['difficulty']}',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  leading: const Icon(Icons.code, color: Colors.greenAccent),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: Colors.white54,
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
       // Barra de navegação inferior fixa
       bottomNavigationBar: const CustomBottomNavBar(),

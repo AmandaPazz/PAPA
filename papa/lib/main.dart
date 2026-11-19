@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 // Importa o pacote que lê o arquivo .env
@@ -27,6 +28,29 @@ void main() async {
 
   runApp(const MeuApp());
 } // <- Chave que estava faltando para fechar o main()
+
+/// PROVISÓRIO: em modo debug, entra com o usuário de teste do .env
+/// (TEST_EMAIL e TEST_PASSWORD). Se as variáveis não existirem, não faz nada.
+Future<void> _loginDeTeste() async {
+  if (!kDebugMode) return;
+
+  final auth = Supabase.instance.client.auth;
+  // Já existe sessão salva: não precisa logar de novo
+  if (auth.currentSession != null) return;
+
+  final email = dotenv.env['TEST_EMAIL'];
+  final senha = dotenv.env['TEST_PASSWORD'];
+  if (email == null || email.isEmpty || senha == null || senha.isEmpty) {
+    return;
+  }
+
+  try {
+    await auth.signInWithPassword(email: email, password: senha);
+  } catch (erro) {
+    // Falha no login de teste não deve impedir o app de abrir
+    debugPrint('Login de teste falhou: $erro');
+  }
+}
 
 class MeuApp extends StatelessWidget {
   const MeuApp({super.key});
