@@ -9,17 +9,21 @@ import 'screens/home_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 1. Carrega o arquivo .env para a memória do aplicativo
-  await dotenv.load(fileName: ".env");
+  try {
+    // 1. Carrega o arquivo .env para a memória do aplicativo
+    await dotenv.load(fileName: ".env");
 
-  // 2. Inicializa o Supabase lendo as variáveis de ambiente sem hardcode
-  await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL']!,
-    anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
-  );
+    // 2. Inicializa o Supabase lendo as variáveis de ambiente sem hardcode
+    await Supabase.initialize(
+      url: dotenv.env['SUPABASE_URL']!,
+      anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    ).timeout(const Duration(seconds: 5));
 
-  // 3. Autenticação inicial (tenta login de teste do .env ou sessão anônima)
-  await _loginDeTeste();
+    // 3. Autenticação inicial (tenta login de teste do .env ou sessão anônima)
+    await _loginDeTeste();
+  } catch (erro) {
+    debugPrint('Erro na inicialização do app: $erro');
+  }
 
   runApp(const MeuApp());
 }
@@ -40,11 +44,13 @@ Future<void> _loginDeTeste() async {
         email.isNotEmpty &&
         senha != null &&
         senha.isNotEmpty) {
-      await auth.signInWithPassword(email: email, password: senha);
+      await auth
+          .signInWithPassword(email: email, password: senha)
+          .timeout(const Duration(seconds: 4));
       return;
     }
 
-    await auth.signInAnonymously();
+    await auth.signInAnonymously().timeout(const Duration(seconds: 4));
   } catch (erro) {
     // Falha no login de teste/anônimo não deve impedir o app de abrir
     debugPrint('Autenticação inicial falhou: $erro');
