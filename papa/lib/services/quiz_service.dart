@@ -48,6 +48,16 @@ class QuizService {
     return resposta.map(Question.fromMap).toList();
   }
 
+  /// Busca o texto completo (summary) do problema.
+  Future<String> buscarResumo(int problemId) async {
+    final linha = await _client
+        .from('problems')
+        .select('summary')
+        .eq('id', problemId)
+        .single();
+    return linha['summary'] as String;
+  }
+
   /// Salva a tentativa completa: problem_attempts, question_attempts e
   /// o progresso consolidado em problem_progression.
   Future<ResultadoSalvo> salvarTentativa({

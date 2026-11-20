@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../components/quiz_problem_text.dart';
 import '../models/question.dart';
 import '../services/quiz_service.dart';
 
@@ -22,11 +23,25 @@ class _QuizScreenState extends State<QuizScreen> {
   final QuizService _service = QuizService();
   late Future<List<Question>> _perguntasFuture;
 
+  // Texto completo do problema, buscado uma vez (null = buscar de novo)
+  Future<String>? _resumoFuture;
+
+  // Ordem embaralhada das alternativas de cada pergunta:
+  // _ordens[pergunta][posição exibida] = índice original da alternativa
+  List<List<int>> _ordens = [];
+
   // Estado da pergunta atual
   int _indiceAtual = 0;
+
+  /// Índice ORIGINAL da alternativa escolhida (não a posição na tela).
   int? _selecionada;
   bool _confirmada = false;
   bool _mostrarDica = false;
+
+  // Rolagem da pergunta, usada para mostrar a dica inteira e voltar depois
+  final ScrollController _rolagem = ScrollController();
+  final GlobalKey _chaveDica = GlobalKey();
+  double? _posicaoAntesDaDica;
 
   // Respostas dadas e tempo gasto na tentativa
   final List<RespostaPergunta> _respostas = [];
@@ -46,13 +61,102 @@ class _QuizScreenState extends State<QuizScreen> {
     _perguntasFuture = _carregarPerguntas();
   }
 
+  @override
+  void dispose() {
+    _rolagem.dispose();
+    super.dispose();
+  }
+
   // 1. Busca as perguntas e começa a contar o tempo
   Future<List<Question>> _carregarPerguntas() async {
     final perguntas = await _service.buscarPerguntas(widget.problemId);
+    _ordens = [for (final p in perguntas) _embaralhada(p.alternatives.length)];
     _cronometro
       ..reset()
       ..start();
     return perguntas;
+  }
+
+  List<int> _embaralhada(int tamanho) =>
+      List.generate(tamanho, (i) => i)..shuffle();
+
+  // Busca o resumo só quando precisa; se der erro, tenta de novo na próxima
+  Future<String> _resumo() {
+    return _resumoFuture ??= _service.buscarResumo(widget.problemId).catchError(
+      (Object erro, StackTrace pilha) {
+        _resumoFuture = null;
+        Error.throwWithStackTrace(erro, pilha);
+      },
+    );
+  }
+
+  void _abrirProblema() {
+    mostrarProblema(context, titulo: widget.problemTitle, resumo: _resumo());
+  }
+
+  // Abre/fecha a dica. Ao abrir, rola até o balão inteiro aparecer;
+  // ao fechar, volta para onde a tela estava antes.
+  void _alternarDica() {
+    final abrindo = !_mostrarDica;
+    if (abrindo && _rolagem.hasClients) _posicaoAntesDaDica = _rolagem.offset;
+    setState(() => _mostrarDica = abrindo);
+
+    const duracao = Duration(milliseconds: 300);
+    if (abrindo) {
+      // Espera o balão entrar no layout para saber onde ele termina
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final contexto = _chaveDica.currentContext;
+        if (contexto == null || !contexto.mounted) return;
+        // Se a dica não cabe na tela, mostra o começo dela (botão no topo)
+        // em vez do fim, para o aluno ler de cima e rolar o resto
+        final caixa = contexto.findRenderObject() as RenderBox?;
+        final cabe =
+            caixa == null ||
+            !_rolagem.hasClients ||
+            caixa.size.height <= _rolagem.position.viewportDimension;
+        Scrollable.ensureVisible(
+          contexto,
+          duration: duracao,
+          curve: Curves.easeOut,
+          alignment: 0,
+          alignmentPolicy: cabe
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+              : ScrollPositionAlignmentPolicy.explicit,
+        );
+      });
+    } else if (_posicaoAntesDaDica != null && _rolagem.hasClients) {
+      _rolagem.animateTo(
+        _posicaoAntesDaDica!,
+        duration: duracao,
+        curve: Curves.easeOut,
+      );
+      _posicaoAntesDaDica = null;
+    }
+  }
+
+  // Sair no meio da tentativa perde o progresso: pede confirmação
+  Future<void> _confirmarSaida() async {
+    final sair = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        content: const Text(
+          'Sair do quiz? Seu progresso nessa tentativa vai ser perdido.',
+          style: TextStyle(color: Colors.white),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sair'),
+          ),
+        ],
+      ),
+    );
+    if (sair == true && mounted) Navigator.of(context).pop();
   }
 
   // 2. Registra a resposta escolhida e mostra o feedback
@@ -83,6 +187,7 @@ class _QuizScreenState extends State<QuizScreen> {
       _selecionada = null;
       _confirmada = false;
       _mostrarDica = false;
+      _posicaoAntesDaDica = null;
     });
   }
 
@@ -130,7 +235,9 @@ class _QuizScreenState extends State<QuizScreen> {
       _selecionada = null;
       _confirmada = false;
       _mostrarDica = false;
+      _posicaoAntesDaDica = null;
       _respostas.clear();
+      _ordens = [for (final o in _ordens) _embaralhada(o.length)];
       _terminou = false;
       _mensagemSalvamento = null;
       _cronometro
@@ -141,50 +248,66 @@ class _QuizScreenState extends State<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: Text(widget.problemTitle),
-        backgroundColor: Colors.grey[900],
-        foregroundColor: Colors.white,
-      ),
-      body: SafeArea(
-        child: FutureBuilder<List<Question>>(
-          future: _perguntasFuture,
-          builder: (context, snapshot) {
-            // Estado A: Carregando
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              );
-            }
+    return PopScope(
+      // Livre para voltar antes da 1ª resposta confirmada e no resultado
+      canPop: _respostas.isEmpty || _terminou,
+      onPopInvokedWithResult: (saiu, _) {
+        if (!saiu) _confirmarSaida();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          title: Text(widget.problemTitle),
+          backgroundColor: Colors.grey[900],
+          foregroundColor: Colors.white,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.article_outlined),
+              tooltip: 'Ver problema',
+              onPressed: _abrirProblema,
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: FutureBuilder<List<Question>>(
+            future: _perguntasFuture,
+            builder: (context, snapshot) {
+              // Estado A: Carregando
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                );
+              }
 
-            // Estado B: Erro ao buscar as perguntas
-            if (snapshot.hasError) {
-              return _mensagemCentral(
-                'Erro ao carregar as perguntas:\n${snapshot.error}',
-                cor: Colors.redAccent,
-                acao: TextButton(
-                  onPressed: () => setState(() {
-                    _perguntasFuture = _carregarPerguntas();
-                  }),
-                  child: const Text('Tentar novamente'),
-                ),
-              );
-            }
+              // Estado B: Erro ao buscar as perguntas
+              if (snapshot.hasError) {
+                return _mensagemCentral(
+                  'Erro ao carregar as perguntas:\n${snapshot.error}',
+                  cor: Colors.redAccent,
+                  acao: TextButton(
+                    onPressed: () => setState(() {
+                      _perguntasFuture = _carregarPerguntas();
+                    }),
+                    child: const Text('Tentar novamente'),
+                  ),
+                );
+              }
 
-            final perguntas = snapshot.data ?? [];
+              final perguntas = snapshot.data ?? [];
 
-            // Estado C: Problema sem perguntas cadastradas
-            if (perguntas.isEmpty) {
-              return _mensagemCentral('Este problema ainda não tem perguntas.');
-            }
+              // Estado C: Problema sem perguntas cadastradas
+              if (perguntas.isEmpty) {
+                return _mensagemCentral(
+                  'Este problema ainda não tem perguntas.',
+                );
+              }
 
-            // Estado D: Quiz em andamento ou resultado
-            return _terminou
-                ? _buildResultado(perguntas.length)
-                : _buildPergunta(perguntas);
-          },
+              // Estado D: Quiz em andamento ou resultado
+              return _terminou
+                  ? _buildResultado(perguntas.length)
+                  : _buildPergunta(perguntas);
+            },
+          ),
         ),
       ),
     );
@@ -246,6 +369,7 @@ class _QuizScreenState extends State<QuizScreen> {
         // Enunciado, alternativas, dica e feedback
         Expanded(
           child: SingleChildScrollView(
+            controller: _rolagem,
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -260,7 +384,7 @@ class _QuizScreenState extends State<QuizScreen> {
                 ),
                 const SizedBox(height: 16),
                 for (var i = 0; i < pergunta.alternatives.length; i++)
-                  _buildAlternativa(pergunta, i),
+                  _buildAlternativa(pergunta, i, _ordens[_indiceAtual][i]),
                 if (!_confirmada && pergunta.temDica) _buildDica(pergunta),
                 if (_confirmada) _buildFeedback(pergunta),
               ],
@@ -297,7 +421,9 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  Widget _buildAlternativa(Question pergunta, int indice) {
+  /// [posicao] é a ordem na tela (define a letra); [indice] é o índice
+  /// original da alternativa (usado para correção e para salvar).
+  Widget _buildAlternativa(Question pergunta, int posicao, int indice) {
     final selecionada = _selecionada == indice;
     final correta = pergunta.correct == indice;
 
@@ -321,7 +447,9 @@ class _QuizScreenState extends State<QuizScreen> {
       corIcone = Colors.redAccent;
     }
 
-    final letra = indice < _letras.length ? _letras[indice] : '${indice + 1}';
+    final letra = posicao < _letras.length
+        ? _letras[posicao]
+        : '${posicao + 1}';
 
     final formato = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),
@@ -364,6 +492,9 @@ class _QuizScreenState extends State<QuizScreen> {
     final corBalao = Colors.amber.withValues(alpha: 0.08);
 
     return Padding(
+      // A chave fica fora da animação do balão, então o fim desta área é o
+      // fim real do balão, sem o deslize da entrada atrapalhar a rolagem
+      key: _chaveDica,
       padding: const EdgeInsets.only(top: 4),
       // Alinha à esquerda para o botão e o balão não esticarem
       child: Align(
@@ -378,7 +509,7 @@ class _QuizScreenState extends State<QuizScreen> {
               // Recorta o hover e o toque no formato da pílula
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => setState(() => _mostrarDica = !_mostrarDica),
+                onTap: _alternarDica,
                 customBorder: const StadiumBorder(),
                 hoverColor: Colors.amber.withValues(alpha: 0.08),
                 splashColor: Colors.amber.withValues(alpha: 0.14),
