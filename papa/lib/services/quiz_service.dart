@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/question.dart';
+import 'progress_signal.dart';
 
 /// Resposta do aluno a uma pergunta, guardada durante o quiz.
 class RespostaPergunta {
@@ -160,6 +161,9 @@ class QuizService {
       'total_attempts': totalAnterior + 1,
       'updated_at': agora,
     }, onConflict: 'user_id,problem_id');
+
+    // 5. Avisa as telas de progresso que há dados novos
+    progressSignal.value++;
 
     return ResultadoSalvo(
       attemptNumber: numeroTentativa,
