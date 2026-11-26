@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 // Importa o pacote que lê o arquivo .env
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -65,7 +65,8 @@ class MeuApp extends StatelessWidget {
     return const MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Projeto Papa',
-      home: HomeScreen(),
+      // Opens directly on the login screen during authentication flow development
+      home: LoginScreen(),
     );
   }
 }
