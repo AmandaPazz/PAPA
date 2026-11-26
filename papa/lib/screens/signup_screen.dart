@@ -11,6 +11,7 @@ class SignUpScreen extends StatefulWidget {
   /// Returns an error message to display inline, or `null` on success.
   final Future<String?> Function({
     required String name,
+    required String username,
     required String email,
     required String password,
   })? onSignUpSubmit;
@@ -37,18 +38,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
   static const Color _errorRedBg = Color(0xFFFEE2E2);
 
   static const int _minPasswordLength = 8;
+  static const int _minUsernameLength = 3;
+  static final RegExp _usernameRegex = RegExp(r'^[a-zA-Z0-9_]+$');
   static final RegExp _emailRegex = RegExp(
     r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$',
   );
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
       TextEditingController();
 
   final FocusNode _nameFocusNode = FocusNode();
+  final FocusNode _usernameFocusNode = FocusNode();
   final FocusNode _emailFocusNode = FocusNode();
   final FocusNode _passwordFocusNode = FocusNode();
   final FocusNode _confirmPasswordFocusNode = FocusNode();
@@ -62,10 +67,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _nameFocusNode.dispose();
+    _usernameFocusNode.dispose();
     _emailFocusNode.dispose();
     _passwordFocusNode.dispose();
     _confirmPasswordFocusNode.dispose();
@@ -79,6 +86,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
     }
     if (trimmed.length < 2) {
       return 'Digite pelo menos 2 caracteres.';
+    }
+    return null;
+  }
+
+  String? _validateUsername(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return 'Escolha um nome de usuário.';
+    }
+    if (trimmed.length < _minUsernameLength) {
+      return 'O usuário deve ter pelo menos $_minUsernameLength caracteres.';
+    }
+    if (!_usernameRegex.hasMatch(trimmed)) {
+      return 'Use apenas letras, números e underline (_), sem espaços.';
     }
     return null;
   }
@@ -154,6 +175,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     try {
       final error = await widget.onSignUpSubmit!(
         name: _nameController.text.trim(),
+        username: _usernameController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
@@ -280,6 +302,30 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               hintText: 'Seu nome',
                             ),
                             validator: _validateName,
+                            onChanged: (_) => _clearInlineError(),
+                            onFieldSubmitted: (_) =>
+                                _usernameFocusNode.requestFocus(),
+                          ),
+                          const SizedBox(height: 18),
+                          _buildFieldLabel('Nome de usuário'),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _usernameController,
+                            focusNode: _usernameFocusNode,
+                            enabled: !_isSubmitting,
+                            keyboardType: TextInputType.text,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.newUsername],
+                            autocorrect: false,
+                            style: GoogleFonts.inter(
+                              color: _textDark,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                            ),
+                            decoration: _buildInputDecoration(
+                              hintText: 'seu_usuario',
+                            ),
+                            validator: _validateUsername,
                             onChanged: (_) => _clearInlineError(),
                             onFieldSubmitted: (_) =>
                                 _emailFocusNode.requestFocus(),
