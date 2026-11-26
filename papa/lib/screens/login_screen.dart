@@ -381,14 +381,14 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _buildMascotBadge() {
     return Container(
-      width: 60,
-      height: 60,
+      width: 64,
+      height: 64,
       decoration: BoxDecoration(
         color: _softBlueBg,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
       ),
       alignment: Alignment.center,
-      child: const _LoginRobotMascot(width: 44, height: 48),
+      child: const _LoginRobotMascot(width: 64, height: 64),
     );
   }
 
@@ -638,40 +638,19 @@ class _LoginRobotMascotState extends State<_LoginRobotMascot>
     super.dispose();
   }
 
-  double _computeEyeOpenFactor(double t) {
-    if (t >= 0.06 && t <= 0.12) {
-      final local = (t - 0.06) / 0.06;
-      final closeAmount = 1.0 - (2.0 * local - 1.0).abs();
-      return 1.0 - 0.88 * closeAmount;
-    }
-    if (t >= 0.16 && t <= 0.22) {
-      final local = (t - 0.16) / 0.06;
-      final closeAmount = 1.0 - (2.0 * local - 1.0).abs();
-      return 1.0 - 0.88 * closeAmount;
-    }
-    return 1.0;
-  }
-
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         final t = _controller.value;
-        final floatOffsetY = math.sin(t * math.pi * 2) * 1.2;
         final armWave = math.sin(t * math.pi * 4);
 
-        return Transform.translate(
-          offset: Offset(0, floatOffsetY),
-          child: SizedBox(
-            width: widget.width,
-            height: widget.height,
-            child: CustomPaint(
-              painter: _LoginRobotPainter(
-                eyeOpenFactor: _computeEyeOpenFactor(t),
-                armWave: armWave,
-              ),
-            ),
+        return SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: CustomPaint(
+            painter: _LoginRobotPainter(armWave: armWave),
           ),
         );
       },
@@ -680,13 +659,9 @@ class _LoginRobotMascotState extends State<_LoginRobotMascot>
 }
 
 class _LoginRobotPainter extends CustomPainter {
-  final double eyeOpenFactor;
   final double armWave;
 
-  const _LoginRobotPainter({
-    required this.eyeOpenFactor,
-    required this.armWave,
-  });
+  const _LoginRobotPainter({required this.armWave});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -698,191 +673,169 @@ class _LoginRobotPainter extends CustomPainter {
     final Paint bluePaint = Paint()..color = robotBlue;
     final Paint darkPaint = Paint()..color = darkNavy;
     final Paint orangePaint = Paint()..color = accentOrange;
-    final Paint whitePaint = Paint()..color = eyeWhite;
 
     final double w = size.width;
     final double h = size.height;
-    final double cx = w * 0.46;
+    final double cx = w * 0.484;
 
     // 1. Antenna stem and orange tip
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(cx, h * 0.15),
-          width: w * 0.045,
-          height: h * 0.10,
+          center: Offset(cx, h * 0.184),
+          width: w * 0.020,
+          height: h * 0.054,
         ),
-        const Radius.circular(2),
+        const Radius.circular(1.5),
       ),
       darkPaint,
     );
-    canvas.drawCircle(Offset(cx, h * 0.09), w * 0.055, orangePaint);
+    canvas.drawCircle(Offset(cx, h * 0.131), w * 0.032, orangePaint);
 
-    // 2. Side ears
+    // 2. Taller rounded-rectangle blue head and upper dark visor
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(cx - w * 0.27, h * 0.32),
-          width: w * 0.06,
-          height: h * 0.13,
+          center: Offset(cx, h * 0.343),
+          width: w * 0.348,
+          height: h * 0.270,
         ),
-        Radius.circular(w * 0.03),
-      ),
-      darkPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(cx + w * 0.27, h * 0.32),
-          width: w * 0.06,
-          height: h * 0.13,
-        ),
-        Radius.circular(w * 0.03),
-      ),
-      darkPaint,
-    );
-
-    // 3. Rounded blue head and dark visor
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(cx, h * 0.32),
-          width: w * 0.50,
-          height: h * 0.27,
-        ),
-        Radius.circular(w * 0.12),
+        Radius.circular(w * 0.088),
       ),
       bluePaint,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(cx, h * 0.31),
-          width: w * 0.38,
-          height: h * 0.16,
+          center: Offset(cx, h * 0.323),
+          width: w * 0.272,
+          height: h * 0.142,
         ),
-        Radius.circular(w * 0.075),
+        Radius.circular(w * 0.045),
       ),
       darkPaint,
     );
 
-    // 4. Blinking eyes and orange smile
-    final double eyeDiameter = w * 0.072;
-    final double eyeHeight = (eyeDiameter * eyeOpenFactor).clamp(
-      h * 0.015,
-      eyeDiameter,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(cx - w * 0.095, h * 0.295),
-          width: eyeDiameter,
-          height: eyeHeight,
-        ),
-        Radius.circular(eyeDiameter * 0.5),
-      ),
-      whitePaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(cx + w * 0.095, h * 0.295),
-          width: eyeDiameter,
-          height: eyeHeight,
-        ),
-        Radius.circular(eyeDiameter * 0.5),
-      ),
-      whitePaint,
-    );
+    // 3. Static happy curved eyes (^ ^) and orange smile
+    final double eyeY = h * 0.320;
+    final double eyeHalfWidth = w * 0.026;
+    final double eyeArcLift = h * 0.036;
+
+    final Paint eyeStrokePaint = Paint()
+      ..color = eyeWhite
+      ..strokeWidth = w * 0.017
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final double leftEyeX = cx - w * 0.068;
+    final Path leftEyePath = Path()
+      ..moveTo(leftEyeX - eyeHalfWidth, eyeY)
+      ..quadraticBezierTo(
+        leftEyeX,
+        eyeY - eyeArcLift,
+        leftEyeX + eyeHalfWidth,
+        eyeY,
+      );
+    canvas.drawPath(leftEyePath, eyeStrokePaint);
+
+    final double rightEyeX = cx + w * 0.068;
+    final Path rightEyePath = Path()
+      ..moveTo(rightEyeX - eyeHalfWidth, eyeY)
+      ..quadraticBezierTo(
+        rightEyeX,
+        eyeY - eyeArcLift,
+        rightEyeX + eyeHalfWidth,
+        eyeY,
+      );
+    canvas.drawPath(rightEyePath, eyeStrokePaint);
 
     final Path smilePath = Path()
-      ..moveTo(cx - w * 0.06, h * 0.335)
-      ..quadraticBezierTo(cx, h * 0.37, cx + w * 0.06, h * 0.335);
+      ..moveTo(cx - w * 0.040, h * 0.344)
+      ..quadraticBezierTo(cx, h * 0.372, cx + w * 0.040, h * 0.344);
     canvas.drawPath(
       smilePath,
       Paint()
         ..color = accentOrange
-        ..strokeWidth = w * 0.03
+        ..strokeWidth = w * 0.017
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
     );
 
-    // 5. Left arm resting and right arm waving
+    // 4. Arms drawn behind the torso so shoulders connect cleanly
     final Paint armPaint = Paint()
       ..color = robotBlue
-      ..strokeWidth = w * 0.085
+      ..strokeWidth = w * 0.050
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
 
     final Path leftArm = Path()
-      ..moveTo(cx - w * 0.18, h * 0.57)
+      ..moveTo(cx - w * 0.145, h * 0.578)
       ..cubicTo(
-        cx - w * 0.33,
-        h * 0.59,
-        cx - w * 0.31,
-        h * 0.70,
-        cx - w * 0.28,
-        h * 0.77,
+        cx - w * 0.228,
+        h * 0.610,
+        cx - w * 0.230,
+        h * 0.705,
+        cx - w * 0.214,
+        h * 0.770,
       );
     canvas.drawPath(leftArm, armPaint);
 
     final Offset handPos = Offset(
-      cx + w * 0.37 + w * 0.035 * armWave,
-      h * 0.38 + h * 0.025 * armWave,
+      cx + w * 0.248 + w * 0.022 * armWave,
+      h * 0.374 + h * 0.012 * armWave,
     );
     final Path rightArm = Path()
-      ..moveTo(cx + w * 0.18, h * 0.57)
+      ..moveTo(cx + w * 0.145, h * 0.585)
       ..quadraticBezierTo(
-        cx + w * 0.36,
-        h * 0.56 + h * 0.015 * armWave,
+        cx + w * 0.258,
+        h * 0.545 + h * 0.010 * armWave,
         handPos.dx,
         handPos.dy,
       );
     canvas.drawPath(rightArm, armPaint);
-    canvas.drawCircle(handPos, w * 0.055, bluePaint);
+    canvas.drawCircle(handPos, w * 0.038, bluePaint);
 
-    // 6. Legs
+    // 5. Legs drawn behind the torso
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(cx - w * 0.11, h * 0.87),
-          width: w * 0.105,
-          height: h * 0.13,
+          center: Offset(cx - w * 0.078, h * 0.855),
+          width: w * 0.068,
+          height: h * 0.104,
         ),
-        Radius.circular(w * 0.05),
+        Radius.circular(w * 0.034),
       ),
       bluePaint,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(cx + w * 0.11, h * 0.87),
-          width: w * 0.105,
-          height: h * 0.13,
+          center: Offset(cx + w * 0.078, h * 0.855),
+          width: w * 0.068,
+          height: h * 0.104,
         ),
-        Radius.circular(w * 0.05),
+        Radius.circular(w * 0.034),
       ),
       bluePaint,
     );
 
-    // 7. Dark torso with orange core circle
+    // 6. Slightly shorter squarish rounded dark torso with orange core
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(cx, h * 0.68),
-          width: w * 0.49,
-          height: h * 0.34,
+          center: Offset(cx, h * 0.678),
+          width: w * 0.348,
+          height: h * 0.295,
         ),
-        Radius.circular(w * 0.13),
+        Radius.circular(w * 0.095),
       ),
       darkPaint,
     );
-    canvas.drawCircle(Offset(cx, h * 0.68), w * 0.10, orangePaint);
+    canvas.drawCircle(Offset(cx, h * 0.678), w * 0.069, orangePaint);
   }
 
   @override
   bool shouldRepaint(covariant _LoginRobotPainter oldDelegate) {
-    return oldDelegate.eyeOpenFactor != eyeOpenFactor ||
-        oldDelegate.armWave != armWave;
+    return oldDelegate.armWave != armWave;
   }
 }
