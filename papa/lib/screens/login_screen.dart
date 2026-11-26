@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../components/container_dot.dart';
+import 'signup_screen.dart';
 
 /// Authentication screen allowing students to sign in with email and password
 /// or via Google account, following the PAPA visual design system.
@@ -588,7 +589,20 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         ),
         InkWell(
-          onTap: _isSubmitting ? null : widget.onSignUpTap,
+          onTap: _isSubmitting
+              ? null
+              : (widget.onSignUpTap ??
+                    () {
+                      Navigator.of(context).push(
+                        PageRouteBuilder<void>(
+                          transitionDuration: Duration.zero,
+                          reverseTransitionDuration: Duration.zero,
+                          pageBuilder:
+                              (context, animation, secondaryAnimation) =>
+                                  const SignUpScreen(),
+                        ),
+                      );
+                    }),
           borderRadius: BorderRadius.circular(6),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),

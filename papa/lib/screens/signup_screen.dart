@@ -1,0 +1,539 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+/// Student registration screen ("Crie sua conta") following the PAPA design tokens.
+class SignUpScreen extends StatefulWidget {
+  /// Optional callback invoked when the registration form is valid and submitted.
+  /// Returns an error message to display inline, or `null` on success.
+  final Future<String?> Function({
+    required String name,
+    required String email,
+    required String password,
+  })? onSignUpSubmit;
+
+  /// Optional callback invoked when the user taps the back button or "Entrar".
+  final VoidCallback? onNavigateToLogin;
+
+  const SignUpScreen({
+    super.key,
+    this.onSignUpSubmit,
+    this.onNavigateToLogin,
+  });
+
+  @override
+  State<SignUpScreen> createState() => _SignUpScreenState();
+}
+
+class _SignUpScreenState extends State<SignUpScreen> {
+  // Exact colors from the 360x800 registration SVG
+  static const Color _primaryBlue = Color(0xFF0047F7);
+  static const Color _softBlueBg = Color(0xFFEAF0FF);
+  static const Color _textDark = Color(0xFF14213D);
+  static const Color _errorRed = Color(0xFFDC2626);
+  static const Color _errorRedBg = Color(0xFFFEE2E2);
+
+  static const int _minPasswordLength = 8;
+  static final RegExp _emailRegex = RegExp(
+    r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$',
+  );
+
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
+
+  final FocusNode _nameFocusNode = FocusNode();
+  final FocusNode _emailFocusNode = FocusNode();
+  final FocusNode _passwordFocusNode = FocusNode();
+  final FocusNode _confirmPasswordFocusNode = FocusNode();
+
+  bool _isSubmitting = false;
+  bool _hasSubmittedOnce = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    _nameFocusNode.dispose();
+    _emailFocusNode.dispose();
+    _passwordFocusNode.dispose();
+    _confirmPasswordFocusNode.dispose();
+    super.dispose();
+  }
+
+  String? _validateName(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return 'Informe como quer ser chamado(a).';
+    }
+    if (trimmed.length < 2) {
+      return 'Digite pelo menos 2 caracteres.';
+    }
+    return null;
+  }
+
+  String? _validateEmail(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return 'Informe seu e-mail para continuar.';
+    }
+    if (!_emailRegex.hasMatch(trimmed)) {
+      return 'Digite um e-mail válido.';
+    }
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    final password = value ?? '';
+    if (password.isEmpty) {
+      return 'Crie uma senha para continuar.';
+    }
+    if (password.length < _minPasswordLength) {
+      return 'A senha deve ter pelo menos $_minPasswordLength caracteres.';
+    }
+    return null;
+  }
+
+  String? _validateConfirmPassword(String? value) {
+    final confirmPassword = value ?? '';
+    if (confirmPassword.isEmpty) {
+      return 'Confirme sua senha para continuar.';
+    }
+    if (confirmPassword != _passwordController.text) {
+      return 'As senhas não coincidem.';
+    }
+    return null;
+  }
+
+  void _clearInlineError() {
+    if (_errorMessage != null) {
+      setState(() => _errorMessage = null);
+    }
+  }
+
+  void _handleBackToLogin() {
+    if (_isSubmitting) return;
+    FocusScope.of(context).unfocus();
+    if (widget.onNavigateToLogin != null) {
+      widget.onNavigateToLogin!();
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
+  Future<void> _handleSubmit() async {
+    if (_isSubmitting) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _hasSubmittedOnce = true;
+      _errorMessage = null;
+    });
+
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    if (widget.onSignUpSubmit == null) {
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      final error = await widget.onSignUpSubmit!(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+      if (error != null && error.isNotEmpty) {
+        setState(() => _errorMessage = error);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage =
+            'Não foi possível criar sua conta agora. Tente novamente.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  InputDecoration _buildInputDecoration({required String hintText}) {
+    const borderRadius = BorderRadius.all(Radius.circular(14));
+
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: GoogleFonts.inter(
+        color: _textDark.withValues(alpha: 0.5),
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+      ),
+      filled: true,
+      fillColor: _softBlueBg,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      border: const OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: const OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: BorderSide(color: Colors.transparent, width: 1.5),
+      ),
+      focusedBorder: const OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: BorderSide(color: _primaryBlue, width: 1.6),
+      ),
+      errorBorder: const OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: BorderSide(color: _errorRed, width: 1.5),
+      ),
+      focusedErrorBorder: const OutlineInputBorder(
+        borderRadius: borderRadius,
+        borderSide: BorderSide(color: _errorRed, width: 1.8),
+      ),
+      errorStyle: GoogleFonts.inter(
+        color: _errorRed,
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: GestureDetector(
+          onTap: () => FocusScope.of(context).unfocus(),
+          behavior: HitTestBehavior.translucent,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: math.max(0.0, constraints.maxHeight - 48),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Form(
+                      key: _formKey,
+                      autovalidateMode: _hasSubmittedOnce
+                          ? AutovalidateMode.onUserInteraction
+                          : AutovalidateMode.disabled,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildBackButton(),
+                          const SizedBox(height: 24),
+                          _buildHeader(),
+                          const SizedBox(height: 28),
+                          _buildInlineErrorBanner(),
+                          _buildFieldLabel('Como quer ser chamado(a)?'),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _nameController,
+                            focusNode: _nameFocusNode,
+                            enabled: !_isSubmitting,
+                            keyboardType: TextInputType.name,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.name],
+                            style: GoogleFonts.inter(
+                              color: _textDark,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                            ),
+                            decoration: _buildInputDecoration(
+                              hintText: 'Seu nome',
+                            ),
+                            validator: _validateName,
+                            onChanged: (_) => _clearInlineError(),
+                            onFieldSubmitted: (_) =>
+                                _emailFocusNode.requestFocus(),
+                          ),
+                          const SizedBox(height: 18),
+                          _buildFieldLabel('E-mail'),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _emailController,
+                            focusNode: _emailFocusNode,
+                            enabled: !_isSubmitting,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.email],
+                            autocorrect: false,
+                            style: GoogleFonts.inter(
+                              color: _textDark,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                            ),
+                            decoration: _buildInputDecoration(
+                              hintText: 'email@gmail.com',
+                            ),
+                            validator: _validateEmail,
+                            onChanged: (_) => _clearInlineError(),
+                            onFieldSubmitted: (_) =>
+                                _passwordFocusNode.requestFocus(),
+                          ),
+                          const SizedBox(height: 18),
+                          _buildFieldLabel('Crie uma senha'),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _passwordController,
+                            focusNode: _passwordFocusNode,
+                            enabled: !_isSubmitting,
+                            obscureText: true,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.newPassword],
+                            style: GoogleFonts.inter(
+                              color: _textDark,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                            ),
+                            decoration: _buildInputDecoration(
+                              hintText: 'Mínimo de 8 caracteres',
+                            ),
+                            validator: _validatePassword,
+                            onChanged: (_) => _clearInlineError(),
+                            onFieldSubmitted: (_) =>
+                                _confirmPasswordFocusNode.requestFocus(),
+                          ),
+                          const SizedBox(height: 18),
+                          _buildFieldLabel('Confirmar senha'),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _confirmPasswordController,
+                            focusNode: _confirmPasswordFocusNode,
+                            enabled: !_isSubmitting,
+                            obscureText: true,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: const [AutofillHints.newPassword],
+                            style: GoogleFonts.inter(
+                              color: _textDark,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                            ),
+                            decoration: _buildInputDecoration(
+                              hintText: 'Confirme sua senha',
+                            ),
+                            validator: _validateConfirmPassword,
+                            onChanged: (_) => _clearInlineError(),
+                            onFieldSubmitted: (_) => _handleSubmit(),
+                          ),
+                          const SizedBox(height: 32),
+                          _buildSubmitButton(),
+                          const Spacer(),
+                          const SizedBox(height: 28),
+                          _buildLoginFooter(),
+                          const SizedBox(height: 8),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackButton() {
+    return Material(
+      color: _softBlueBg,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _handleBackToLogin,
+        borderRadius: BorderRadius.circular(12),
+        child: const SizedBox(
+          width: 36,
+          height: 36,
+          child: Center(
+            child: Icon(
+              Icons.chevron_left_rounded,
+              color: _textDark,
+              size: 24,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Crie sua conta',
+          style: GoogleFonts.poppins(
+            color: _textDark,
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+            height: 1.2,
+            letterSpacing: -0.3,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Comece a treinar lógica e algoritmos\nno seu ritmo com o Papa.',
+          style: GoogleFonts.inter(
+            color: _textDark.withValues(alpha: 0.7),
+            fontSize: 14,
+            fontWeight: FontWeight.w400,
+            height: 1.45,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFieldLabel(String label) {
+    return Text(
+      label,
+      style: GoogleFonts.inter(
+        color: _textDark,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+
+  Widget _buildInlineErrorBanner() {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: _errorMessage == null
+          ? const SizedBox.shrink(key: ValueKey('no-error'))
+          : Padding(
+              key: ValueKey(_errorMessage),
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: _errorRedBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _errorRed.withValues(alpha: 0.35),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: Icon(
+                        Icons.error_outline_rounded,
+                        color: _errorRed,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: GoogleFonts.inter(
+                          color: _errorRed,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildSubmitButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: ElevatedButton(
+        onPressed: _isSubmitting ? null : _handleSubmit,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _primaryBlue,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: _primaryBlue.withValues(alpha: 0.6),
+          disabledForegroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        child: _isSubmitting
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: Colors.white,
+                ),
+              )
+            : Text(
+                'Criar conta',
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildLoginFooter() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          'Já possui uma conta? ',
+          style: GoogleFonts.inter(
+            color: _textDark.withValues(alpha: 0.6),
+            fontSize: 13.5,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+        InkWell(
+          onTap: _isSubmitting ? null : _handleBackToLogin,
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            child: Text(
+              'Entrar',
+              style: GoogleFonts.poppins(
+                color: _primaryBlue,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
