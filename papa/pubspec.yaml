@@ -65,6 +65,7 @@ flutter:
   assets:
     - assets/images/logo_papa.png
     - assets/images/robo_papa.png
+    - assets/images/papa_comemorando.png
     - .env
 
   # An image asset can refer to one or more resolution-specific "variants", see

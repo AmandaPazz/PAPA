@@ -1,7 +1,26 @@
 import '../models/problem_progress_detail.dart';
 import '../models/profile_data.dart';
 import '../models/progress_summary.dart';
+import '../models/trail.dart';
 import '../services/progress_calculator.dart';
+
+/// Situações de exemplo, para ver as trilhas em cada estado sem login.
+enum CenarioMock {
+  /// O aluno de exemplo de sempre (Primeiros Passos em 5 de 6).
+  padrao,
+
+  /// Nenhuma tentativa ainda.
+  alunoNovo,
+
+  /// Primeiros Passos pela metade: 3 concluídos e 1 em andamento.
+  meioPrimeirosPassos,
+
+  /// Só Primeiros Passos concluída: as outras trilhas acabaram de abrir.
+  primeirosPassosConcluida,
+
+  /// Todos os problemas concluídos.
+  tudoConcluido,
+}
 
 /// Dados de exemplo para montar e animar as telas sem login nem internet.
 ///
@@ -9,10 +28,13 @@ import '../services/progress_calculator.dart';
 /// coerentes entre si. Sempre os mesmos, com datas relativas a hoje.
 abstract final class ProgressMock {
   /// Perfil completo de um aluno de exemplo.
-  static ProfileData perfil({DateTime? agora}) {
+  static ProfileData perfil({
+    DateTime? agora,
+    CenarioMock cenario = CenarioMock.padrao,
+  }) {
     final hoje = agora ?? DateTime.now();
     return ProgressCalculator.perfil(
-      problemas: _linhas(hoje),
+      problemas: _linhas(hoje, cenario),
       agora: hoje,
       linhaUsuario: {
         'name': 'Ana Exemplo',
@@ -25,12 +47,18 @@ abstract final class ProgressMock {
   }
 
   /// Só o resumo do progresso.
-  static ProgressSummary resumo({DateTime? agora}) =>
-      perfil(agora: agora).summary;
+  static ProgressSummary resumo({
+    DateTime? agora,
+    CenarioMock cenario = CenarioMock.padrao,
+  }) => perfil(agora: agora, cenario: cenario).summary;
 
   /// Detalhe de um dos problemas de exemplo (ids 1 a 18).
-  static ProblemProgressDetail detalhe(int problemId, {DateTime? agora}) {
-    final linhas = _linhas(agora ?? DateTime.now());
+  static ProblemProgressDetail detalhe(
+    int problemId, {
+    DateTime? agora,
+    CenarioMock cenario = CenarioMock.padrao,
+  }) {
+    final linhas = _linhas(agora ?? DateTime.now(), cenario);
     return ProgressCalculator.detalhe(
       linhas.firstWhere((linha) => linha['id'] == problemId),
     );
@@ -79,7 +107,30 @@ abstract final class ProgressMock {
       '1005020'
       '0121352';
 
-  static List<Map<String, dynamic>> _linhas(DateTime hoje) {
+  /// Erros na melhor tentativa do problema [id] no [cenario] (null = não
+  /// iniciado; 0 ou 1 = concluído; 2 = em andamento).
+  static int? _erros(int id, CenarioMock cenario) {
+    final padrao = _problemas[id - 1].$4;
+    final entrada = trilhas.first.problemIds;
+    return switch (cenario) {
+      CenarioMock.padrao => padrao,
+      CenarioMock.alunoNovo => null,
+      // Os 3 primeiros concluídos, o 4º em andamento
+      CenarioMock.meioPrimeirosPassos => switch (entrada.indexOf(id)) {
+        0 || 1 || 2 => 0,
+        3 => 2,
+        _ => null,
+      },
+      CenarioMock.primeirosPassosConcluida =>
+        entrada.contains(id) ? (padrao ?? 0).clamp(0, 1) : null,
+      CenarioMock.tudoConcluido => (padrao ?? 0).clamp(0, 1),
+    };
+  }
+
+  static List<Map<String, dynamic>> _linhas(
+    DateTime hoje, [
+    CenarioMock cenario = CenarioMock.padrao,
+  ]) {
     final linhas = [
       for (final (i, p) in _problemas.indexed)
         <String, dynamic>{
@@ -91,12 +142,14 @@ abstract final class ProgressMock {
           'questions': _perguntas(i + 1),
           'problem_progression': <Map<String, dynamic>>[],
           'problem_attempts': <Map<String, dynamic>>[],
+          'erros': _erros(i + 1, cenario),
         },
     ];
     final iniciados = [
-      for (final (i, p) in _problemas.indexed)
-        if (p.$4 != null) linhas[i],
+      for (final linha in linhas)
+        if (linha['erros'] != null) linha,
     ];
+    if (iniciados.isEmpty) return linhas;
 
     // Distribui as tentativas pelos dias, revezando os problemas iniciados
     var numero = 0;
@@ -136,7 +189,7 @@ abstract final class ProgressMock {
   static void _tentar(Map<String, dynamic> linha, int id, DateTime data) {
     final perguntas = linha['questions'] as List<Map<String, dynamic>>;
     final tentativas = linha['problem_attempts'] as List<Map<String, dynamic>>;
-    final erros = _problemas[(linha['id'] as int) - 1].$4!;
+    final erros = linha['erros'] as int;
     final total = perguntas.length;
 
     final numero = tentativas.length + 1;

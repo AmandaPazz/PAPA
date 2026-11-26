@@ -8,6 +8,7 @@ import '../components/header_widget.dart';
 import '../components/problem_card_widget.dart';
 import '../components/progress_card_widget.dart';
 import '../components/section_title_widget.dart';
+import '../components/trail_cards.dart';
 import '../components/welcome_card_widget.dart';
 import 'problem_detail_screen.dart';
 
@@ -147,6 +148,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 userSubtitle: 'Pronta para destravar\nmais um raciocínio hoje?',
                 buttonText: 'USACO Bronze',
               ),
+              const SizedBox(height: 24),
+
+              // Trilhas (lib/components/trail_cards.dart)
+              const TrailHomeCard(),
               const SizedBox(height: 24),
 
               // 3. Seção de Progresso

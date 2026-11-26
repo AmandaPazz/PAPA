@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../components/problem_card_widget.dart';
 import '../components/progress_style.dart';
 import '../components/progress_widgets.dart';
+import '../components/trail_problems_view.dart';
 import '../services/progress_calculator.dart';
 import 'problem_detail_screen.dart';
 
@@ -77,9 +78,11 @@ class _ProblemsScreenState extends State<ProblemsScreen> {
                       title: 'Nenhum problema encontrado no momento.',
                     );
                   }
-                  return ProgressPage(
+                  // Trilhas, busca e filtros (trail_problems_view.dart)
+                  return TrailProblemsView(
+                    problems: problemas,
                     onRefresh: _recarregar,
-                    children: [for (final p in problemas) _cartao(p)],
+                    cardBuilder: _cartao,
                   );
                 },
               ),
