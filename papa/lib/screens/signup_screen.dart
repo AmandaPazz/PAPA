@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'home_screen.dart';
+
 /// Student registration screen ("Crie sua conta") following the PAPA design tokens.
 class SignUpScreen extends StatefulWidget {
   /// Optional callback invoked when the registration form is valid and submitted.
@@ -51,6 +53,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final FocusNode _passwordFocusNode = FocusNode();
   final FocusNode _confirmPasswordFocusNode = FocusNode();
 
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _isSubmitting = false;
   bool _hasSubmittedOnce = false;
   String? _errorMessage;
@@ -142,6 +146,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     }
 
     if (widget.onSignUpSubmit == null) {
+      _navigateToHome();
       return;
     }
 
@@ -155,6 +160,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
       if (!mounted) return;
       if (error != null && error.isNotEmpty) {
         setState(() => _errorMessage = error);
+      } else {
+        _navigateToHome();
       }
     } catch (_) {
       if (!mounted) return;
@@ -169,7 +176,17 @@ class _SignUpScreenState extends State<SignUpScreen> {
     }
   }
 
-  InputDecoration _buildInputDecoration({required String hintText}) {
+  void _navigateToHome() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      (route) => false,
+    );
+  }
+
+  InputDecoration _buildInputDecoration({
+    required String hintText,
+    Widget? suffixIcon,
+  }) {
     const borderRadius = BorderRadius.all(Radius.circular(14));
 
     return InputDecoration(
@@ -182,6 +199,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       filled: true,
       fillColor: _softBlueBg,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      suffixIcon: suffixIcon,
       border: const OutlineInputBorder(
         borderRadius: borderRadius,
         borderSide: BorderSide.none,
@@ -297,7 +315,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             controller: _passwordController,
                             focusNode: _passwordFocusNode,
                             enabled: !_isSubmitting,
-                            obscureText: true,
+                            obscureText: _obscurePassword,
                             textInputAction: TextInputAction.next,
                             autofillHints: const [AutofillHints.newPassword],
                             style: GoogleFonts.inter(
@@ -307,6 +325,21 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             ),
                             decoration: _buildInputDecoration(
                               hintText: 'Mínimo de 8 caracteres',
+                              suffixIcon: IconButton(
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                                tooltip: _obscurePassword
+                                    ? 'Mostrar senha'
+                                    : 'Ocultar senha',
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  color: _textDark.withValues(alpha: 0.55),
+                                  size: 21,
+                                ),
+                              ),
                             ),
                             validator: _validatePassword,
                             onChanged: (_) => _clearInlineError(),
@@ -320,7 +353,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             controller: _confirmPasswordController,
                             focusNode: _confirmPasswordFocusNode,
                             enabled: !_isSubmitting,
-                            obscureText: true,
+                            obscureText: _obscureConfirmPassword,
                             textInputAction: TextInputAction.done,
                             autofillHints: const [AutofillHints.newPassword],
                             style: GoogleFonts.inter(
@@ -330,6 +363,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             ),
                             decoration: _buildInputDecoration(
                               hintText: 'Confirme sua senha',
+                              suffixIcon: IconButton(
+                                onPressed: () => setState(
+                                  () => _obscureConfirmPassword =
+                                      !_obscureConfirmPassword,
+                                ),
+                                tooltip: _obscureConfirmPassword
+                                    ? 'Mostrar senha'
+                                    : 'Ocultar senha',
+                                icon: Icon(
+                                  _obscureConfirmPassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  color: _textDark.withValues(alpha: 0.55),
+                                  size: 21,
+                                ),
+                              ),
                             ),
                             validator: _validateConfirmPassword,
                             onChanged: (_) => _clearInlineError(),

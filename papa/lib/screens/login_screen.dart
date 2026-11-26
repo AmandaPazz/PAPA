@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../components/container_dot.dart';
+import 'home_screen.dart';
 import 'signup_screen.dart';
 
 /// Authentication screen allowing students to sign in with email and password
@@ -138,6 +139,7 @@ class _LoginScreenState extends State<LoginScreen>
     }
 
     if (widget.onLoginSubmit == null) {
+      _navigateToHome();
       return;
     }
 
@@ -150,6 +152,8 @@ class _LoginScreenState extends State<LoginScreen>
       if (!mounted) return;
       if (error != null && error.isNotEmpty) {
         setState(() => _errorMessage = error);
+      } else {
+        _navigateToHome();
       }
     } catch (_) {
       if (!mounted) return;
@@ -161,6 +165,13 @@ class _LoginScreenState extends State<LoginScreen>
         setState(() => _isSubmitting = false);
       }
     }
+  }
+
+  void _navigateToHome() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      (route) => false,
+    );
   }
 
   Future<void> _handleGoogleSignIn() async {
