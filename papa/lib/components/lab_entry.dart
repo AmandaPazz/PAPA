@@ -33,7 +33,7 @@ class LabEntryCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: const Icon(
-                Icons.science_rounded,
+                Icons.handyman_rounded,
                 color: TrailStyle.accent,
                 size: 24,
               ),
@@ -47,7 +47,7 @@ class LabEntryCard extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          'Laboratório',
+                          'Oficina',
                           overflow: TextOverflow.ellipsis,
                           style: ProgressStyle.title(16),
                         ),
@@ -100,7 +100,7 @@ class LabProblemBadge extends StatelessWidget {
           top: 8,
           right: 8,
           child: Tooltip(
-            message: 'Abrir no Laboratório',
+            message: 'Abrir na Oficina',
             child: Material(
               color: TrailStyle.tint(TrailStyle.accent),
               shape: const CircleBorder(),
@@ -113,7 +113,7 @@ class LabProblemBadge extends StatelessWidget {
                 child: const Padding(
                   padding: EdgeInsets.all(8),
                   child: Icon(
-                    Icons.science_rounded,
+                    Icons.handyman_rounded,
                     size: 18,
                     color: TrailStyle.accent,
                   ),

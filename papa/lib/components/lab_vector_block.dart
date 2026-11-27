@@ -268,6 +268,7 @@ class _Celula extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(3),
                 child: FittedBox(
+                  fit: BoxFit.scaleDown,
                   child: Text(valor, style: ProgressStyle.title(15)),
                 ),
               ),

@@ -129,7 +129,13 @@ class LabPillButton extends StatelessWidget {
                   Icon(icon, size: 16, color: frente),
                   const SizedBox(width: 4),
                 ],
-                Text(label, style: ProgressStyle.strong(12.5, frente)),
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: ProgressStyle.strong(12.5, frente),
+                  ),
+                ),
               ],
             ),
           ),

@@ -1,29 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../components/lab_block_card.dart';
-import '../components/lab_challenge_cards.dart';
-import '../components/lab_finish_card.dart';
 import '../components/lab_toolbox.dart';
 import '../components/lab_widgets.dart';
 import '../components/progress_style.dart';
 import '../components/progress_widgets.dart';
-import '../components/trail_celebration.dart';
 import '../components/trail_style.dart';
 import '../components/trail_toast.dart';
 import '../controllers/lab_workspace.dart';
 import '../models/lab_block.dart';
 import '../models/lab_challenge.dart';
 import '../models/lab_challenges.dart';
-import '../models/lab_steps.dart';
 import '../services/lab_service.dart';
 import '../services/lab_storage.dart';
-import 'lab_solution_screen.dart';
+import 'lab_program_screen.dart';
 import 'lab_steps_screen.dart';
 
-/// Laboratório de um problema: área de trabalho com blocos (vetor, tabela,
+/// Oficina de um problema: área de trabalho com blocos (vetor, tabela,
 /// grade, variáveis, anotação) que o aluno monta livremente. Salva sozinho.
-/// Nos problemas com desafio preparado, a área já começa com o exemplo e há
-/// objetivo, dicas, resposta para conferir e a solução ótima.
+/// Nos problemas com desafio preparado, abre o montador de algoritmos.
 class LabScreen extends StatefulWidget {
   final int problemId;
 
@@ -32,12 +27,16 @@ class LabScreen extends StatefulWidget {
   final Future<LabProblem> Function(int id) loadProblem;
   final LabStorage storage;
 
+  /// Juiz dos desafios (troque nos testes).
+  final LabJudge judge;
+
   const LabScreen({
     super.key,
     required this.problemId,
     this.problem,
     this.loadProblem = buscarProblemaDoLab,
     this.storage = const LabStorage(),
+    this.judge = julgarEmSegundoPlano,
   });
 
   @override
@@ -47,71 +46,22 @@ class LabScreen extends StatefulWidget {
 class _LabScreenState extends State<LabScreen> {
   late Future<LabProblem> _problema = _buscar();
   late final LabChallenge? _desafio = labChallenges[widget.problemId];
-  late final _area = LabWorkspace(
-    widget.problemId,
-    storage: widget.storage,
-    initial: _desafio?.initialBlocks,
-  )..load();
+
+  // Só existe na oficina livre (criada quando usada)
+  LabWorkspace? _areaCriada;
+  LabWorkspace get _area =>
+      _areaCriada ??= LabWorkspace(widget.problemId, storage: widget.storage)
+        ..load();
+
   final _rolagem = ScrollController();
   String? _novo;
-
-  // Desafio preparado: situação salva, último retorno e confete
-  LabChallengeStats _situacao = const LabChallengeStats();
-  LabAnswerFeedback? _retorno;
-  bool _confete = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (_desafio != null) {
-      widget.storage.loadChallenge(widget.problemId).then((s) {
-        if (mounted) setState(() => _situacao = s);
-      });
-    }
-  }
-
-  Future<void> _salvarSituacao(LabChallengeStats s) {
-    setState(() => _situacao = s);
-    return widget.storage.saveChallenge(widget.problemId, s);
-  }
-
-  Future<void> _conferir(String resposta) async {
-    final retorno = _desafio!.check(resposta);
-    setState(() {
-      _retorno = retorno;
-      _confete = retorno.correct;
-    });
-    await _salvarSituacao(
-      _situacao.copyWith(
-        attempts: _situacao.attempts + 1,
-        solved: _situacao.solved || retorno.correct,
-      ),
-    );
-  }
-
-  Future<void> _dica() =>
-      _salvarSituacao(_situacao.copyWith(hints: _situacao.hints + 1));
-
-  Future<void> _verSolucao(LabProblem problema) async {
-    await _salvarSituacao(_situacao.copyWith(solutionViewed: true));
-    if (!mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => LabSolutionScreen(
-          challenge: _desafio!,
-          title: '${problema.id}. ${problema.title}',
-        ),
-      ),
-    );
-  }
 
   Future<LabProblem> _buscar() async =>
       widget.problem ?? widget.loadProblem(widget.problemId);
 
   @override
   void dispose() {
-    _area.dispose();
+    _areaCriada?.dispose();
     _rolagem.dispose();
     super.dispose();
   }
@@ -165,14 +115,45 @@ class _LabScreenState extends State<LabScreen> {
     }
   }
 
+  Widget _carregando(AsyncSnapshot<LabProblem> snapshot) => snapshot.hasError
+      ? ProgressMessage(
+          icon: Icons.cloud_off_rounded,
+          title: 'Não foi possível abrir o problema.',
+          buttonLabel: 'Tentar novamente',
+          onPressed: () => setState(() => _problema = _buscar()),
+        )
+      : const ProgressSkeleton();
+
   @override
   Widget build(BuildContext context) {
+    final desafio = _desafio;
+    if (desafio != null) {
+      return FutureBuilder<LabProblem>(
+        future: _problema,
+        builder: (context, snapshot) => switch (snapshot.data) {
+          final problema? => LabProgramScreen(
+            problem: problema,
+            challenge: desafio,
+            storage: widget.storage,
+            judge: widget.judge,
+          ),
+          null => Scaffold(
+            backgroundColor: ProgressStyle.neutral,
+            appBar: AppBar(
+              backgroundColor: Colors.white,
+              title: Text('Oficina', style: ProgressStyle.title(18)),
+            ),
+            body: _carregando(snapshot),
+          ),
+        },
+      );
+    }
     return Scaffold(
       backgroundColor: ProgressStyle.neutral,
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text('Laboratório', style: ProgressStyle.title(18)),
+        title: Text('Oficina', style: ProgressStyle.title(18)),
         actions: [
           IconButton(
             tooltip: 'Limpar a área',
@@ -185,49 +166,16 @@ class _LabScreenState extends State<LabScreen> {
       body: FutureBuilder<LabProblem>(
         future: _problema,
         builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return ProgressMessage(
-              icon: Icons.cloud_off_rounded,
-              title: 'Não foi possível abrir o problema.',
-              buttonLabel: 'Tentar novamente',
-              onPressed: () => setState(() => _problema = _buscar()),
-            );
-          }
           final problema = snapshot.data;
-          if (problema == null) return const ProgressSkeleton();
-          final desafio = _desafio;
-          final lista = ListenableBuilder(
+          if (problema == null) return _carregando(snapshot);
+          return ListenableBuilder(
             listenable: _area,
             builder: (context, _) => ReorderableListView.builder(
               scrollController: _rolagem,
               buildDefaultDragHandles: false,
               padding: const EdgeInsets.only(bottom: 24),
-              header: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Cabecalho(problema, desafio: desafio != null),
-                  if (desafio != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                      child: LabGoalCard(
-                        challenge: desafio,
-                        steps: passosDaLogica(problema.logic),
-                        hintsShown: _situacao.hints,
-                        onHint: _dica,
-                        onSolution: () => _verSolucao(problema),
-                      ),
-                    ),
-                ],
-              ),
-              footer: desafio != null
-                  ? _Resposta(
-                      desafio: desafio,
-                      situacao: _situacao,
-                      retorno: _retorno,
-                      onCheck: _conferir,
-                      onSolution: () => _verSolucao(problema),
-                    )
-                  : _area.loaded && _area.blocks.isEmpty
+              header: _Cabecalho(problema),
+              footer: _area.loaded && _area.blocks.isEmpty
                   ? const _Vazio()
                   : null,
               itemCount: _area.blocks.length,
@@ -246,18 +194,6 @@ class _LabScreenState extends State<LabScreen> {
               },
             ),
           );
-          return Stack(
-            children: [
-              lista,
-              if (_confete)
-                Positioned.fill(
-                  child: ConfettiBurst(
-                    preset: ConfettiPreset.cannons,
-                    onEnd: () => setState(() => _confete = false),
-                  ),
-                ),
-            ],
-          );
         },
       ),
     );
@@ -267,9 +203,8 @@ class _LabScreenState extends State<LabScreen> {
 /// Topo da área: nome do problema, enunciado e "Monte os passos".
 class _Cabecalho extends StatelessWidget {
   final LabProblem problema;
-  final bool desafio;
 
-  const _Cabecalho(this.problema, {required this.desafio});
+  const _Cabecalho(this.problema);
 
   @override
   Widget build(BuildContext context) {
@@ -279,17 +214,11 @@ class _Cabecalho extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            desafio
-                ? const TrailTag(
-                    text: 'Desafio no Lab',
-                    color: TrailStyle.accent,
-                    icon: Icons.science_rounded,
-                  )
-                : const TrailTag(
-                    text: 'Laboratório livre',
-                    color: ProgressStyle.blue,
-                    icon: Icons.science_rounded,
-                  ),
+            const TrailTag(
+              text: 'Oficina livre',
+              color: ProgressStyle.blue,
+              icon: Icons.handyman_rounded,
+            ),
             const SizedBox(height: 8),
             Text(
               '${problema.id}. ${problema.title}',
@@ -353,71 +282,6 @@ class _Vazio extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Fim da área num desafio: o campo de resposta ou, resolvido, o cartão de
-/// comemoração.
-class _Resposta extends StatelessWidget {
-  final LabChallenge desafio;
-  final LabChallengeStats situacao;
-  final LabAnswerFeedback? retorno;
-  final ValueChanged<String> onCheck;
-  final VoidCallback onSolution;
-
-  const _Resposta({
-    required this.desafio,
-    required this.situacao,
-    required this.retorno,
-    required this.onCheck,
-    required this.onSolution,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-      child: AnimatedSwitcher(
-        duration: labDuration(context, 350),
-        child: situacao.solved
-            ? LabFinishCard(
-                key: const ValueKey('resolvido'),
-                title: 'Desafio resolvido!',
-                message:
-                    retorno?.message ??
-                    'Você já resolveu este desafio. Que tal ver a solução '
-                        'ótima rodando?',
-                stats: [
-                  LabStat(
-                    'Tentativas',
-                    '${situacao.attempts}',
-                    ProgressStyle.blue,
-                  ),
-                  LabStat('Dicas', '${situacao.hints}', TrailStyle.accent),
-                  LabStat(
-                    'Solução',
-                    situacao.solutionViewed ? 'vista' : 'não vista',
-                    ProgressStyle.green,
-                  ),
-                ],
-                actions: [
-                  FilledButton.icon(
-                    style: TrailStyle.ctaButton,
-                    onPressed: onSolution,
-                    icon: const Icon(Icons.play_circle_outline_rounded),
-                    label: const Text('Ver solução ótima'),
-                  ),
-                ],
-              )
-            : LabAnswerCard(
-                key: const ValueKey('resposta'),
-                challenge: desafio,
-                feedback: retorno,
-                attempts: situacao.attempts,
-                onCheck: onCheck,
-              ),
       ),
     );
   }

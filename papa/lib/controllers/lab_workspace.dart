@@ -9,27 +9,20 @@ class LabWorkspace extends ChangeNotifier {
   final int problemId;
   final LabStorage storage;
 
-  /// Blocos de quando a área está vazia (desafios preparados).
-  final List<LabBlock> Function()? initial;
-
   final List<LabBlock> blocks = [];
   bool _carregou = false;
   int _proximoId = 0;
 
-  LabWorkspace(
-    this.problemId, {
-    this.storage = const LabStorage(),
-    this.initial,
-  });
+  LabWorkspace(this.problemId, {this.storage = const LabStorage()});
 
   bool get loaded => _carregou;
 
-  /// Carrega os blocos salvos ou, sem nada salvo, os [initial].
+  /// Carrega os blocos salvos (nenhum, se nunca salvou).
   Future<void> load() async {
     final salvos = await storage.loadWorkspace(problemId);
     blocks
       ..clear()
-      ..addAll(salvos ?? initial?.call() ?? const []);
+      ..addAll(salvos ?? const []);
     _carregou = true;
     notifyListeners();
   }
@@ -70,12 +63,10 @@ class LabWorkspace extends ChangeNotifier {
     storage.saveWorkspace(problemId, blocks);
   }
 
-  /// Apaga tudo; um desafio preparado volta ao começo.
+  /// Apaga tudo.
   Future<void> clear() async {
     await storage.clearWorkspace(problemId);
-    blocks
-      ..clear()
-      ..addAll(initial?.call() ?? const []);
+    blocks.clear();
     notifyListeners();
   }
 }

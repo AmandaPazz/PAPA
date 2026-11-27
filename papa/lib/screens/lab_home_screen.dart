@@ -70,7 +70,7 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text('Laboratório', style: ProgressStyle.title(18)),
+        title: Text('Oficina', style: ProgressStyle.title(18)),
       ),
       body: FutureBuilder<List<LabProblem>>(
         future: _problemas,
@@ -103,7 +103,7 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
                 style: ProgressStyle.text(13.5, ProgressStyle.body),
               ),
               const SizedBox(height: 18),
-              Text('Desafios no Lab', style: ProgressStyle.title(17)),
+              Text('Desafios na Oficina', style: ProgressStyle.title(17)),
               const SizedBox(height: 10),
               for (final p in desafios)
                 Padding(
@@ -120,7 +120,7 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
                   ),
                 ),
               const SizedBox(height: 10),
-              Text('Laboratório livre', style: ProgressStyle.title(17)),
+              Text('Oficina livre', style: ProgressStyle.title(17)),
               const SizedBox(height: 10),
               for (final p in outros)
                 Padding(
@@ -164,7 +164,7 @@ class _Linha extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
-              desafio ? Icons.science_rounded : Icons.science_outlined,
+              desafio ? Icons.handyman_rounded : Icons.handyman_outlined,
               color: desafio ? TrailStyle.accent : ProgressStyle.blue,
             ),
           ),
@@ -179,7 +179,7 @@ class _Linha extends StatelessWidget {
                     runSpacing: 4,
                     children: [
                       const TrailTag(
-                        text: 'Desafio no Lab',
+                        text: 'Desafio na Oficina',
                         color: TrailStyle.accent,
                       ),
                       TrailTag(text: status!.label, color: status!.color),

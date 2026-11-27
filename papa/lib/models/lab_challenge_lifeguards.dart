@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import 'lab_block.dart';
 import 'lab_challenge.dart';
+import 'lab_machine.dart';
+import 'lab_program.dart';
 
 /// Turno de um salva-vidas: protege as horas de [inicio] até [fim] - 1.
 typedef Turno = ({int inicio, int fim});
@@ -71,165 +72,159 @@ class LifeguardsChallenge extends LabChallenge {
     (inicio: 13, fim: 17),
     (inicio: 15, fim: 16),
   ];
-  static const nomes = ['A', 'B', 'C', 'D'];
-  static const _primeira = 8;
-  static const _ultima = 16;
-
-  static int get resposta => melhorDispensando(turnos).horas;
 
   @override
   int get problemId => 17;
 
   @override
   String get goal =>
-      'Descubra o maior tempo de piscina protegida dispensando exatamente '
-      'um salva-vidas.';
+      'Monte um algoritmo que descubra o maior tempo de piscina protegida '
+      'dispensando exatamente um salva-vidas.';
 
   @override
-  String get answerLabel => 'Minha resposta (em horas)';
+  String get outputHint =>
+      'Deixe a resposta (em horas) na variável melhor. O turno k vai de '
+      'inicio[k] até fim[k] − 1.';
 
   @override
-  String get answerHint => 'Ex.: 7';
+  Object get example => turnos;
 
-  /// Linha da grade de cada salva-vidas (a 0 tem as horas).
-  static int linhaDe(int i) => i + 1;
-  static int get linhaTotal => turnos.length + 1;
+  static List<Turno> _e(Object input) => input as List<Turno>;
 
   @override
-  List<LabBlock> initialBlocks() {
-    final colunas = _ultima - _primeira + 2;
-    final grade = GridBlock(
-      id: 'linha_do_tempo',
-      title: 'Linha do tempo',
-      cells: [
-        ['', for (var h = _primeira; h <= _ultima; h++) '${h}h'],
-        for (final nome in nomes) [nome, for (var c = 1; c < colunas; c++) ''],
-        ['Total', for (var c = 1; c < colunas; c++) ''],
-      ],
-    );
-    for (final (i, t) in turnos.indexed) {
-      for (var h = t.inicio; h < t.fim; h++) {
-        grade.togglePaint(linhaDe(i), h - _primeira + 1);
-      }
-    }
-    return [
-      TableBlock(
-        id: 'turnos',
-        title: 'Turnos',
-        headers: ['Salva-vidas', 'Início', 'Fim'],
-        rows: [
-          for (final (i, t) in turnos.indexed)
-            [nomes[i], '${t.inicio}h', '${t.fim}h'],
-        ],
-      ),
-      grade,
-      VariablesBlock(
-        id: 'contas',
-        title: 'Contas',
-        entries: [LabVariable('horas protegidas', 0), LabVariable('melhor', 0)],
-      ),
-    ];
+  int sizeOf(Object input) => _e(input).length;
+
+  @override
+  LabWorld world(Object input) => LabWorld(
+    vectors: {
+      'inicio': [for (final t in _e(input)) t.inicio],
+      'fim': [for (final t in _e(input)) t.fim],
+      'contagem': List<Object>.filled(24, 0),
+    },
+    variables: {'total': 0, 'perda': 0, 'menor': 0, 'melhor': 0},
+    markSizes: {'horas': 24},
+  );
+
+  @override
+  Object expected(Object input) => melhorDispensando(_e(input)).horas;
+
+  @override
+  Object output(LabMachine machine) => machine.vars['melhor'] ?? 0;
+
+  @override
+  String describeInput(Object input) {
+    final t = _e(input);
+    final mostrar = t.take(8).map((x) => '${x.inicio}h–${x.fim}h').join(', ');
+    return 'turnos: $mostrar${t.length > 8 ? '… (${t.length} turnos)' : ''}';
   }
 
   @override
-  LabAnswerFeedback check(String answer) {
-    final numeros = inteirosDe(answer);
-    if (numeros.isEmpty) {
-      return const LabAnswerFeedback(
-        false,
-        'Responda com o número de horas protegidas, por exemplo 7.',
-      );
-    }
-    final horas = numeros.first;
-    if (horas == resposta) {
-      return LabAnswerFeedback(
-        true,
-        'Isso! Dá para manter $resposta horas: dispensando o salva-vidas das '
-        '15h às 16h, o turno das 13h às 17h continua cobrindo esse horário.',
-      );
-    }
-    final soma = turnos.fold(0, (s, t) => s + t.fim - t.inicio);
-    if (horas >= soma) {
-      return const LabAnswerFeedback(
-        false,
-        'Parece que horas com dois turnos ao mesmo tempo foram contadas duas '
-        'vezes. Na linha do tempo, cada hora protegida conta uma vez só.',
-      );
-    }
-    return LabAnswerFeedback(
-      false,
-      horas > resposta
-          ? 'É mais do que a piscina consegue ter protegida. Pinte na linha '
-                'Total as horas cobertas sem um dos salva-vidas e conte.'
-          : 'Dá para manter mais que $horas horas. Teste dispensar cada '
-                'salva-vidas e veja qual faz menos falta.',
-    );
-  }
+  String describeOutput(Object output) => '$output horas';
 
   @override
-  List<LabSolutionStep> solutionSteps() {
-    final t = LabTrace(initialBlocks());
-    final grade = t.block<GridBlock>('linha_do_tempo');
-    final linha = linhaTotal;
-    final contagem = <int, int>{};
-    t.snap(
-      'Em vez de testar cada dispensa do zero, contamos na linha Total '
-      'quantos salva-vidas cobrem cada hora.',
-    );
-    for (final (i, turno) in turnos.indexed) {
-      for (var h = turno.inicio; h < turno.fim; h++) {
-        t.operations++;
-        final c = h - _primeira + 1;
-        contagem[h] = (contagem[h] ?? 0) + 1;
-        grade.cells[linha][c] = '${contagem[h]}';
-        if (!grade.isPainted(linha, c)) grade.togglePaint(linha, c);
-      }
-      t.snap(
-        'Turno ${nomes[i]} (${turno.inicio}h às ${turno.fim}h): somamos 1 '
-        'em cada hora dele.',
-      );
-    }
-    final total = contagem.length;
-    t.setVar('contas', 'horas protegidas', total);
-    t.snap(
-      'Com todos de turno, $total horas ficam protegidas (as que têm '
-      'contagem maior que zero).',
-    );
-    var menorPerda = total;
-    for (final (i, turno) in turnos.indexed) {
-      var perda = 0;
-      for (var h = turno.inicio; h < turno.fim; h++) {
-        t.operations++;
-        final c = h - _primeira + 1;
-        final so = contagem[h] == 1;
-        grade.cells[linhaDe(i)][c] = so ? 'só' : '';
-        if (so) perda++;
-      }
-      menorPerda = math.min(menorPerda, perda);
-      t.setVar('contas', 'perda se dispensar ${nomes[i]}', perda);
-      t.setVar('contas', 'melhor', total - menorPerda);
-      t.snap(
-        perda == 0
-            ? 'Dispensar ${nomes[i]} não perde nada: toda hora dele tem outro '
-                  'salva-vidas.'
-            : 'Dispensar ${nomes[i]} perde $perda '
-                  '${perda == 1 ? 'hora' : 'horas'}: as marcadas com "só", '
-                  'que só ${nomes[i]} cobre.',
-      );
-    }
-    t.snap(
-      'A resposta é $total - $menorPerda = ${total - menorPerda} horas, '
-      'dispensando quem faz menos falta.',
-    );
-    return t.steps;
-  }
+  List<Object> edgeInputs() => <List<Turno>>[
+    [(inicio: 9, fim: 10)],
+    [(inicio: 0, fim: 24), (inicio: 0, fim: 24)],
+    [(inicio: 0, fim: 5), (inicio: 10, fim: 12)],
+    [(inicio: 2, fim: 20), (inicio: 5, fim: 6), (inicio: 18, fim: 23)],
+  ];
 
   @override
-  int operationsFor(int n, math.Random random) =>
-      melhorDispensando(turnosAleatorios(n, random)).operations;
+  Object scalingInput(int n, math.Random random) => turnosAleatorios(n, random);
 
   @override
-  String get complexityNote =>
-      'O dia tem no máximo 24 horas, então cada turno custa no máximo 24 '
-      'passos: as operações crescem como n.';
+  LabPalette get palette => const LabPalette(
+    blocks: [
+      LabBlockType.forIndex,
+      LabBlockType.forEach,
+      LabBlockType.forRange,
+      LabBlockType.whileLoop,
+      LabBlockType.ifElse,
+      LabBlockType.assignSet,
+      LabBlockType.assignAdd,
+      LabBlockType.assignMax,
+      LabBlockType.assignMin,
+      LabBlockType.vecAdd,
+      LabBlockType.mark,
+      LabBlockType.clearMarks,
+    ],
+    values: [
+      LabValueType.number,
+      LabValueType.variable,
+      LabValueType.item,
+      LabValueType.vecLen,
+      LabValueType.plus,
+      LabValueType.minus,
+      LabValueType.compare,
+      LabValueType.logic,
+      LabValueType.markedCount,
+      LabValueType.isMarked,
+    ],
+    variables: ['k', 'h', 'fora', 'total', 'perda', 'menor', 'melhor'],
+  );
+
+  static LabExpr _inicio(String k) => ItemExpr('inicio', VarExpr(k));
+  static LabExpr _ultimaHora(String k) =>
+      BinExpr('−', ItemExpr('fim', VarExpr(k)), const NumExpr(1));
+  static LabExpr _contagem(String h) => ItemExpr('contagem', VarExpr(h));
+
+  @override
+  List<LabStmt> optimalProgram() => [
+    ForIndexStmt('o1', 'k', 'inicio', [
+      ForRangeStmt('o2', 'h', _inicio('k'), _ultimaHora('k'), [
+        VecAddStmt('o3', 'contagem', const VarExpr('h'), const NumExpr(1)),
+      ]),
+    ]),
+    ForIndexStmt('o4', 'h', 'contagem', [
+      IfStmt('o5', CmpExpr('>', _contagem('h'), const NumExpr(0)), [
+        AssignStmt('o6', LabAssign.add, 'total', const NumExpr(1)),
+      ]),
+    ]),
+    AssignStmt('o7', LabAssign.set, 'menor', const NumExpr(24)),
+    ForIndexStmt('o8', 'k', 'inicio', [
+      AssignStmt('o9', LabAssign.set, 'perda', const NumExpr(0)),
+      ForRangeStmt('o10', 'h', _inicio('k'), _ultimaHora('k'), [
+        IfStmt('o11', CmpExpr('=', _contagem('h'), const NumExpr(1)), [
+          AssignStmt('o12', LabAssign.add, 'perda', const NumExpr(1)),
+        ]),
+      ]),
+      AssignStmt('o13', LabAssign.min, 'menor', const VarExpr('perda')),
+    ]),
+    AssignStmt(
+      'o14',
+      LabAssign.set,
+      'melhor',
+      BinExpr('−', const VarExpr('total'), const VarExpr('menor')),
+    ),
+  ];
+
+  /// O jeito da lógica do problema: para cada dispensado, marca as horas
+  /// dos outros e conta. Funciona, mas é O(n²).
+  static List<LabStmt> programaDispensandoCadaUm() => [
+    ForIndexStmt('d1', 'fora', 'inicio', [
+      ClearMarksStmt('d2', 'horas'),
+      ForIndexStmt('d3', 'k', 'inicio', [
+        IfStmt('d4', CmpExpr('≠', const VarExpr('k'), const VarExpr('fora')), [
+          ForRangeStmt('d5', 'h', _inicio('k'), _ultimaHora('k'), [
+            MarkStmt('d6', 'horas', const VarExpr('h')),
+          ]),
+        ]),
+      ]),
+      AssignStmt('d7', LabAssign.max, 'melhor', const MarkedCountExpr('horas')),
+    ]),
+  ];
+
+  @override
+  int get optimalExponent => 1;
+
+  @override
+  String get bigONote =>
+      'O(n) quer dizer que o trabalho cresce como o número de salva-vidas: '
+      'cada turno é olhado poucas vezes, porque o dia só tem 24 horas.';
+
+  @override
+  String get slowerHint =>
+      'Para cada salva-vidas dispensado, seu algoritmo marca de novo os '
+      'turnos de todos os outros (n × n turnos). Conte uma vez só quantos '
+      'cobrem cada hora; dispensar alguém só perde as horas que só ele cobre.';
 }

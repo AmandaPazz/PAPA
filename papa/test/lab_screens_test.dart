@@ -11,7 +11,10 @@ import 'package:papa/models/lab_challenge.dart';
 import 'package:papa/models/lab_challenge_fireworks.dart';
 import 'package:papa/screens/lab_home_screen.dart';
 import 'package:papa/screens/lab_screen.dart';
-import 'package:papa/screens/lab_solution_screen.dart';
+import 'package:papa/models/lab_challenge_lifeguards.dart';
+import 'package:papa/models/lab_challenge_words.dart';
+import 'package:papa/models/lab_challenges.dart';
+import 'package:papa/models/lab_program.dart';
 import 'package:papa/screens/lab_steps_screen.dart';
 import 'package:papa/services/lab_service.dart';
 import 'package:papa/services/lab_storage.dart';
@@ -323,7 +326,7 @@ void main() {
         const LabChallengeStats(attempts: 2),
       );
       await abrir(tester, LabHomeScreen(loadProblems: todos));
-      expect(find.text('Desafio no Lab'), findsNWidgets(3));
+      expect(find.text('Desafio na Oficina'), findsNWidgets(3));
       expect(find.text('Novo'), findsOneWidget);
       expect(find.text('Resolvido'), findsOneWidget);
       expect(find.text('Em andamento'), findsOneWidget);
@@ -349,23 +352,23 @@ void main() {
           ),
         ),
       );
-      expect(find.byTooltip('Abrir no Laboratório'), findsOneWidget);
+      expect(find.byTooltip('Abrir na Oficina'), findsOneWidget);
       expect(
         find.ancestor(
-          of: find.byTooltip('Abrir no Laboratório'),
+          of: find.byTooltip('Abrir na Oficina'),
           matching: find.byType(LabProblemBadge),
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets('cartão do Laboratório abre o início', (tester) async {
+    testWidgets('cartão da Oficina abre o início', (tester) async {
       await abrir(tester, const Scaffold(body: LabEntryCard()));
       expect(find.text('3 desafios'), findsOneWidget);
     });
   });
 
-  group('desafios preparados', () {
+  group('desafios: montador de algoritmos', () {
     LabProblem problemaDo(int id) => LabProblem(
       id: id,
       title: switch (id) {
@@ -377,52 +380,182 @@ void main() {
       logic: '1. Primeiro passo.\n2. Segundo passo.\n3. Terceiro passo.',
     );
 
-    Widget desafio(int id) => LabScreen(problemId: id, problem: problemaDo(id));
+    Future<LabVerdict> juiz(LabChallenge d, List<LabStmt> p) async =>
+        julgar(d, p);
 
-    for (final (id, esperado) in [
-      (15, ['Palavras', 'Contas', 'Linhas']),
-      (17, ['Turnos', 'Linha do tempo', 'Contas']),
-      (18, ['Fogos (posição em metros)', 'Contas']),
+    Widget desafio(int id) =>
+        LabScreen(problemId: id, problem: problemaDo(id), judge: juiz);
+
+    Future<void> comPrograma(int id, List<LabStmt> p) =>
+        const LabStorage().saveProgram(id, p);
+
+    Future<void> analisar(WidgetTester tester) async {
+      await rolarAte(tester, find.text('Analisar meu algoritmo'));
+      await tester.tap(find.text('Analisar meu algoritmo'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final (id, estruturas) in [
+      (15, ['palavras', 'linhas']),
+      (17, ['inicio', 'horas (linha do tempo)']),
+      (18, ['pos']),
     ]) {
-      testWidgets('$id abre com o exemplo montado e o objetivo', (
+      testWidgets('$id abre com objetivo, estruturas e algoritmo vazio', (
         tester,
       ) async {
         await abrir(tester, desafio(id));
-        expect(find.text('Desafio no Lab'), findsOneWidget);
-        expect(find.textContaining('Descubra'), findsOneWidget);
-        for (final titulo in esperado) {
-          await rolarAte(tester, find.text(titulo));
-          expect(find.text(titulo), findsOneWidget);
+        expect(find.text('Desafio na Oficina'), findsOneWidget);
+        expect(find.textContaining('Monte um algoritmo'), findsOneWidget);
+        for (final e in estruturas) {
+          await rolarAte(tester, find.text(e));
         }
-        expect(find.text('Sua área está vazia'), findsNothing);
+        await rolarAte(tester, find.text('Seu algoritmo'));
+        expect(
+          find.textContaining('para começar seu algoritmo'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('USACO'), findsNothing);
       });
     }
 
-    testWidgets('resposta errada explica; certa comemora e salva', (
-      tester,
-    ) async {
+    testWidgets('montar um programa pequeno, rodar e analisar', (tester) async {
       await abrir(tester, desafio(17));
-      final campo = find.byType(TextField, skipOffstage: false).last;
-      await rolarAte(tester, find.text('Conferir'));
-      await tester.enterText(campo, '13');
-      await tester.tap(find.text('Conferir'));
+      await rolarAte(tester, find.text('bloco'));
+      await tester.tap(find.text('bloco'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('contadas duas'), findsOneWidget);
-      expect(find.text('Tentativas: 1'), findsOneWidget);
+      await tester.tap(find.text('guardar em variável'));
+      await tester.pumpAndSettle();
 
-      await tester.enterText(campo, '9');
-      await rolarAte(tester, find.text('Conferir'));
-      await tester.tap(find.text('Conferir'));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(LabFinishCard, skipOffstage: false), findsOneWidget);
+      // Variável: melhor; valor: 9
+      final nome = find.bySemanticsLabel(RegExp(r'^Trocar '));
+      await rolarAte(tester, nome.first);
+      await tester.tap(nome.first);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('melhor').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Encaixe vazio'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Digitar número'));
+      await tester.pumpAndSettle();
+      await responder(tester, '9');
       expect(
-        find.text('Desafio resolvido!', skipOffstage: false),
+        find.bySemanticsLabel(RegExp('Bloco guardar em melhor: 9')),
         findsOneWidget,
       );
 
+      // Roda no exemplo: um passo e termina com 9 horas
+      await tester.tap(find.byTooltip('Próximo passo'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Resultado: 9 horas'), findsOneWidget);
+
+      // O juiz acha o menor caso em que "sempre 9" falha
+      await analisar(tester);
+      expect(find.text('Resposta errada'), findsOneWidget);
+      expect(find.text('Menor caso que falhou (n = 1)'), findsOneWidget);
+      expect(find.text('0 horas'), findsOneWidget);
+
+      final salvo = await const LabStorage().loadProgram(17);
+      expect(salvo, hasLength(1));
       final s = await const LabStorage().loadChallenge(17);
-      expect((s.solved, s.attempts, s.hints), (true, 2, 0));
+      expect((s.attempts, s.bestVerdict), (1, LabVerdictKind.wrongAnswer));
+    });
+
+    testWidgets('programa ótimo: aceito e igual à solução ótima', (
+      tester,
+    ) async {
+      await comPrograma(15, const WordsChallenge().optimalProgram());
+      await abrir(tester, desafio(15));
+      await analisar(tester);
+      expect(find.text('Aceito'), findsOneWidget);
+      expect(find.text('Seu algoritmo: O(n)'), findsOneWidget);
+      expect(find.text('Igual à solução ótima!'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Gráfico de operações')),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 3));
+      final s = await const LabStorage().loadChallenge(15);
+      expect((s.solved, s.exponent), (true, 1));
+    });
+
+    testWidgets('17 dispensando cada um: aceito, dá para fazer melhor', (
+      tester,
+    ) async {
+      await comPrograma(17, LifeguardsChallenge.programaDispensandoCadaUm());
+      await abrir(tester, desafio(17));
+      await analisar(tester);
+      expect(find.text('Aceito'), findsOneWidget);
+      expect(find.text('Seu algoritmo: O(n²)'), findsOneWidget);
+      expect(find.text('Solução ótima: O(n)'), findsOneWidget);
+      expect(find.text('Dá para fazer melhor'), findsOneWidget);
+      expect(find.textContaining('n × n turnos'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('erro de execução marca o bloco em vermelho', (tester) async {
+      await comPrograma(18, [MarkStmt('x', 'pos', const VecLenExpr('pos'))]);
+      await abrir(tester, desafio(18));
+      await analisar(tester);
+      expect(find.text('Erro de execução'), findsOneWidget);
+      expect(find.textContaining('fora de pos'), findsOneWidget);
+      // O bloco fica acima do veredito, já montado na lista
+      expect(
+        find.bySemanticsLabel(RegExp(r', com erro$'), skipOffstage: false),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('rodar passo a passo destaca o bloco; tocar vai até o fim', (
+      tester,
+    ) async {
+      await comPrograma(15, const WordsChallenge().optimalProgram());
+      await abrir(tester, desafio(15));
+      expect(find.textContaining('botão laranja'), findsOneWidget);
+      await tester.tap(find.byTooltip('Próximo passo'));
+      await tester.pumpAndSettle();
+      // Rodou "começar nova linha"; agora destaca o próximo bloco
+      expect(
+        find.textContaining('Passo 1 · Para cada elemento p de palavras'),
+        findsOneWidget,
+      );
+      await rolarAte(tester, find.text('Seu algoritmo'));
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Bloco Para cada elemento p.*rodando')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('2x'));
+      await tester.tap(find.bySemanticsLabel('Tocar'));
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Resultado: 3 linhas'), findsOneWidget);
+      await rolarAte(tester, find.text('acarajé na'));
+
+      await tester.tap(find.byTooltip('Reiniciar'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('botão laranja'), findsOneWidget);
+    });
+
+    testWidgets('ver solução ótima: blocos só para ver, com O(...)', (
+      tester,
+    ) async {
+      await abrir(tester, desafio(18));
+      await tester.tap(find.text('Ver solução ótima'));
+      await tester.pumpAndSettle();
+      expect(find.text('Solução ótima'), findsWidgets);
+      expect(find.text('O(n²)'), findsOneWidget);
+      expect(find.textContaining('umas 4'), findsOneWidget);
+      await rolarAte(tester, find.text('Algoritmo ótimo'));
+      expect(find.byTooltip('Apagar bloco'), findsNothing);
+      await tester.tap(find.byTooltip('Próximo passo'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Passo 1 ·'), findsOneWidget);
+      expect(
+        (await const LabStorage().loadChallenge(18)).solutionViewed,
+        isTrue,
+      );
     });
 
     testWidgets('dica revela o próximo passo da lógica e conta', (
@@ -432,94 +565,35 @@ void main() {
       await tester.tap(find.text('Dica (3)'));
       await tester.pumpAndSettle();
       expect(find.text('Dica 1: Primeiro passo.'), findsOneWidget);
-      await tester.tap(find.text('Dica (2)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Dica 2: Segundo passo.'), findsOneWidget);
-      expect((await const LabStorage().loadChallenge(18)).hints, 2);
+      expect((await const LabStorage().loadChallenge(18)).hints, 1);
     });
 
-    testWidgets('solução ótima: passos, tocar até o fim, reiniciar', (
-      tester,
-    ) async {
+    testWidgets('editar o programa reinicia a execução', (tester) async {
+      await comPrograma(15, const WordsChallenge().optimalProgram());
       await abrir(tester, desafio(15));
-      await tester.tap(find.text('Ver solução ótima'));
-      await tester.pumpAndSettle();
-      expect(find.text('Solução ótima'), findsOneWidget);
-      expect(find.textContaining('Passo 1 de'), findsOneWidget);
-      expect(find.text('0 operações'), findsOneWidget);
-
       await tester.tap(find.byTooltip('Próximo passo'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Passo 2 de'), findsOneWidget);
-      expect(find.text('1 operações'), findsOneWidget);
-      expect(find.textContaining('"vamos" começa a linha 1'), findsOneWidget);
-
-      await tester.tap(find.text('2x'));
-      await tester.tap(find.bySemanticsLabel('Tocar'));
-      await tester.pump();
-      for (var i = 0; i < 20; i++) {
-        await tester.pump(const Duration(milliseconds: 900));
-      }
+      await rolarAte(tester, find.text('Seu algoritmo'));
+      await tester.tap(find.byTooltip('Apagar bloco').first);
       await tester.pumpAndSettle();
-      expect(find.textContaining('Pronto: 3 linhas'), findsOneWidget);
-      expect(find.text('6 operações'), findsOneWidget);
-      expect(find.text('praia hoje', skipOffstage: false), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Reiniciar'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Passo 1 de'), findsOneWidget);
-      expect(
-        (await const LabStorage().loadChallenge(15)).solutionViewed,
-        isTrue,
-      );
-
-      // A área do aluno continua como estava (a solução roda numa cópia)
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      final area = await const LabStorage().loadWorkspace(15);
-      expect(area, isNull);
-      expect(find.text('vamos comer'), findsNothing);
-    });
-
-    testWidgets('testar complexidade mostra o gráfico e a explicação', (
-      tester,
-    ) async {
-      await abrir(
-        tester,
-        LabSolutionScreenHarness.of(const FireworksChallenge()),
-      );
-      await rolarAte(tester, find.text('Testar complexidade'));
-      await tester.tap(find.text('Testar complexidade'));
-      await tester.pumpAndSettle();
-      expect(
-        find.bySemanticsLabel(RegExp('Gráfico de operações')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('n²'), findsWidgets);
-      expect(find.text('Referência n'), findsOneWidget);
+      expect(find.textContaining('botão laranja'), findsOneWidget);
+      expect(await const LabStorage().loadProgram(15), hasLength(1));
     });
 
     testWidgets('com animações reduzidas nada fica animando', (tester) async {
+      await comPrograma(18, const FireworksChallenge().optimalProgram());
       await abrir(tester, desafio(18), semAnimacao: true);
-      await rolarAte(tester, find.text('Conferir'));
-      await tester.enterText(
-        find.byType(TextField, skipOffstage: false).last,
-        'posição 1, 5 fogos',
-      );
-      await tester.tap(find.text('Conferir'));
+      await tester.tap(find.byTooltip('Próximo passo'));
       await tester.pump();
-      await tester.pump();
-      expect(find.byType(LabFinishCard, skipOffstage: false), findsOneWidget);
-      // Só a onda de toque do botão (do Material) ainda corre; depois, nada
+      await analisar(tester);
+      expect(find.text('Aceito'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(tester.binding.transientCallbackCount, 0);
       expect(tester.takeException(), isNull);
     });
   });
-}
 
-/// Abre a solução ótima de um desafio direto, sem passar pela área.
-abstract final class LabSolutionScreenHarness {
-  static Widget of(LabChallenge d) =>
-      LabSolutionScreen(challenge: d, title: 'Desafio ${d.problemId}');
+  test('todos os desafios estão registrados', () {
+    expect(labChallengeIds, [15, 17, 18]);
+  });
 }

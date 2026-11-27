@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import 'lab_block.dart';
 import 'lab_challenge.dart';
+import 'lab_machine.dart';
+import 'lab_program.dart';
 
 /// Melhor começo: posição do primeiro fogo, quantos estouram e operações.
 typedef MelhorComeco = ({int position, int count, int operations});
@@ -100,166 +101,200 @@ class FireworksChallenge extends LabChallenge {
 
   static const posicoes = [1, 2, 4, 7, 11, 20];
 
-  static MelhorComeco get resposta => melhorComeco(posicoes);
-
   @override
   int get problemId => 18;
 
   @override
   String get goal =>
-      'Descubra qual fogo acender primeiro para estourar o maior número de '
-      'fogos, e quantos estouram.';
+      'Monte um algoritmo que descubra quantos fogos estouram, no máximo, '
+      'escolhendo bem o primeiro fogo aceso.';
 
   @override
-  String get answerLabel => 'Minha resposta (posição e total)';
+  String get outputHint =>
+      'As posições já estão em ordem. Deixe o maior total na variável '
+      'melhor.';
 
   @override
-  String get answerHint => 'Ex.: posição 4, 3 fogos';
+  Object get example => posicoes;
+
+  static List<int> _e(Object input) => input as List<int>;
 
   @override
-  List<LabBlock> initialBlocks() => [
-    VectorBlock(
-      id: 'fogos',
-      title: 'Fogos (posição em metros)',
-      values: [for (final p in posicoes) '$p'],
-      pointers: {'i': 0},
-    ),
-    VariablesBlock(
-      id: 'contas',
-      title: 'Contas',
-      entries: [
-        LabVariable('alcance', 1),
-        LabVariable('estouraram', 0),
-        LabVariable('melhor', 0),
-      ],
-    ),
+  int sizeOf(Object input) => _e(input).length;
+
+  @override
+  LabWorld world(Object input) => LabWorld(
+    vectors: {'pos': _e(input)},
+    variables: {'raio': 1, 'melhor': 0},
+    markSizes: {'pos': _e(input).length},
+  );
+
+  @override
+  Object expected(Object input) => melhorComeco(_e(input)).count;
+
+  @override
+  Object output(LabMachine machine) => machine.vars['melhor'] ?? 0;
+
+  @override
+  String describeInput(Object input) {
+    final p = _e(input);
+    return 'posições: ${p.take(12).join(', ')}'
+        '${p.length > 12 ? '… (${p.length} fogos)' : ''}';
+  }
+
+  @override
+  String describeOutput(Object output) => '$output fogos';
+
+  @override
+  List<Object> edgeInputs() => <List<int>>[
+    [5],
+    [0, 100],
+    [1, 2],
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    [0, 3, 4, 10, 30, 31],
   ];
 
   @override
-  LabAnswerFeedback check(String answer) {
-    final numeros = inteirosDe(answer);
-    final certo = resposta;
-    if (numeros.length < 2) {
-      return const LabAnswerFeedback(
-        false,
-        'Escreva a posição do primeiro fogo e quantos estouram, por exemplo: '
-        'posição 4, 3 fogos.',
-      );
+  Object scalingInput(int n, math.Random random) {
+    // Bem juntos: a reação corre a fila e o custo de cada começo aparece
+    final posicoes = <int>{};
+    while (posicoes.length < n) {
+      posicoes.add(random.nextInt(n + n ~/ 5 + 1));
     }
-    final (inicio, total) = (numeros[0], numeros[1]);
-    if (!posicoes.contains(inicio)) {
-      return LabAnswerFeedback(
-        false,
-        'Não há fogo na posição $inicio. As posições são '
-        '${posicoes.join(', ')}.',
-      );
-    }
-    final daqui = estouramForcaBruta(posicoes, inicio);
-    final melhores = {
-      for (final p in posicoes)
-        if (estouramForcaBruta(posicoes, p) == certo.count) p,
-    };
-    if (melhores.contains(inicio) && total == certo.count) {
-      return LabAnswerFeedback(
-        true,
-        'Isso! Acendendo o fogo da posição $inicio estouram ${certo.count} '
-        'fogos, e nenhum outro começo estoura tantos.',
-      );
-    }
-    if (melhores.contains(inicio)) {
-      return const LabAnswerFeedback(
-        false,
-        'Esse é o melhor começo! Mas confira quantos estouram, contando o '
-        'primeiro fogo também.',
-      );
-    }
-    if (total == daqui) {
-      return LabAnswerFeedback(
-        false,
-        'Certo, começando em $inicio estouram $daqui. Mas outro começo '
-        'estoura mais: teste os outros fogos.',
-      );
-    }
-    return LabAnswerFeedback(
-      false,
-      'Começando em $inicio, confira de novo a reação: a cada instante o '
-      'alcance aumenta 1.',
-    );
+    return posicoes.toList()..sort();
   }
 
   @override
-  List<LabSolutionStep> solutionSteps() {
-    final t = LabTrace(initialBlocks());
-    final vetor = t.block<VectorBlock>('fogos');
-    t.snap(
-      'Testamos cada fogo como o primeiro. Os ponteiros i e j marcam até onde '
-      'a reação chegou à esquerda e à direita.',
-    );
-    var melhor = 0;
-    for (var s = 0; s < posicoes.length; s++) {
-      vetor
-        ..highlighted.clear()
-        ..highlighted.add(s)
-        ..pointers['i'] = s
-        ..pointers['j'] = s;
-      t
-        ..setVar('contas', 'alcance', 1)
-        ..setVar('contas', 'estouraram', 1)
-        ..snap('Acendemos o fogo da posição ${posicoes[s]}.');
-      var antes = (s, s);
-      final total = estouramDesde(
-        posicoes,
-        s,
-        () => t.operations++,
-        onda: (esq, dir, raio) {
-          final novos = [
-            for (var k = esq; k < antes.$1; k++) posicoes[k],
-            for (var k = antes.$2 + 1; k <= dir; k++) posicoes[k],
-          ];
-          antes = (esq, dir);
-          for (var k = esq; k <= dir; k++) {
-            vetor.highlighted.add(k);
-          }
-          vetor
-            ..pointers['i'] = esq
-            ..pointers['j'] = dir;
-          t
-            ..setVar('contas', 'alcance', raio + 1)
-            ..setVar('contas', 'estouraram', dir - esq + 1)
-            ..snap(
-              'Com alcance $raio, estoura${novos.length > 1 ? 'm' : ''} '
-              '${novos.join(' e ')}. Agora o alcance é ${raio + 1}.',
-            );
-        },
-      );
-      final recorde = total > melhor;
-      if (recorde) melhor = total;
-      t
-        ..setVar('contas', 'melhor', melhor)
-        ..snap(
-          'Começando em ${posicoes[s]}, estouram $total '
-          '${total == 1 ? 'fogo' : 'fogos'}'
-          '${recorde ? ': novo melhor!' : '.'}',
-        );
-    }
-    final r = resposta;
-    vetor
-      ..highlighted.clear()
-      ..pointers['i'] = posicoes.indexOf(r.position)
-      ..pointers.remove('j');
-    t.snap(
-      'Resposta: acender o fogo da posição ${r.position}, que estoura '
-      '${r.count} fogos.',
-    );
-    return t.steps;
+  LabPalette get palette => const LabPalette(
+    blocks: [
+      LabBlockType.forIndex,
+      LabBlockType.forEach,
+      LabBlockType.forRange,
+      LabBlockType.whileLoop,
+      LabBlockType.ifElse,
+      LabBlockType.assignSet,
+      LabBlockType.assignAdd,
+      LabBlockType.assignMax,
+      LabBlockType.mark,
+      LabBlockType.clearMarks,
+      LabBlockType.pointer,
+    ],
+    values: [
+      LabValueType.number,
+      LabValueType.variable,
+      LabValueType.item,
+      LabValueType.vecLen,
+      LabValueType.plus,
+      LabValueType.minus,
+      LabValueType.compare,
+      LabValueType.logic,
+      LabValueType.dist,
+      LabValueType.markedCount,
+      LabValueType.isMarked,
+    ],
+    variables: [
+      's',
+      'k',
+      'raio',
+      'esq',
+      'dir',
+      'novo',
+      'vivaE',
+      'vivaD',
+      'melhor',
+    ],
+  );
+
+  static LabStmt _set(String id, String v, LabExpr e) =>
+      AssignStmt(id, LabAssign.set, v, e);
+  static LabExpr _pos(LabExpr i) => ItemExpr('pos', i);
+  static LabExpr _mais(String v, int k) =>
+      BinExpr(k < 0 ? '−' : '+', VarExpr(v), NumExpr(k.abs()));
+  static LabExpr _igual(String v, int k) =>
+      CmpExpr('=', VarExpr(v), NumExpr(k));
+
+  /// Um lado da reação: anda a fronteira [lado] enquanto o próximo fogo está
+  /// no alcance; se não andou, o lado apaga.
+  static List<LabStmt> _lado(String id, String lado, String viva, int passo) {
+    final proximo = _mais('novo', passo);
+    final dentro = passo > 0
+        ? LogicExpr(
+            'e',
+            CmpExpr('<', proximo, const VecLenExpr('pos')),
+            CmpExpr(
+              '≤',
+              _pos(proximo),
+              BinExpr('+', _pos(VarExpr(lado)), const VarExpr('raio')),
+            ),
+          )
+        : LogicExpr(
+            'e',
+            CmpExpr('>', const VarExpr('novo'), const NumExpr(0)),
+            CmpExpr(
+              '≥',
+              _pos(proximo),
+              BinExpr('−', _pos(VarExpr(lado)), const VarExpr('raio')),
+            ),
+          );
+    return [
+      IfStmt('${id}a', _igual(viva, 1), [
+        _set('${id}b', 'novo', VarExpr(lado)),
+        WhileStmt('${id}c', dentro, [_set('${id}d', 'novo', proximo)]),
+        IfStmt('${id}e', CmpExpr('=', const VarExpr('novo'), VarExpr(lado)), [
+          _set('${id}f', viva, const NumExpr(0)),
+        ]),
+        _set('${id}g', lado, const VarExpr('novo')),
+        PointerStmt('${id}h', passo > 0 ? 'j' : 'i', 'pos', VarExpr(lado)),
+      ]),
+    ];
   }
 
   @override
-  int operationsFor(int n, math.Random random) =>
-      melhorComeco(fogosAleatorios(n, random)).operations;
+  List<LabStmt> optimalProgram() => [
+    ForIndexStmt('o1', 's', 'pos', [
+      _set('o2', 'esq', const VarExpr('s')),
+      _set('o3', 'dir', const VarExpr('s')),
+      _set('o4', 'raio', const NumExpr(1)),
+      _set('o5', 'vivaE', const NumExpr(1)),
+      _set('o6', 'vivaD', const NumExpr(1)),
+      WhileStmt(
+        'o7',
+        CmpExpr(
+          '>',
+          BinExpr('+', const VarExpr('vivaE'), const VarExpr('vivaD')),
+          const NumExpr(0),
+        ),
+        [
+          ..._lado('d', 'dir', 'vivaD', 1),
+          ..._lado('e', 'esq', 'vivaE', -1),
+          AssignStmt('o8', LabAssign.add, 'raio', const NumExpr(1)),
+        ],
+      ),
+      AssignStmt(
+        'o9',
+        LabAssign.max,
+        'melhor',
+        BinExpr(
+          '+',
+          BinExpr('−', const VarExpr('dir'), const VarExpr('esq')),
+          const NumExpr(1),
+        ),
+      ),
+    ]),
+  ];
 
   @override
-  String get complexityNote =>
-      'Com os fogos próximos, cada um dos n começos pode fazer a reação '
-      'correr a fila inteira: as operações crescem como n².';
+  int get optimalExponent => 2;
+
+  @override
+  String get bigONote =>
+      'O(n²) quer dizer que, com o dobro de fogos, o trabalho fica umas 4 '
+      'vezes maior: para cada um dos n começos, a reação pode passar pela '
+      'fila toda.';
+
+  @override
+  String get slowerHint =>
+      'Seu algoritmo refaz contas demais a cada instante da reação. Guarde '
+      'até onde ela já chegou de cada lado (esquerda e direita) e olhe só os '
+      'próximos fogos depois dessas fronteiras.';
 }

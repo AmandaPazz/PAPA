@@ -1,0 +1,136 @@
+import 'package:flutter/material.dart';
+
+import 'lab_widgets.dart';
+import 'progress_style.dart';
+import 'trail_style.dart';
+
+/// Barra de execução: velocidade, Reiniciar, Tocar/Pausar e Próximo passo,
+/// com uma linha de situação (passo atual e operações) e o erro, se houver.
+class LabPlayerControls extends StatelessWidget {
+  final bool playing;
+  final bool finished;
+  final double speed;
+  final String status;
+  final String? error;
+  final VoidCallback? onPlay;
+  final VoidCallback? onStep;
+  final VoidCallback? onReset;
+  final ValueChanged<double> onSpeed;
+
+  const LabPlayerControls({
+    super.key,
+    required this.playing,
+    required this.finished,
+    required this.speed,
+    required this.status,
+    required this.onPlay,
+    required this.onStep,
+    required this.onReset,
+    required this.onSpeed,
+    this.error,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: ProgressStyle.dark.withValues(alpha: 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: error == null
+                    ? Text(
+                        status,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: ProgressStyle.strong(12.5, ProgressStyle.body),
+                      )
+                    : Text(
+                        error!,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: ProgressStyle.strong(12.5, ProgressStyle.red),
+                      ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  // A velocidade encolhe se faltar espaço; os botões não
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        children: [
+                          for (final v in const [0.5, 1.0, 2.0]) ...[
+                            LabPillButton(
+                              label: '${v == 0.5 ? '0,5' : v.round()}x',
+                              selected: speed == v,
+                              onPressed: () => onSpeed(v),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  LabIconButton(
+                    icon: Icons.replay_rounded,
+                    tooltip: 'Reiniciar',
+                    onPressed: onReset,
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: FilledButton(
+                      onPressed: onPlay,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: TrailStyle.accent,
+                        shape: const CircleBorder(),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: Icon(
+                        playing
+                            ? Icons.pause_rounded
+                            : finished
+                            ? Icons.replay_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 30,
+                        semanticLabel: playing ? 'Pausar' : 'Tocar',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  LabIconButton(
+                    icon: Icons.skip_next_rounded,
+                    tooltip: 'Próximo passo',
+                    onPressed: onStep,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

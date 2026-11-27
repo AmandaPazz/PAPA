@@ -220,17 +220,5 @@ void main() {
       await terceira.load();
       expect(terceira.blocks, isEmpty);
     });
-
-    test('desafio vazio começa e volta aos blocos iniciais', () async {
-      List<LabBlock> iniciais() => [
-        LabBlock.create(LabBlockKind.vector, 'x', 'Palavras'),
-      ];
-      final a = LabWorkspace(15, initial: iniciais);
-      await a.load();
-      expect(a.blocks.single.title, 'Palavras');
-      a.add(LabBlockKind.note);
-      await a.clear();
-      expect(a.blocks.single.title, 'Palavras');
-    });
   });
 }

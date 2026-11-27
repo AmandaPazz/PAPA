@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import 'lab_block.dart';
 import 'lab_challenge.dart';
+import 'lab_machine.dart';
+import 'lab_program.dart';
 
 /// Linhas do texto e operações (uma comparação por palavra).
 typedef LinhasDoTexto = ({List<String> lines, int operations});
@@ -55,6 +56,9 @@ List<String> organizarPalavrasForcaBruta(List<String> palavras, int k) {
   return (words: palavras, k: 10 + r.nextInt(31));
 }
 
+/// Entrada do problema 15: as palavras e o limite K.
+typedef EntradaPalavras = ({List<String> words, int k});
+
 /// Desafio do problema 15, Processador de Palavras.
 class WordsChallenge extends LabChallenge {
   const WordsChallenge();
@@ -62,147 +66,143 @@ class WordsChallenge extends LabChallenge {
   static const palavras = ['vamos', 'comer', 'acarajé', 'na', 'praia', 'hoje'];
   static const k = 10;
 
-  static List<String> get resposta => organizarPalavras(palavras, k).lines;
-
   @override
   int get problemId => 15;
 
   @override
   String get goal =>
-      'Descubra como a frase fica organizada em linhas de no máximo '
-      'K = $k letras.';
+      'Monte um algoritmo que organize as palavras em linhas de no máximo '
+      'K letras (os espaços não contam).';
 
   @override
-  String get answerLabel => 'Minha resposta (uma linha por linha)';
+  String get outputHint =>
+      'O texto fica nas linhas: use "começar nova linha" e "adicionar '
+      'palavra na linha atual".';
 
   @override
-  String get answerHint => 'vamos ...';
+  Object get example => (words: palavras, k: k);
+
+  static EntradaPalavras _e(Object input) => input as EntradaPalavras;
 
   @override
-  bool get multilineAnswer => true;
+  int sizeOf(Object input) => _e(input).words.length;
 
   @override
-  List<LabBlock> initialBlocks() => [
-    VectorBlock(
-      id: 'palavras',
-      title: 'Palavras',
-      values: [...palavras],
-      pointers: {'i': 0},
-    ),
-    VariablesBlock(
-      id: 'contas',
-      title: 'Contas',
-      entries: [LabVariable('K', k), LabVariable('letras na linha', 0)],
-    ),
-    TableBlock(
-      id: 'linhas',
-      title: 'Linhas',
-      headers: ['Linha', 'Texto', 'Letras'],
-      rows: [],
-    ),
+  LabWorld world(Object input) => LabWorld(
+    vectors: {'palavras': _e(input).words},
+    variables: {'K': _e(input).k, 'letras': 0},
+    lines: true,
+  );
+
+  @override
+  Object expected(Object input) =>
+      organizarPalavras(_e(input).words, _e(input).k).lines;
+
+  @override
+  Object output(LabMachine machine) => [
+    for (final l in machine.lines) l.join(' '),
   ];
 
-  static String _normalizar(String linha) => linha
-      .trim()
-      .replaceAll(RegExp(r'''^["'“”]+|["'“”]+$'''), '')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .toLowerCase();
-
   @override
-  LabAnswerFeedback check(String answer) {
-    final linhas = [
-      for (final l in answer.split('\n'))
-        if (_normalizar(l).isNotEmpty) _normalizar(l),
-    ];
-    final certas = resposta;
-    if (linhas.isEmpty) {
-      return const LabAnswerFeedback(
-        false,
-        'Escreva as linhas do texto, uma em cada linha da resposta.',
-      );
-    }
-    for (final (i, l) in linhas.indexed) {
-      final letras = l.replaceAll(' ', '').length;
-      if (letras > k) {
-        return LabAnswerFeedback(
-          false,
-          'A linha ${i + 1} tem $letras letras, mais que K = $k. '
-          'Lembre que os espaços não contam.',
-        );
-      }
-    }
-    if (linhas.join(' ') != certas.join(' ')) {
-      return const LabAnswerFeedback(
-        false,
-        'As palavras precisam aparecer todas, na mesma ordem da frase.',
-      );
-    }
-    if (linhas.length != certas.length) {
-      return LabAnswerFeedback(
-        false,
-        'Quase! Você usou ${linhas.length} linhas. Antes de pular de linha, '
-        'confira se a próxima palavra ainda cabia na linha atual.',
-      );
-    }
-    return LabAnswerFeedback(
-      true,
-      'Isso! O texto fica em ${certas.length} linhas: '
-      '${certas.map((l) => '"$l"').join(', ')}.',
-    );
+  String describeInput(Object input) {
+    final e = _e(input);
+    final mostrar = e.words.take(12).join(' ');
+    return 'K = ${e.k}; palavras: $mostrar'
+        '${e.words.length > 12 ? '… (${e.words.length} palavras)' : ''}';
   }
 
   @override
-  List<LabSolutionStep> solutionSteps() {
-    final t = LabTrace(initialBlocks());
-    final vetor = t.block<VectorBlock>('palavras');
-    final tabela = t.block<TableBlock>('linhas');
-    t.snap('Começamos com K = $k e nenhuma linha escrita.');
-    var letras = 0;
-    for (final (i, p) in palavras.indexed) {
-      t.operations++;
-      vetor
-        ..highlighted.clear()
-        ..highlighted.add(i)
-        ..pointers['i'] = i;
-      if (i > 0 && letras + p.length <= k) {
-        final total = letras + p.length;
-        final linha = tabela.rows.last;
-        linha[1] = '${linha[1]} $p';
-        linha[2] = '$total';
-        t.setVar('contas', 'letras na linha', total);
-        t.snap(
-          '"$p" tem ${p.length} letras: $letras + ${p.length} = $total, '
-          'não passa de $k. Entra na linha ${tabela.rows.length}.',
-        );
-        letras = total;
-      } else {
-        tabela.rows.add(['${tabela.rows.length + 1}', p, '${p.length}']);
-        t.setVar('contas', 'letras na linha', p.length);
-        t.snap(
-          i == 0
-              ? '"$p" começa a linha 1 com ${p.length} letras.'
-              : '"$p": $letras + ${p.length} = ${letras + p.length} passa '
-                    'de $k. Começa a linha ${tabela.rows.length} com '
-                    '${p.length} letras.',
-        );
-        letras = p.length;
-      }
-    }
-    vetor.highlighted.clear();
-    t.snap(
-      'Pronto: ${tabela.rows.length} linhas, olhando cada palavra uma vez só.',
-    );
-    return t.steps;
+  String describeOutput(Object output) {
+    final linhas = output as List<String>;
+    if (linhas.isEmpty) return 'nenhuma linha';
+    final mostrar = linhas.take(6).map((l) => '"$l"').join(' / ');
+    return '${linhas.length} ${linhas.length == 1 ? 'linha' : 'linhas'}: '
+        '$mostrar${linhas.length > 6 ? ' …' : ''}';
   }
 
   @override
-  int operationsFor(int n, math.Random random) {
-    final e = palavrasAleatorias(n, random);
-    return organizarPalavras(e.words, e.k).operations;
-  }
+  List<Object> edgeInputs() => [
+    (words: ['sol'], k: 5),
+    (words: ['exatamente', 'dez'], k: 10),
+    (words: ['aa', 'bb', 'cc', 'dd'], k: 2),
+    (words: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], k: 3),
+    (words: ['tudo', 'numa', 'linha', 'so'], k: 40),
+  ];
 
   @override
-  String get complexityNote =>
-      'Cada palavra é olhada uma vez só, então as operações crescem como n: '
-      'o dobro de palavras dá o dobro de trabalho.';
+  Object scalingInput(int n, math.Random random) =>
+      palavrasAleatorias(n, random);
+
+  @override
+  LabPalette get palette => const LabPalette(
+    blocks: [
+      LabBlockType.forEach,
+      LabBlockType.forIndex,
+      LabBlockType.forRange,
+      LabBlockType.whileLoop,
+      LabBlockType.ifElse,
+      LabBlockType.assignSet,
+      LabBlockType.assignAdd,
+      LabBlockType.newLine,
+      LabBlockType.appendWord,
+      LabBlockType.pointer,
+    ],
+    values: [
+      LabValueType.number,
+      LabValueType.variable,
+      LabValueType.item,
+      LabValueType.vecLen,
+      LabValueType.textLen,
+      LabValueType.plus,
+      LabValueType.minus,
+      LabValueType.compare,
+      LabValueType.logic,
+      LabValueType.linesCount,
+    ],
+    variables: ['p', 'i', 'letras', 'K'],
+  );
+
+  @override
+  List<LabStmt> optimalProgram() => [
+    NewLineStmt('o1'),
+    ForEachStmt('o2', 'p', 'palavras', [
+      IfStmt(
+        'o3',
+        CmpExpr(
+          '>',
+          BinExpr(
+            '+',
+            const VarExpr('letras'),
+            TextLenExpr(const VarExpr('p')),
+          ),
+          const VarExpr('K'),
+        ),
+        [
+          NewLineStmt('o4'),
+          AssignStmt('o5', LabAssign.set, 'letras', const NumExpr(0)),
+        ],
+      ),
+      AppendWordStmt('o6', const VarExpr('p')),
+      AssignStmt(
+        'o7',
+        LabAssign.add,
+        'letras',
+        TextLenExpr(const VarExpr('p')),
+      ),
+    ]),
+  ];
+
+  @override
+  int get optimalExponent => 1;
+
+  @override
+  String get bigONote =>
+      'O(n) quer dizer que o trabalho cresce na mesma proporção que o número '
+      'de palavras: com o dobro de palavras, mais ou menos o dobro de passos.';
+
+  @override
+  String get slowerHint =>
+      'Seu algoritmo passa pelas palavras mais de uma vez. Dá para decidir a '
+      'linha de cada palavra numa passada só, guardando quantas letras a '
+      'linha atual já tem.';
 }
