@@ -64,13 +64,17 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'easy':
         return (
           label: 'Fácil',
-          textColor: const Color(0xFF16A34A), // Verde (como "Concluído" no Figma)
+          textColor: const Color(
+            0xFF16A34A,
+          ), // Verde (como "Concluído" no Figma)
           bgColor: Colors.white,
         );
       case 'medium':
         return (
           label: 'Médio',
-          textColor: const Color(0xFFFF4D00), // Laranja (como "Em andamento" no Figma)
+          textColor: const Color(
+            0xFFFF4D00,
+          ), // Laranja (como "Em andamento" no Figma)
           bgColor: Colors.white,
         );
       case 'hard':
@@ -145,7 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const WelcomeCardWidget(
                 userName: 'Ana',
                 userSubtitle: 'Pronta para destravar\nmais um raciocínio hoje?',
-                buttonText: 'USACO Bronze',
+                buttonText: 'PAPA Bronze',
               ),
               const SizedBox(height: 24),
 
@@ -261,9 +265,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => ProblemDetailScreen(
-                                    problemId: problemId,
-                                  ),
+                                  builder: (context) =>
+                                      ProblemDetailScreen(problemId: problemId),
                                 ),
                               );
                             }

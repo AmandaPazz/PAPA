@@ -69,8 +69,6 @@ class AnsweredProblemCard extends StatefulWidget {
 
 class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
   bool _aberto = false;
-
-  // Buscado só quando o cartão abre
   Future<ProblemProgressDetail>? _detalhe;
 
   ProblemProgress get _problema => widget.problem;
@@ -78,7 +76,6 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
   @override
   void didUpdateWidget(AnsweredProblemCard antigo) {
     super.didUpdateWidget(antigo);
-    // Chegaram dados novos: o histórico aberto precisa ser buscado de novo
     if (antigo.problem != widget.problem) {
       _detalhe = _aberto ? _buscar() : null;
     }
@@ -95,13 +92,22 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
   @override
   Widget build(BuildContext context) {
     final semAnimacao = MediaQuery.disableAnimationsOf(context);
+    final isPraticar = _problema.level == ProgressLevel.practice;
+    final corBorda = (_aberto && isPraticar)
+        ? ProgressStyle.orange
+        : ProgressStyle.border;
 
     return Material(
-      color: Colors.white,
+      color: _aberto
+          ? Colors.white
+          : ProgressStyle.softBlue.withValues(alpha: 0.45),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: ProgressStyle.border, width: 1.2),
+        side: BorderSide(
+          color: corBorda,
+          width: (_aberto && isPraticar) ? 1.8 : 1.5,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -135,79 +141,111 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
 
   Widget _resumo(bool semAnimacao) {
     final p = _problema;
+    final corNivel = ProgressStyle.level(p.level);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Linha superior: Dificuldade + Tópico à esquerda, Selo Sólido à direita
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            PillLabel(
+              text: p.difficultyLabel,
+              color: ProgressStyle.difficulty(p.difficulty),
+            ),
+            const SizedBox(width: 8),
             Expanded(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  PillLabel(
-                    text: p.difficultyLabel,
-                    color: ProgressStyle.difficulty(p.difficulty),
-                  ),
-                  PillLabel(text: p.topicLabel, color: ProgressStyle.muted),
-                  PillLabel(
-                    text: p.level.label,
-                    color: ProgressStyle.level(p.level),
-                  ),
-                ],
+              child: Text(
+                p.topicLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ProgressStyle.text(12, ProgressStyle.body),
               ),
             ),
-            AnimatedRotation(
-              turns: _aberto ? 0.5 : 0,
-              duration: Duration(milliseconds: semAnimacao ? 0 : 250),
-              child: const Icon(
-                Icons.expand_more_rounded,
-                color: ProgressStyle.blue,
+            if (p.level != ProgressLevel.none)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: corNivel,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  p.level.label,
+                  style: ProgressStyle.strong(11, Colors.white),
+                ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: Text(p.title, style: ProgressStyle.title(15))),
-            const SizedBox(width: 12),
-            Text(
-              formatarNota(p.bestScore ?? 0),
-              semanticsLabel: 'Melhor nota ${formatarNota(p.bestScore ?? 0)}',
-              style: ProgressStyle.title(18, ProgressStyle.blue),
-            ),
-          ],
-        ),
+
+        // Título do problema
+        Text(p.title, style: ProgressStyle.title(15)),
         const SizedBox(height: 4),
+
+        // Subtítulo: Melhor nota • tentativas • data
         Text(
           [
+            'Melhor nota: ${formatarNota(p.bestScore ?? 0)}',
             formatarQuantidade(p.attempts, 'tentativa', 'tentativas'),
             if (p.lastAttemptAt != null) formatarData(p.lastAttemptAt!),
           ].join(' • '),
-          style: ProgressStyle.text(12.5),
+          style: ProgressStyle.text(12, ProgressStyle.body),
         ),
-        if (p.lastAttemptResults.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Semantics(
-            label:
-                'Última tentativa: '
-                '${p.lastAttemptResults.where((r) => r).length} de '
-                '${p.lastAttemptResults.length} respostas certas',
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final certa in p.lastAttemptResults)
-                  ContainerDot(
-                    color: certa ? ProgressStyle.green : ProgressStyle.red,
-                    size: 10,
+        const SizedBox(height: 12),
+
+        // Linha inferior: Bolinhas da última tentativa + "Ver histórico ›"
+        Row(
+          children: [
+            if (p.lastAttemptResults.isNotEmpty) ...[
+              Text('Última:', style: ProgressStyle.strong(12)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Semantics(
+                  label:
+                      'Última tentativa: '
+                      '${p.lastAttemptResults.where((r) => r).length} de '
+                      '${p.lastAttemptResults.length} respostas certas',
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final certa in p.lastAttemptResults)
+                        ContainerDot(
+                          color: certa
+                              ? ProgressStyle.green
+                              : ProgressStyle.red,
+                          size: 10,
+                        ),
+                    ],
                   ),
+                ),
+              ),
+            ] else
+              const Spacer(),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _aberto ? 'Ocultar' : 'Ver histórico',
+                  style: ProgressStyle.strong(12, ProgressStyle.blue),
+                ),
+                const SizedBox(width: 2),
+                AnimatedRotation(
+                  turns: _aberto ? 0.25 : 0,
+                  duration: Duration(milliseconds: semAnimacao ? 0 : 250),
+                  child: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: ProgressStyle.blue,
+                  ),
+                ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ],
     );
   }
@@ -224,12 +262,11 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
         }
         final detalhe = snapshot.data;
         final errada = detalhe?.mostMissedQuestion;
+        final temErro = errada != null;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Divider(height: 1, color: ProgressStyle.border),
-            const SizedBox(height: 12),
             if (detalhe == null)
               TextButton(
                 onPressed: () => setState(() => _detalhe = _buscar()),
@@ -238,38 +275,111 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
                   textAlign: TextAlign.center,
                 ),
               )
-            else ...[
-              Text('Histórico', style: ProgressStyle.strong(13)),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  for (final (i, a) in detalhe.attempts.indexed)
-                    'T${i + 1} (${formatarNota(a.score)})',
-                ].join(' → '),
-                style: ProgressStyle.text(13, ProgressStyle.body),
-              ),
-              if (errada != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Pergunta ${errada.questionOrder} com maior erro '
-                  '(${errada.timesWrong}x)',
-                  style: ProgressStyle.strong(13),
+            else
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: temErro
+                      ? ProgressStyle.softOrange
+                      : ProgressStyle.softBlue,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const SizedBox(height: 2),
-                Text(errada.statement, style: ProgressStyle.text(12.5)),
-              ],
-            ],
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: () =>
-                  widget.onOpenQuiz(_problema.problemId, _problema.title),
-              style: progressButtonStyle,
-              icon: const Icon(Icons.replay_rounded, size: 20),
-              label: const Text('Refazer problema agora'),
-            ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (temErro) ...[
+                      Text(
+                        'Atenção: Etapa ${errada.questionOrder} com maior erro '
+                        '(${errada.timesWrong}x)',
+                        style: ProgressStyle.strong(12, ProgressStyle.orange),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        errada.statement,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: ProgressStyle.text(12, ProgressStyle.body),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (detalhe.attempts.isNotEmpty) ...[
+                      Text(
+                        detalhe.attempts.length == 1
+                            ? '1ª tentativa: nota ${formatarNota(detalhe.attempts.first.score)}'
+                            : 'Evolução: começou com ${formatarNota(detalhe.attempts.first.score)} '
+                                  'e chegou a ${formatarNota(detalhe.attempts.last.score)}',
+                        style: ProgressStyle.strong(12, ProgressStyle.dark),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final (i, a) in detalhe.attempts.indexed)
+                            _chipTentativa(i + 1, a.score),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    InkWell(
+                      onTap: () => widget.onOpenQuiz(
+                        _problema.problemId,
+                        _problema.title,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Refazer problema agora',
+                            style: ProgressStyle.title(
+                              12.5,
+                              ProgressStyle.blue,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 16,
+                            color: ProgressStyle.blue,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         );
       },
+    );
+  }
+
+  Widget _chipTentativa(int numero, double nota) {
+    final cor = nota >= 80
+        ? ProgressStyle.green
+        : nota >= 50
+        ? ProgressStyle.blue
+        : ProgressStyle.orange;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cor.withValues(alpha: 0.35)),
+      ),
+      child: RichText(
+        text: TextSpan(
+          style: ProgressStyle.text(11.5, ProgressStyle.muted),
+          children: [
+            TextSpan(text: '${numero}ª: '),
+            TextSpan(
+              text: formatarNota(nota),
+              style: ProgressStyle.strong(11.5, cor),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

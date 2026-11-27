@@ -40,26 +40,77 @@ class _ProgressScreenState extends State<ProgressScreen> {
       length: 3,
       child: Scaffold(
         backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          title: Text('Meu Progresso', style: ProgressStyle.title(18)),
-          bottom: TabBar(
-            labelColor: ProgressStyle.blue,
-            unselectedLabelColor: ProgressStyle.muted,
-            indicatorColor: ProgressStyle.blue,
-            labelStyle: ProgressStyle.strong(13.5),
-            unselectedLabelStyle: ProgressStyle.text(13.5),
-            tabs: const [
-              Tab(text: 'Visão Geral'),
-              Tab(text: 'Evolução'),
-              Tab(text: 'Problemas'),
+        body: SafeArea(
+          child: Column(
+            children: [
+              // Cabeçalho customizado estilo Figma
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                child: Row(
+                  children: [
+                    InkWell(
+                      onTap: () => Navigator.maybePop(context),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: ProgressStyle.softBlue,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.chevron_left_rounded,
+                          color: ProgressStyle.dark,
+                          size: 24,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('Meu Progresso', style: ProgressStyle.title(20)),
+                  ],
+                ),
+              ),
+
+              // Seletor de Abas Estilo Pill (#EAF0FF + #0047F7)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Container(
+                  height: 42,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: ProgressStyle.softBlue,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: TabBar(
+                    dividerColor: Colors.transparent,
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicator: BoxDecoration(
+                      color: ProgressStyle.blue,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    labelColor: Colors.white,
+                    unselectedLabelColor: ProgressStyle.muted,
+                    labelStyle: ProgressStyle.strong(12.5, Colors.white),
+                    unselectedLabelStyle: ProgressStyle.text(12.5),
+                    tabs: const [
+                      Tab(text: 'Visão Geral'),
+                      Tab(text: 'Evolução'),
+                      Tab(text: 'Problemas'),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Conteúdo das Abas
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: _controller,
+                  builder: (context, _) => _conteudo(),
+                ),
+              ),
             ],
           ),
-        ),
-        body: ListenableBuilder(
-          listenable: _controller,
-          builder: (context, _) => _conteudo(),
         ),
       ),
     );
@@ -82,7 +133,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
       children: [
         if (erro != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
             child: ProgressErrorBanner(text: erro),
           ),
         Expanded(
