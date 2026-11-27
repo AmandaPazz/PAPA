@@ -50,12 +50,16 @@ class TrailProblemsView extends StatefulWidget {
   /// Por padrão, o progresso compartilhado das trilhas.
   final ProgressController? controller;
 
+  /// Conteúdo logo abaixo das trilhas (ex.: o cartão do Laboratório).
+  final Widget? belowTrails;
+
   const TrailProblemsView({
     super.key,
     required this.problems,
     required this.onRefresh,
     required this.cardBuilder,
     this.controller,
+    this.belowTrails,
   });
 
   @override
@@ -197,6 +201,8 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
               },
             ),
           ),
+          if (widget.belowTrails case final abaixo?)
+            SliverToBoxAdapter(child: abaixo),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             sliver: SliverToBoxAdapter(

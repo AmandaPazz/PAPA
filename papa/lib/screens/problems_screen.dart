@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../components/lab_entry.dart';
 import '../components/problem_card_widget.dart';
 import '../components/progress_style.dart';
 import '../components/progress_widgets.dart';
@@ -82,7 +83,11 @@ class _ProblemsScreenState extends State<ProblemsScreen> {
                   return TrailProblemsView(
                     problems: problemas,
                     onRefresh: _recarregar,
-                    cardBuilder: _cartao,
+                    // Laboratório: cartão abaixo das trilhas e frasco nos
+                    // desafios (lib/components/lab_entry.dart)
+                    belowTrails: const LabEntryCard(),
+                    cardBuilder: (p) =>
+                        LabProblemBadge(problem: p, child: _cartao(p)),
                   );
                 },
               ),
