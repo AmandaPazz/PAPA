@@ -1,11 +1,10 @@
 import 'dart:math' as math;
 
-import '../services/auth_service.dart';
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../components/container_dot.dart';
+import '../services/auth_service.dart';
 import 'home_screen.dart';
 import 'signup_screen.dart';
 
@@ -128,6 +127,14 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
+  }
+
   Future<void> _handleSubmit() async {
     if (_isSubmitting) return;
 
@@ -183,9 +190,36 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Future<void> _handleGoogleSignIn() async {
-    if (_isSubmitting || widget.onGoogleSignInTap == null) return;
+  Future<void> _handleForgotPassword() async {
+    if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
+
+    final sentEmail = await showDialog<String>(
+      context: context,
+      builder: (_) => _ForgotPasswordDialog(
+        initialEmail: _emailController.text.trim(),
+        authService: _authService,
+        emailValidator: _validateEmail,
+        inputDecoration: _buildInputDecoration(hintText: 'email@gmail.com'),
+      ),
+    );
+
+    if (!mounted || sentEmail == null || sentEmail.isEmpty) return;
+
+    _showSnackBar(
+      'Link enviado para $sentEmail. Verifique sua caixa de entrada e o spam.',
+    );
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    if (_isSubmitting) return;
+    FocusScope.of(context).unfocus();
+
+    if (widget.onGoogleSignInTap == null) {
+      _showSnackBar('Login com Google estará disponível em breve.');
+      return;
+    }
+
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
@@ -354,7 +388,8 @@ class _LoginScreenState extends State<LoginScreen>
                                 child: TextButton(
                                   onPressed: _isSubmitting
                                       ? null
-                                      : widget.onForgotPasswordTap,
+                                      : (widget.onForgotPasswordTap ??
+                                            _handleForgotPassword),
                                   style: TextButton.styleFrom(
                                     foregroundColor: _primaryBlue,
                                     padding: const EdgeInsets.symmetric(
@@ -637,6 +672,174 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Diálogo isolado para "Esqueci minha senha".
+/// Ficar num widget próprio evita erros ao descartar o TextEditingController
+/// enquanto a animação de fechar o diálogo ainda está rodando.
+class _ForgotPasswordDialog extends StatefulWidget {
+  final String initialEmail;
+  final AuthService authService;
+  final FormFieldValidator<String> emailValidator;
+  final InputDecoration inputDecoration;
+
+  const _ForgotPasswordDialog({
+    required this.initialEmail,
+    required this.authService,
+    required this.emailValidator,
+    required this.inputDecoration,
+  });
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  static const Color _primaryBlue = Color(0xFF0047FF);
+  static const Color _textDark = Color(0xFF0F172A);
+  static const Color _textSubtle = Color(0xFF64748B);
+  static const Color _errorRed = Color(0xFFDC2626);
+
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  late final TextEditingController _emailController;
+  bool _isSending = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSending) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    setState(() {
+      _isSending = true;
+      _error = null;
+    });
+
+    final email = _emailController.text.trim();
+    final result = await widget.authService.sendPasswordResetEmail(email);
+
+    if (!mounted) return;
+
+    if (!result.success) {
+      setState(() {
+        _isSending = false;
+        _error = result.errorMessage;
+      });
+      return;
+    }
+
+    Navigator.of(context).pop(email);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        'Recuperar senha',
+        style: GoogleFonts.poppins(
+          color: _textDark,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Informe o e-mail da sua conta. Enviaremos um link para você criar uma nova senha.',
+              style: GoogleFonts.inter(
+                color: _textSubtle,
+                fontSize: 13.5,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _emailController,
+              enabled: !_isSending,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              textInputAction: TextInputAction.done,
+              style: GoogleFonts.inter(
+                color: _textDark,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+              ),
+              decoration: widget.inputDecoration,
+              validator: widget.emailValidator,
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              onFieldSubmitted: (_) => _submit(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                style: GoogleFonts.inter(
+                  color: _errorRed,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSending ? null : () => Navigator.of(context).pop(),
+          child: Text(
+            'Cancelar',
+            style: GoogleFonts.poppins(
+              color: _textSubtle,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _primaryBlue,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: _isSending ? null : _submit,
+          child: _isSending
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(
+                  'Enviar link',
+                  style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                ),
         ),
       ],
     );

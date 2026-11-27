@@ -46,6 +46,9 @@ class UserProfile {
 
 /// Serviço central de autenticação integrado ao Supabase.
 class AuthService {
+  static const String resetPasswordRedirectUrl =
+      'io.supabase.papa://reset-password';
+
   AuthService({SupabaseClient? client})
     : _client = client ?? Supabase.instance.client;
 
@@ -143,6 +146,39 @@ class AuthService {
     }
   }
 
+  /// Envia o e-mail de recuperação com o link que abre o app.
+  Future<AuthResult> sendPasswordResetEmail(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(
+        email.trim().toLowerCase(),
+        redirectTo: kIsWeb ? null : resetPasswordRedirectUrl,
+      );
+      return const AuthResult.ok();
+    } on AuthException catch (e) {
+      return AuthResult.error(_translateAuthError(e));
+    } catch (e) {
+      debugPrint('Erro ao enviar e-mail de recuperação: $e');
+      return const AuthResult.error(
+        'Não foi possível enviar o e-mail de recuperação. Tente novamente.',
+      );
+    }
+  }
+
+  /// Salva a nova senha depois que o aluno volta pelo link do e-mail.
+  Future<AuthResult> updatePassword(String newPassword) async {
+    try {
+      await _client.auth.updateUser(UserAttributes(password: newPassword));
+      return const AuthResult.ok();
+    } on AuthException catch (e) {
+      return AuthResult.error(_translateAuthError(e));
+    } catch (e) {
+      debugPrint('Erro ao atualizar senha: $e');
+      return const AuthResult.error(
+        'Não foi possível salvar a nova senha agora. Tente novamente.',
+      );
+    }
+  }
+
   /// Busca a ficha do aluno em public.users.
   /// Se estiver sem internet, usa os dados salvos na própria sessão como plano B.
   Future<UserProfile?> getCurrentUserProfile() async {
@@ -204,6 +240,9 @@ class AuthService {
     }
     if (msg.contains('password should be at least')) {
       return 'A senha precisa ter pelo menos 8 caracteres.';
+    }
+    if (msg.contains('new password should be different')) {
+      return 'A nova senha precisa ser diferente da senha anterior.';
     }
     if (msg.contains('invalid format') ||
         msg.contains('unable to validate email')) {
