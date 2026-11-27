@@ -10,6 +10,8 @@ import '../components/problem_card_widget.dart';
 import '../components/progress_card_widget.dart';
 import '../components/section_title_widget.dart';
 import '../components/welcome_card_widget.dart';
+import '../services/auth_service.dart';
+import 'login_screen.dart';
 import 'problem_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -20,18 +22,67 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final AuthService _authService = AuthService();
+
   late Future<List<dynamic>> _problemasFuture;
+  String _userName = 'Estudante';
 
   @override
   void initState() {
     super.initState();
     _carregarProblemas();
+    _carregarPerfil();
   }
 
   void _carregarProblemas() {
     setState(() {
       _problemasFuture = buscarProblemas();
     });
+  }
+
+  Future<void> _carregarPerfil() async {
+    final profile = await _authService.getCurrentUserProfile();
+    if (!mounted || profile == null) return;
+    setState(() {
+      _userName = profile.firstName;
+    });
+  }
+
+  Future<void> _confirmarLogout() async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text('Sair da conta?'),
+        content: const Text(
+          'Você precisará entrar com seu e-mail e senha novamente.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sair'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmar != true) return;
+
+    await _authService.signOut();
+    if (!mounted) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
   }
 
   Future<List<dynamic>> buscarProblemas() async {
@@ -65,13 +116,17 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'easy':
         return (
           label: 'Fácil',
-          textColor: const Color(0xFF16A34A), // Verde (como "Concluído" no Figma)
+          textColor: const Color(
+            0xFF16A34A,
+          ), // Verde (como "Concluído" no Figma)
           bgColor: Colors.white,
         );
       case 'medium':
         return (
           label: 'Médio',
-          textColor: const Color(0xFFFF4D00), // Laranja (como "Em andamento" no Figma)
+          textColor: const Color(
+            0xFFFF4D00,
+          ), // Laranja (como "Em andamento" no Figma)
           bgColor: Colors.white,
         );
       case 'hard':
@@ -131,14 +186,28 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Cabeçalho (Logo e Streak)
-              const HeaderWidget(),
+              // 1. Cabeçalho (Logo, Streak e botão de Sair)
+              Row(
+                children: [
+                  const Expanded(child: HeaderWidget()),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    onPressed: _confirmarLogout,
+                    tooltip: 'Sair da conta',
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFFEEF3FF),
+                      foregroundColor: const Color(0xFF0F172A),
+                    ),
+                    icon: const Icon(Icons.logout_rounded, size: 20),
+                  ),
+                ],
+              ),
               const SizedBox(height: 20),
 
               // 2. Card de Boas-vindas com o Robô Animado
-              const WelcomeCardWidget(
-                userName: 'Ana',
-                userSubtitle: 'Pronta para destravar\nmais um raciocínio hoje?',
+              WelcomeCardWidget(
+                userName: _userName,
+                userSubtitle: 'Vamos destravar\nmais um raciocínio hoje?',
                 buttonText: 'USACO Bronze',
               ),
               const SizedBox(height: 24),
@@ -255,9 +324,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => ProblemDetailScreen(
-                                    problemId: problemId,
-                                  ),
+                                  builder: (context) =>
+                                      ProblemDetailScreen(problemId: problemId),
                                 ),
                               );
                             }

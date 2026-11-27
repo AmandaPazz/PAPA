@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../services/auth_service.dart';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -58,6 +60,7 @@ class _LoginScreenState extends State<LoginScreen>
   final TextEditingController _passwordController = TextEditingController();
   final FocusNode _emailFocusNode = FocusNode();
   final FocusNode _passwordFocusNode = FocusNode();
+  final AuthService _authService = AuthService();
 
   late final AnimationController _entranceController;
   late final Animation<double> _fadeAnimation;
@@ -138,17 +141,23 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
 
-    if (widget.onLoginSubmit == null) {
-      _navigateToHome();
-      return;
-    }
-
     setState(() => _isSubmitting = true);
     try {
-      final error = await widget.onLoginSubmit!(
-        _emailController.text.trim(),
-        _passwordController.text,
-      );
+      final String? error;
+
+      if (widget.onLoginSubmit != null) {
+        error = await widget.onLoginSubmit!(
+          _emailController.text.trim(),
+          _passwordController.text,
+        );
+      } else {
+        final result = await _authService.signIn(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
+        error = result.errorMessage;
+      }
+
       if (!mounted) return;
       if (error != null && error.isNotEmpty) {
         setState(() => _errorMessage = error);
@@ -608,9 +617,11 @@ class _LoginScreenState extends State<LoginScreen>
                         PageRouteBuilder<void>(
                           transitionDuration: Duration.zero,
                           reverseTransitionDuration: Duration.zero,
-                          pageBuilder:
-                              (context, animation, secondaryAnimation) =>
-                                  const SignUpScreen(),
+                          pageBuilder: (
+                            context,
+                            animation,
+                            secondaryAnimation,
+                          ) => const SignUpScreen(),
                         ),
                       );
                     }),
@@ -674,9 +685,7 @@ class _LoginRobotMascotState extends State<_LoginRobotMascot>
         return SizedBox(
           width: widget.width,
           height: widget.height,
-          child: CustomPaint(
-            painter: _LoginRobotPainter(armWave: armWave),
-          ),
+          child: CustomPaint(painter: _LoginRobotPainter(armWave: armWave)),
         );
       },
     );

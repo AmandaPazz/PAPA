@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../services/auth_service.dart';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -14,16 +16,13 @@ class SignUpScreen extends StatefulWidget {
     required String username,
     required String email,
     required String password,
-  })? onSignUpSubmit;
+  })?
+  onSignUpSubmit;
 
   /// Optional callback invoked when the user taps the back button or "Entrar".
   final VoidCallback? onNavigateToLogin;
 
-  const SignUpScreen({
-    super.key,
-    this.onSignUpSubmit,
-    this.onNavigateToLogin,
-  });
+  const SignUpScreen({super.key, this.onSignUpSubmit, this.onNavigateToLogin});
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -51,7 +50,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
       TextEditingController();
-
+  final AuthService _authService = AuthService();
   final FocusNode _nameFocusNode = FocusNode();
   final FocusNode _usernameFocusNode = FocusNode();
   final FocusNode _emailFocusNode = FocusNode();
@@ -166,25 +165,45 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return;
     }
 
-    if (widget.onSignUpSubmit == null) {
-      _navigateToHome();
-      return;
-    }
-
     setState(() => _isSubmitting = true);
     try {
-      final error = await widget.onSignUpSubmit!(
+      if (widget.onSignUpSubmit != null) {
+        final error = await widget.onSignUpSubmit!(
+          name: _nameController.text.trim(),
+          username: _usernameController.text.trim(),
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
+        if (!mounted) return;
+        if (error != null && error.isNotEmpty) {
+          setState(() => _errorMessage = error);
+        } else {
+          _navigateToHome();
+        }
+        return;
+      }
+
+      final result = await _authService.signUp(
         name: _nameController.text.trim(),
         username: _usernameController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
+
       if (!mounted) return;
-      if (error != null && error.isNotEmpty) {
-        setState(() => _errorMessage = error);
-      } else {
-        _navigateToHome();
+
+      if (!result.success) {
+        setState(() => _errorMessage = result.errorMessage);
+        return;
       }
+
+      if (result.requiresEmailConfirmation) {
+        await _showEmailConfirmationDialog();
+        if (mounted) _handleBackToLogin();
+        return;
+      }
+
+      _navigateToHome();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -196,6 +215,26 @@ class _SignUpScreenState extends State<SignUpScreen> {
         setState(() => _isSubmitting = false);
       }
     }
+  }
+
+  Future<void> _showEmailConfirmationDialog() {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirme seu e-mail'),
+        content: Text(
+          'Enviamos um link de confirmação para ${_emailController.text.trim()}. '
+          'Abra seu e-mail para ativar a conta e depois faça login.',
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Ir para o login'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _navigateToHome() {
@@ -461,11 +500,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           width: 36,
           height: 36,
           child: Center(
-            child: Icon(
-              Icons.chevron_left_rounded,
-              color: _textDark,
-              size: 24,
-            ),
+            child: Icon(Icons.chevron_left_rounded, color: _textDark, size: 24),
           ),
         ),
       ),

@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import '../services/auth_service.dart';
+import 'home_screen.dart';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -62,11 +65,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       return;
     }
 
+    final Widget nextScreen = AuthService().isLoggedIn
+        ? const HomeScreen()
+        : const LoginScreen();
+
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 450),
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const LoginScreen(),
+        pageBuilder: (context, animation, secondaryAnimation) => nextScreen,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(
             opacity: CurvedAnimation(
@@ -135,7 +141,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
     // 6. Gentle vertical breathing on torso and head (with slight phase lag on the head)
     // while legs stay planted on the ground
-    final double breathAngle = (elapsedSec / _cycleDurationSeconds) * math.pi * 8.0;
+    final double breathAngle =
+        (elapsedSec / _cycleDurationSeconds) * math.pi * 8.0;
     final double torsoBobY = math.sin(breathAngle) * 1.6;
     final double headBobY = math.sin(breathAngle - 0.55) * 2.2;
 
@@ -461,8 +468,7 @@ class _OnboardingRobotPainter extends CustomPainter {
 
     final Offset c1 =
         Offset.lerp(downC1, upC1, p)! + Offset(swingOutX * 0.5, 0);
-    final Offset c2 =
-        Offset.lerp(downC2, upC2, p)! + Offset(swingOutX, 0);
+    final Offset c2 = Offset.lerp(downC2, upC2, p)! + Offset(swingOutX, 0);
     final Offset endPos =
         Offset.lerp(downEnd, upEnd, p)! + Offset(swingOutX, 0);
     final Offset handCenter =
@@ -498,13 +504,7 @@ class _OnboardingRobotPainter extends CustomPainter {
 
     // Antenna stem
     canvas.drawRRect(
-      RRect.fromLTRBR(
-        53.2369,
-        11.2,
-        57.4369,
-        25.2,
-        const Radius.circular(2.1),
-      ),
+      RRect.fromLTRBR(53.2369, 11.2, 57.4369, 25.2, const Radius.circular(2.1)),
       darkPaint,
     );
 
@@ -544,13 +544,7 @@ class _OnboardingRobotPainter extends CustomPainter {
   void _drawHead(Canvas canvas, Paint bluePaint, Paint darkPaint) {
     // Side ears
     canvas.drawRRect(
-      RRect.fromLTRBR(
-        9.1369,
-        42.0,
-        16.8369,
-        61.6,
-        const Radius.circular(3.85),
-      ),
+      RRect.fromLTRBR(9.1369, 42.0, 16.8369, 61.6, const Radius.circular(3.85)),
       darkPaint,
     );
     canvas.drawRRect(
