@@ -1,30 +1,12 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
-
-import '../services/auth_service.dart';
-import 'home_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'login_screen.dart';
-
-/// Initial onboarding / splash screen introducing the PAPA platform.
-/// Plays the initial loading animation and automatically transitions to LoginScreen.
+/// Initial onboarding screen introducing the PAPA platform.
 class OnboardingScreen extends StatefulWidget {
-  /// Duration before automatically transitioning to the next screen.
-  final Duration duration;
-
-  /// Optional callback invoked when the initial loading finishes.
-  /// Defaults to replacing the route with [LoginScreen].
-  final VoidCallback? onCompleted;
-
-  const OnboardingScreen({
-    super.key,
-    this.duration = const Duration(seconds: 5),
-    this.onCompleted,
-  });
+  const OnboardingScreen({super.key});
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -45,7 +27,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   static const double _cycleDurationSeconds = 5.0;
 
   late final AnimationController _controller;
-  Timer? _navigationTimer;
 
   @override
   void initState() {
@@ -54,41 +35,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       vsync: this,
       duration: const Duration(milliseconds: 5000),
     )..repeat();
-
-    _navigationTimer = Timer(widget.duration, _handleLoadCompleted);
-  }
-
-  void _handleLoadCompleted() {
-    if (!mounted) return;
-    if (widget.onCompleted != null) {
-      widget.onCompleted!();
-      return;
-    }
-
-    final Widget nextScreen = AuthService().isLoggedIn
-        ? const HomeScreen()
-        : const LoginScreen();
-
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 450),
-        pageBuilder: (context, animation, secondaryAnimation) => nextScreen,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-            ),
-            child: child,
-          );
-        },
-      ),
-    );
   }
 
   @override
   void dispose() {
-    _navigationTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }

@@ -3,20 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../components/container_dot.dart';
 import '../services/auth_service.dart';
 import 'home_screen.dart';
 import 'signup_screen.dart';
 
-/// Authentication screen allowing students to sign in with email and password
-/// or via Google account, following the PAPA visual design system.
+/// Authentication screen allowing students to sign in with email and password,
+/// following the PAPA visual design system.
 class LoginScreen extends StatefulWidget {
   /// Optional callback invoked when the form is valid and submitted.
   /// Returns an error message to display inline, or `null` on success.
   final Future<String?> Function(String email, String password)? onLoginSubmit;
-
-  /// Optional callback invoked when the user taps "Entrar com conta google".
-  final Future<void> Function()? onGoogleSignInTap;
 
   /// Optional callback invoked when the user taps "Esqueci minha senha".
   final VoidCallback? onForgotPasswordTap;
@@ -27,7 +23,6 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     this.onLoginSubmit,
-    this.onGoogleSignInTap,
     this.onForgotPasswordTap,
     this.onSignUpTap,
   });
@@ -44,8 +39,6 @@ class _LoginScreenState extends State<LoginScreen>
   static const Color _textDark = Color(0xFF0F172A);
   static const Color _textSubtle = Color(0xFF64748B);
   static const Color _hintText = Color(0xFF94A3B8);
-  static const Color _borderLight = Color(0xFFE2E8F0);
-  static const Color _accentOrange = Color(0xFFFF4D00);
   static const Color _errorRed = Color(0xFFDC2626);
   static const Color _errorRedBg = Color(0xFFFEE2E2);
 
@@ -209,33 +202,6 @@ class _LoginScreenState extends State<LoginScreen>
     _showSnackBar(
       'Link enviado para $sentEmail. Verifique sua caixa de entrada e o spam.',
     );
-  }
-
-  Future<void> _handleGoogleSignIn() async {
-    if (_isSubmitting) return;
-    FocusScope.of(context).unfocus();
-
-    if (widget.onGoogleSignInTap == null) {
-      _showSnackBar('Login com Google estará disponível em breve.');
-      return;
-    }
-
-    setState(() {
-      _isSubmitting = true;
-      _errorMessage = null;
-    });
-    try {
-      await widget.onGoogleSignInTap!();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = 'Não foi possível conectar com o Google no momento.';
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
-    }
   }
 
   InputDecoration _buildInputDecoration({
@@ -412,10 +378,6 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                               const SizedBox(height: 18),
                               _buildPrimaryButton(),
-                              const SizedBox(height: 22),
-                              _buildDivider(),
-                              const SizedBox(height: 22),
-                              _buildGoogleButton(),
                               const Spacer(),
                               const SizedBox(height: 28),
                               _buildSignUpFooter(),
@@ -573,60 +535,6 @@ class _LoginScreenState extends State<LoginScreen>
                   fontWeight: FontWeight.w700,
                 ),
               ),
-      ),
-    );
-  }
-
-  Widget _buildDivider() {
-    return Row(
-      children: [
-        const Expanded(child: Divider(color: _borderLight, thickness: 1)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(
-            'ou',
-            style: GoogleFonts.inter(
-              color: _hintText,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-        const Expanded(child: Divider(color: _borderLight, thickness: 1)),
-      ],
-    );
-  }
-
-  Widget _buildGoogleButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: OutlinedButton(
-        onPressed: _isSubmitting ? null : _handleGoogleSignIn,
-        style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
-          foregroundColor: _textDark,
-          side: const BorderSide(color: _borderLight, width: 1.4),
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const ContainerDot(color: _accentOrange, size: 12),
-            const SizedBox(width: 10),
-            Text(
-              'Entrar com conta google',
-              style: GoogleFonts.poppins(
-                color: _textDark,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
