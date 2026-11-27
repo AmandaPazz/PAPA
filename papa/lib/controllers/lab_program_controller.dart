@@ -55,22 +55,11 @@ class LabProgramController extends ChangeNotifier {
     final id = _id();
     final vetor = vectors.firstOrNull ?? '';
     final alvo = markTargets.firstOrNull ?? '';
-    final indice = variables.firstWhere(
-      (v) => const ['i', 'k', 's', 'h'].contains(v),
-      orElse: () => 'i',
-    );
-    final conta = variables.firstWhere(
-      (v) => !const ['i', 'k', 's', 'h', 'p'].contains(v),
-      orElse: () => 'x',
-    );
+    final conta = challenge.palette.mainVariable;
     return switch (t) {
-      LabBlockType.forEach => ForEachStmt(
-        id,
-        variables.contains('p') ? 'p' : indice,
-        vetor,
-      ),
-      LabBlockType.forIndex => ForIndexStmt(id, indice, vetor),
-      LabBlockType.forRange => ForRangeStmt(id, indice, null, null),
+      LabBlockType.forEach => ForEachStmt(id, elementDefault(), vetor),
+      LabBlockType.forIndex => ForIndexStmt(id, loopDefault(), vetor),
+      LabBlockType.forRange => ForRangeStmt(id, loopDefault(), null, null),
       LabBlockType.whileLoop => WhileStmt(id, null),
       LabBlockType.ifElse => IfStmt(id, null),
       LabBlockType.assignSet => AssignStmt(id, LabAssign.set, conta, null),
@@ -82,12 +71,82 @@ class LabProgramController extends ChangeNotifier {
       LabBlockType.clearMarks => ClearMarksStmt(id, alvo),
       LabBlockType.appendWord => AppendWordStmt(id, null),
       LabBlockType.newLine => NewLineStmt(id),
-      LabBlockType.pointer => PointerStmt(id, 'i', vetor, null),
+      LabBlockType.pointer => PointerStmt(id, pointerDefault(), vetor, null),
     };
   }
 
+  /// Laço de posição: i, ou o primeiro de [labLoopNames] que nenhum laço em
+  /// volta ([acima]) usa.
+  String loopDefault([Set<String> acima = const {}]) => labLoopNames.firstWhere(
+    (v) => !acima.contains(v),
+    orElse: () => labLoopNames.last,
+  );
+
+  /// Laço de elemento: o nome do desafio (ex.: palavra); se um laço em volta
+  /// já usa, palavra2, palavra3...
+  String elementDefault([Set<String> acima = const {}]) {
+    final base = challenge.palette.elementName;
+    var nome = base;
+    for (var k = 2; acima.contains(nome); k++) {
+      nome = '$base$k';
+    }
+    return nome;
+  }
+
+  /// Seta solta: o primeiro nome da paleta que não é variável nem laço.
+  String pointerDefault() {
+    final ocupados = {...variables, ...loopVariables, ...labLoopNames};
+    return challenge.palette.pointerNames.firstWhere(
+      (p) => !ocupados.contains(p),
+      orElse: () => 'seta${challenge.palette.pointerNames.length + 1}',
+    );
+  }
+
+  /// Variáveis dos laços do programa (cada uma tem a sua cor).
+  Set<String> get loopVariables => {
+    for (final s in todosOsBlocos(program))
+      if (s
+          case ForEachStmt(:final varName) ||
+              ForIndexStmt(:final varName) ||
+              ForRangeStmt(:final varName))
+        varName,
+  };
+
+  /// Variáveis dos laços que envolvem [corpo] (vazio no programa).
+  Set<String> loopsAround(List<LabStmt> corpo) {
+    Set<String>? busca(List<LabStmt> lista, Set<String> acima) {
+      if (identical(lista, corpo)) return acima;
+      for (final s in lista) {
+        final dentro = switch (s) {
+          ForEachStmt(:final varName) ||
+          ForIndexStmt(:final varName) ||
+          ForRangeStmt(:final varName) => {...acima, varName},
+          _ => acima,
+        };
+        for (final b in s.bodies) {
+          if (busca(b, dentro) case final r?) return r;
+        }
+      }
+      return null;
+    }
+
+    return busca(program, const {}) ?? const {};
+  }
+
   /// Põe [bloco] no fim de [corpo] (o programa ou o corpo de um controle).
+  /// Um laço novo recebe o nome padrão que não colide com os laços em volta
+  /// (i, depois j, depois k).
   void add(List<LabStmt> corpo, LabStmt bloco) {
+    final acima = loopsAround(corpo);
+    switch (bloco) {
+      case ForEachStmt b:
+        b.varName = elementDefault(acima);
+      case ForIndexStmt b:
+        b.varName = loopDefault(acima);
+      case ForRangeStmt b:
+        b.varName = loopDefault(acima);
+      case _:
+    }
     corpo.add(bloco);
     changed();
   }

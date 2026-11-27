@@ -5,12 +5,29 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Cor de cada ponteiro do vetor.
-Color corDoPonteiro(String nome) => switch (nome) {
-  'i' => TrailStyle.accent,
-  'j' => ProgressStyle.blue,
-  _ => ProgressStyle.green,
-};
+/// Cores das variáveis de laço, fora das cores dos blocos (laranja, roxo,
+/// azul) para não se confundirem com eles.
+const _coresDeLaco = [
+  Color(0xFF0F8B8D), // verde-água
+  Color(0xFFC2185B), // rosa
+  Color(0xFFB45309), // âmbar
+  Color(0xFF15803D), // verde
+  Color(0xFF4338CA), // anil
+  Color(0xFF0369A1), // azul-petróleo
+];
+const _corPorNome = {'i': 0, 'j': 1, 'k': 2, 'p': 3, 'x': 4, 'y': 5, 'z': 2};
+
+/// Cor de uma variável de laço: a mesma no bloco, nos encaixes e na seta.
+/// Os nomes padrão (i, j, k, p, x, y) têm cores diferentes entre si.
+Color corDaVariavel(String nome) =>
+    _coresDeLaco[_corPorNome[nome] ??
+        // Outros nomes (ex.: palavra) ficam fora das cores de i, j e k
+        3 + nome.codeUnits.fold(0, (a, b) => a + b) % 3];
+
+/// Cor de cada ponteiro do vetor: setas soltas ("seta p") em cinza escuro,
+/// as dos laços na cor da variável.
+Color corDoPonteiro(String nome) =>
+    nome.startsWith('seta ') ? ProgressStyle.dark : corDaVariavel(nome);
 
 /// Conteúdo de um [VectorBlock]: células com índice, toque destaca, toque
 /// longo edita; ponteiros como setas com nome que deslizam entre as células.
@@ -31,6 +48,8 @@ class LabVectorView extends StatelessWidget {
   static const celula = 44.0;
   static const passo = 49.0;
   static const _alturaSeta = 34.0;
+
+  static double _largura(String nome) => nome.length > 2 ? celula + 30 : celula;
 
   Future<void> _editarCelula(BuildContext context, int i) async {
     final novo = await pedirTexto(
@@ -120,9 +139,13 @@ class LabVectorView extends StatelessWidget {
                     key: ValueKey('ponteiro_$nome'),
                     duration: duracao,
                     curve: Curves.easeOutBack,
-                    left: i * passo + desvio[nome]!,
+                    // Nomes longos ("seta esq") ganham uma seta mais larga
+                    left:
+                        i * passo +
+                        desvio[nome]! -
+                        (_largura(nome) - celula) / 2,
                     top: 0,
-                    width: celula,
+                    width: _largura(nome),
                     child: LabPointerArrow(nome: nome),
                   ),
               ],
@@ -203,13 +226,16 @@ class LabPointerArrow extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-            decoration: BoxDecoration(
-              color: cor,
-              borderRadius: BorderRadius.circular(8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: cor,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(nome, style: ProgressStyle.title(12, Colors.white)),
             ),
-            child: Text(nome, style: ProgressStyle.title(12, Colors.white)),
           ),
           Icon(Icons.arrow_drop_down_rounded, color: cor, size: 16),
         ],

@@ -83,8 +83,8 @@ class LifeguardsChallenge extends LabChallenge {
 
   @override
   String get outputHint =>
-      'Deixe a resposta (em horas) na variável melhor. O turno k vai de '
-      'inicio[k] até fim[k] − 1.';
+      'Deixe a resposta (em horas) na variável melhor. O turno i vai de '
+      'inicio[i] até fim[i] − 1.';
 
   @override
   Object get example => turnos;
@@ -132,6 +132,14 @@ class LifeguardsChallenge extends LabChallenge {
   @override
   Object scalingInput(int n, math.Random random) => turnosAleatorios(n, random);
 
+  /// Turnos de 4 horas alternando 8h–12h e 10h–14h: todo turno custa o
+  /// mesmo, então as contas crescem sempre no mesmo passo.
+  @override
+  Object chartInput(int n) => <Turno>[
+    for (var i = 0; i < n; i++)
+      i.isEven ? (inicio: 8, fim: 12) : (inicio: 10, fim: 14),
+  ];
+
   @override
   LabPalette get palette => const LabPalette(
     blocks: [
@@ -160,7 +168,9 @@ class LifeguardsChallenge extends LabChallenge {
       LabValueType.markedCount,
       LabValueType.isMarked,
     ],
-    variables: ['k', 'h', 'fora', 'total', 'perda', 'menor', 'melhor'],
+    variables: ['i', 'j', 'k', 'total', 'perda', 'menor', 'melhor'],
+    mainVariable: 'total',
+    elementName: 'hora',
   );
 
   static LabExpr _inicio(String k) => ItemExpr('inicio', VarExpr(k));
@@ -170,21 +180,21 @@ class LifeguardsChallenge extends LabChallenge {
 
   @override
   List<LabStmt> optimalProgram() => [
-    ForIndexStmt('o1', 'k', 'inicio', [
-      ForRangeStmt('o2', 'h', _inicio('k'), _ultimaHora('k'), [
-        VecAddStmt('o3', 'contagem', const VarExpr('h'), const NumExpr(1)),
+    ForIndexStmt('o1', 'i', 'inicio', [
+      ForRangeStmt('o2', 'j', _inicio('i'), _ultimaHora('i'), [
+        VecAddStmt('o3', 'contagem', const VarExpr('j'), const NumExpr(1)),
       ]),
     ]),
-    ForIndexStmt('o4', 'h', 'contagem', [
-      IfStmt('o5', CmpExpr('>', _contagem('h'), const NumExpr(0)), [
+    ForIndexStmt('o4', 'i', 'contagem', [
+      IfStmt('o5', CmpExpr('>', _contagem('i'), const NumExpr(0)), [
         AssignStmt('o6', LabAssign.add, 'total', const NumExpr(1)),
       ]),
     ]),
     AssignStmt('o7', LabAssign.set, 'menor', const NumExpr(24)),
-    ForIndexStmt('o8', 'k', 'inicio', [
+    ForIndexStmt('o8', 'i', 'inicio', [
       AssignStmt('o9', LabAssign.set, 'perda', const NumExpr(0)),
-      ForRangeStmt('o10', 'h', _inicio('k'), _ultimaHora('k'), [
-        IfStmt('o11', CmpExpr('=', _contagem('h'), const NumExpr(1)), [
+      ForRangeStmt('o10', 'j', _inicio('i'), _ultimaHora('i'), [
+        IfStmt('o11', CmpExpr('=', _contagem('j'), const NumExpr(1)), [
           AssignStmt('o12', LabAssign.add, 'perda', const NumExpr(1)),
         ]),
       ]),
@@ -201,12 +211,12 @@ class LifeguardsChallenge extends LabChallenge {
   /// O jeito da lógica do problema: para cada dispensado, marca as horas
   /// dos outros e conta. Funciona, mas é O(n²).
   static List<LabStmt> programaDispensandoCadaUm() => [
-    ForIndexStmt('d1', 'fora', 'inicio', [
+    ForIndexStmt('d1', 'i', 'inicio', [
       ClearMarksStmt('d2', 'horas'),
-      ForIndexStmt('d3', 'k', 'inicio', [
-        IfStmt('d4', CmpExpr('≠', const VarExpr('k'), const VarExpr('fora')), [
-          ForRangeStmt('d5', 'h', _inicio('k'), _ultimaHora('k'), [
-            MarkStmt('d6', 'horas', const VarExpr('h')),
+      ForIndexStmt('d3', 'j', 'inicio', [
+        IfStmt('d4', CmpExpr('≠', const VarExpr('j'), const VarExpr('i')), [
+          ForRangeStmt('d5', 'k', _inicio('j'), _ultimaHora('j'), [
+            MarkStmt('d6', 'horas', const VarExpr('k')),
           ]),
         ]),
       ]),

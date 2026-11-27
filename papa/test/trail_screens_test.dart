@@ -439,6 +439,35 @@ void main() {
     expect(find.text('Dificuldade'), findsOneWidget);
   });
 
+  testWidgets('pulso do problema atual para fora da tela e volta nela', (
+    tester,
+  ) async {
+    await abrir(
+      tester,
+      TrailScreen(
+        trailId: 'primeiros_passos',
+        controller: controller,
+        heroTag: 'x',
+      ),
+      tamanho: const Size(400, 420),
+    );
+    await passar(tester);
+    final lista = find.byType(Scrollable).first;
+    // Na tela (a trilha rola até ele): pulsando
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+    // Rolado para o topo, longe do círculo: nada animando (senão o
+    // pumpAndSettle não termina)
+    await tester.drag(lista, const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    expect(tester.binding.transientCallbackCount, 0);
+
+    // De volta: pulsa de novo
+    await tester.drag(lista, const Offset(0, -3000));
+    await passar(tester);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+  });
+
   testWidgets('animações reduzidas: a trilha não fica animando', (
     tester,
   ) async {

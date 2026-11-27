@@ -103,13 +103,7 @@ class LabVerdictCard extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 12),
-      LabComplexityChart(
-        series: [
-          LabSeries('Seu algoritmo', LabChartColors.student, v.points),
-          LabSeries('Solução ótima', LabChartColors.optimal, v.optimalPoints),
-        ],
-        references: {1, 2, if (seu >= 3) 3}.toList(),
-      ),
+      LabComplexityChart(optimal: v.optimalPoints, student: v.points),
       const SizedBox(height: 12),
       _Nota(
         titulo: v.optimal ? 'Igual à solução ótima!' : 'Dá para fazer melhor',

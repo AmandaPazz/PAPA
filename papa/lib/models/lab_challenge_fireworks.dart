@@ -164,6 +164,10 @@ class FireworksChallenge extends LabChallenge {
     return posicoes.toList()..sort();
   }
 
+  /// Fogos de 1 em 1: qualquer começo encadeia a fila toda.
+  @override
+  Object chartInput(int n) => [for (var i = 0; i < n; i++) i];
+
   @override
   LabPalette get palette => const LabPalette(
     blocks: [
@@ -193,8 +197,8 @@ class FireworksChallenge extends LabChallenge {
       LabValueType.isMarked,
     ],
     variables: [
-      's',
-      'k',
+      'i',
+      'j',
       'raio',
       'esq',
       'dir',
@@ -203,6 +207,9 @@ class FireworksChallenge extends LabChallenge {
       'vivaD',
       'melhor',
     ],
+    mainVariable: 'melhor',
+    elementName: 'fogo',
+    pointerNames: ['marca', 'alvo'],
   );
 
   static LabStmt _set(String id, String v, LabExpr e) =>
@@ -244,16 +251,16 @@ class FireworksChallenge extends LabChallenge {
           _set('${id}f', viva, const NumExpr(0)),
         ]),
         _set('${id}g', lado, const VarExpr('novo')),
-        PointerStmt('${id}h', passo > 0 ? 'j' : 'i', 'pos', VarExpr(lado)),
+        PointerStmt('${id}h', lado, 'pos', VarExpr(lado)),
       ]),
     ];
   }
 
   @override
   List<LabStmt> optimalProgram() => [
-    ForIndexStmt('o1', 's', 'pos', [
-      _set('o2', 'esq', const VarExpr('s')),
-      _set('o3', 'dir', const VarExpr('s')),
+    ForIndexStmt('o1', 'i', 'pos', [
+      _set('o2', 'esq', const VarExpr('i')),
+      _set('o3', 'dir', const VarExpr('i')),
       _set('o4', 'raio', const NumExpr(1)),
       _set('o5', 'vivaE', const NumExpr(1)),
       _set('o6', 'vivaD', const NumExpr(1)),

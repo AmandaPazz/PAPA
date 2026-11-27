@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controllers/lab_program_controller.dart';
 import '../models/lab_program.dart';
 import 'lab_program_pickers.dart';
+import 'lab_vector_block.dart';
 import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
@@ -217,9 +218,9 @@ class _Cabecalho extends StatelessWidget {
   /// O comando em texto corrido (leitor de tela e legenda do passo).
   static String texto(LabStmt s) => switch (s) {
     ForEachStmt(:final varName, :final vector) =>
-      'Para cada elemento $varName de $vector',
+      'Para cada elemento $varName em $vector',
     ForIndexStmt(:final varName, :final vector) =>
-      'Para cada posição $varName de $vector',
+      'Para cada posição $varName em $vector',
     ForRangeStmt(:final varName, :final from, :final to) =>
       'Para $varName de ${from?.label ?? '?'} até ${to?.label ?? '?'}',
     WhileStmt(:final cond) => 'Repetir enquanto ${cond?.label ?? '?'}',
@@ -235,7 +236,7 @@ class _Cabecalho extends StatelessWidget {
       'adicionar ${expr?.label ?? '?'} na linha atual',
     NewLineStmt() => 'começar nova linha',
     PointerStmt(:final pointer, :final vector, :final index) =>
-      'mover ponteiro $pointer de $vector para ${index?.label ?? '?'}',
+      'mover seta $pointer em $vector para ${index?.label ?? '?'}',
   };
 
   @override
@@ -274,13 +275,13 @@ class _Cabecalho extends StatelessWidget {
       ForEachStmt b => [
         forte('Para cada elemento'),
         nome(b.varName, c.variables, (v) => b.varName = v, variavel: true),
-        t('de'),
+        t('em'),
         nome(b.vector, c.vectors, (v) => b.vector = v),
       ],
       ForIndexStmt b => [
         forte('Para cada posição'),
         nome(b.varName, c.variables, (v) => b.varName = v, variavel: true),
-        t('de'),
+        t('em'),
         nome(b.vector, c.vectors, (v) => b.vector = v),
       ],
       ForRangeStmt b => [
@@ -329,9 +330,9 @@ class _Cabecalho extends StatelessWidget {
       ],
       NewLineStmt() => [forte('começar nova linha')],
       PointerStmt b => [
-        forte('mover ponteiro'),
-        nome(b.pointer, const ['i', 'j'], (v) => b.pointer = v),
-        t('de'),
+        forte('mover seta'),
+        nome(b.pointer, const ['p', 'q', 'esq', 'dir'], (v) => b.pointer = v),
+        t('em'),
         nome(b.vector, c.vectors, (v) => b.vector = v),
         t('para'),
         valor(b.index, (v) => b.index = v),
@@ -367,6 +368,9 @@ class _NomeSlot extends StatelessWidget {
     return _Pilula(
       texto: valor,
       semantica: 'Trocar $valor',
+      cor: variavel && c.loopVariables.contains(valor)
+          ? corDaVariavel(valor)
+          : null,
       onTap: c.readOnly
           ? null
           : () async {
@@ -458,6 +462,9 @@ class LabExprSlot extends StatelessWidget {
       return _Pilula(
         texto: e?.label ?? '?',
         vazio: e == null,
+        cor: e is VarExpr && c.loopVariables.contains(e.name)
+            ? corDaVariavel(e.name)
+            : null,
         semantica: e == null ? 'Encaixe vazio' : 'Trocar ${e.label}',
         onTap: trocar,
       );
@@ -487,12 +494,16 @@ class _Pilula extends StatelessWidget {
   final bool operador;
   final String? semantica;
 
+  /// Cor da variável de laço que a pílula mostra (nula nas outras).
+  final Color? cor;
+
   const _Pilula({
     required this.texto,
     required this.onTap,
     this.vazio = false,
     this.operador = false,
     this.semantica,
+    this.cor,
   });
 
   @override
@@ -507,12 +518,17 @@ class _Pilula extends StatelessWidget {
             ? Colors.transparent
             : vazio
             ? TrailStyle.tint(TrailStyle.accent)
+            : cor != null
+            ? TrailStyle.tint(cor!)
             : Colors.white,
         shape: StadiumBorder(
           side: operador
               ? BorderSide.none
               : BorderSide(
-                  color: vazio ? TrailStyle.accent : ProgressStyle.border,
+                  color: vazio
+                      ? TrailStyle.accent
+                      : cor ?? ProgressStyle.border,
+                  width: cor != null ? 1.5 : 1,
                 ),
         ),
         child: InkWell(
@@ -527,7 +543,11 @@ class _Pilula extends StatelessWidget {
               texto,
               style: ProgressStyle.strong(
                 13,
-                vazio ? TrailStyle.ink(TrailStyle.accent) : ProgressStyle.dark,
+                vazio
+                    ? TrailStyle.ink(TrailStyle.accent)
+                    : cor != null
+                    ? TrailStyle.ink(cor!)
+                    : ProgressStyle.dark,
               ),
             ),
           ),

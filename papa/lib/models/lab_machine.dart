@@ -80,8 +80,12 @@ class LabMachine {
   final List<List<String>> lines = [];
   final bool hasLines;
 
-  /// Ponteiros para mostrar: nome → (vetor, posição).
+  /// Ponteiros para mostrar: nome → (vetor, posição). Os dos laços "Para
+  /// cada" usam o nome da variável; as setas soltas, "seta nome".
   final Map<String, (String, int)> pointers = {};
+
+  /// Variáveis dos laços (para dar a cada uma a sua cor).
+  final Set<String> loopVars = {};
 
   final _code = <_Instr>[];
   final _seguidores = <(String, String, String)>[];
@@ -166,6 +170,7 @@ class LabMachine {
     final id = s.id;
     switch (s) {
       case ForEachStmt(:final varName, :final vector, :final body):
+        loopVars.add(varName);
         final k = '#$id';
         _code.add(_Set(id, k, const NumExpr(0)));
         _laco(id, CmpExpr('<', VarExpr(k), VecLenExpr(vector)), () {
@@ -180,6 +185,7 @@ class LabMachine {
           body.forEach(_comando);
         }, _Set(id, k, BinExpr('+', VarExpr(k), const NumExpr(1))));
       case ForIndexStmt(:final varName, :final vector, :final body):
+        loopVars.add(varName);
         _code.add(_Set(id, varName, const NumExpr(0)));
         _seguidores.add((varName, vector, varName));
         _laco(
@@ -189,6 +195,7 @@ class LabMachine {
           _Set(id, varName, BinExpr('+', VarExpr(varName), const NumExpr(1))),
         );
       case ForRangeStmt(:final varName, :final from, :final to, :final body):
+        loopVars.add(varName);
         _exigir(from, id);
         _exigir(to, id);
         _code.add(_Set(id, varName, from!));
@@ -341,7 +348,7 @@ class LabMachine {
         lines.add([]);
       case PointerStmt(:final pointer, :final vector, :final index):
         final lista = _vetor(vector);
-        pointers[pointer] = (
+        pointers['seta $pointer'] = (
           vector,
           _posicao(vector, lista.length, _valor(index!)),
         );

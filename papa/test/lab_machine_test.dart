@@ -1,4 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:papa/components/lab_complexity_chart.dart';
+import 'package:papa/components/lab_dev_presets.dart';
+import 'package:papa/components/lab_vector_block.dart';
+import 'package:papa/controllers/lab_program_controller.dart';
 import 'package:papa/models/lab_challenge.dart';
 import 'package:papa/models/lab_challenge_fireworks.dart';
 import 'package:papa/models/lab_challenge_lifeguards.dart';
@@ -128,7 +132,7 @@ void main() {
         [],
       ]);
       expect((m.vars['letras'], m.vars['qtd'], m.vars['d']), (5, 2, 7));
-      expect(m.pointers['j'], ('v', 4));
+      expect(m.pointers['seta j'], ('v', 4));
     });
 
     test('"e" não olha o segundo lado se o primeiro já é falso', () {
@@ -259,6 +263,15 @@ void main() {
       expect(explicarBigO(2), contains('4 vezes'));
     });
 
+    test('eixo y redondo, com folga para a curva mais alta', () {
+      expect(escalaDoGrafico(731), (750, 250));
+      expect(escalaDoGrafico(292954), (300000, 100000));
+      expect(escalaDoGrafico(1000), (1000, 250));
+      expect(escalaDoGrafico(0), (3, 1));
+      expect(escalaDoGrafico(22417), (25000, 5000));
+      expect(escalaDoGrafico(1693621), (2000000, 500000));
+    });
+
     test('milhares com ponto', () {
       expect(
         [milhares(7), milhares(1000), milhares(3000000)],
@@ -341,8 +354,325 @@ void main() {
     });
   });
 
+  group('gráficos', () {
+    List<int> diferencas(List<LabComplexityPoint> p) => [
+      for (var i = 1; i < p.length; i++) p[i].operations - p[i - 1].operations,
+    ];
+
+    test('entradas fixas: o mesmo resultado sempre, uma por tamanho', () {
+      for (final d in labChallenges.values) {
+        final a = medir(d, d.optimalProgram())!;
+        final b = medir(d, d.optimalProgram())!;
+        expect(
+          a.map((p) => (p.n, p.operations)),
+          b.map((p) => (p.n, p.operations)),
+        );
+        expect(a.map((p) => p.n), d.scalingSizes);
+        expect(entradasDoGrafico(d).keys.map(d.sizeOf), d.scalingSizes);
+      }
+    });
+
+    test('O(n) ótimo do 15 e do 17 é uma reta (passos iguais)', () {
+      for (final d in [const WordsChallenge(), const LifeguardsChallenge()]) {
+        expect(diferencas(medir(d, d.optimalProgram())!).toSet(), hasLength(1));
+      }
+    });
+
+    test('O(n²) dispensando cada um no 17 é uma parábola limpa', () {
+      final p = medir(
+        const LifeguardsChallenge(),
+        LifeguardsChallenge.programaDispensandoCadaUm(),
+      )!;
+      // Segundas diferenças iguais: parábola
+      expect(
+        diferencas([
+          for (final (i, d) in diferencas(p).indexed) LabComplexityPoint(i, d),
+        ]).toSet(),
+        hasLength(1),
+      );
+    });
+
+    test('a análise usa exatamente os pontos da solução ótima', () {
+      final v = julgar(
+        const LifeguardsChallenge(),
+        LifeguardsChallenge.programaDispensandoCadaUm(),
+      );
+      final otima = medir(
+        const LifeguardsChallenge(),
+        const LifeguardsChallenge().optimalProgram(),
+      )!;
+      expect(
+        v.optimalPoints.map((p) => (p.n, p.operations)),
+        otima.map((p) => (p.n, p.operations)),
+      );
+      expect(v.points.map((p) => p.n), otima.map((p) => p.n));
+    });
+  });
+
+  group('variáveis de laço', () {
+    test('nomes padrão de cada bloco seguem a paleta do desafio', () {
+      final c = LabProgramController(const WordsChallenge());
+      for (final t in [
+        LabBlockType.assignSet,
+        LabBlockType.assignAdd,
+        LabBlockType.assignMax,
+        LabBlockType.assignMin,
+      ]) {
+        expect((c.create(t) as AssignStmt).varName, 'letras');
+      }
+      // Aninhados: i, depois j, depois k; elemento: palavra, palavra2
+      final a = c.create(LabBlockType.forIndex);
+      c.add(c.program, a);
+      final b = c.create(LabBlockType.forRange);
+      c.add(a.bodies.first, b);
+      final e = c.create(LabBlockType.forEach);
+      c.add(b.bodies.first, e);
+      final k = c.create(LabBlockType.forIndex);
+      c.add(e.bodies.first, k);
+      final e2 = c.create(LabBlockType.forEach);
+      c.add(k.bodies.first, e2);
+      final irmao = c.create(LabBlockType.forIndex);
+      c.add(c.program, irmao);
+      String nome(LabStmt s) => switch (s) {
+        ForIndexStmt(:final varName) ||
+        ForRangeStmt(:final varName) ||
+        ForEachStmt(:final varName) => varName,
+        _ => '',
+      };
+      expect([a, b, e, k, e2, irmao].map(nome), [
+        'i',
+        'j',
+        'palavra',
+        'k',
+        'palavra2',
+        'i',
+      ]);
+      // Seta: o primeiro nome livre da paleta, nunca uma variável ou laço
+      expect((c.create(LabBlockType.pointer) as PointerStmt).pointer, 'começo');
+      c.dispose();
+
+      final f = LabProgramController(const FireworksChallenge());
+      expect(
+        (f.create(LabBlockType.assignAdd) as AssignStmt).varName,
+        'melhor',
+      );
+      expect((f.create(LabBlockType.forEach) as ForEachStmt).varName, 'fogo');
+      expect((f.create(LabBlockType.pointer) as PointerStmt).pointer, 'marca');
+      f.dispose();
+      final g = LabProgramController(const LifeguardsChallenge());
+      expect((g.create(LabBlockType.assignSet) as AssignStmt).varName, 'total');
+      expect((g.create(LabBlockType.forEach) as ForEachStmt).varName, 'hora');
+      g.dispose();
+    });
+
+    test('a seta do laço anda com a posição; setas soltas são "seta"', () {
+      // Como na tela: passo a passo (o modo rápido do juiz não move setas)
+      final m = LabMachine(
+        const FireworksChallenge().world(const FireworksChallenge().example),
+        const FireworksChallenge().optimalProgram(),
+      );
+      for (var k = 0; k < 200; k++) {
+        m.step();
+      }
+      expect(m.loopVars, contains('i'));
+      expect(m.pointers.keys, containsAll(['i', 'seta dir']));
+      expect(
+        m.pointers.keys.where((k) => k.startsWith('seta ')),
+        everyElement(isIn(['seta esq', 'seta dir'])),
+      );
+    });
+
+    test('cores diferentes para i, j, k, p, x', () {
+      expect(
+        ['i', 'j', 'k', 'p', 'x'].map(corDaVariavel).toSet(),
+        hasLength(5),
+      );
+      expect(corDoPonteiro('i'), corDaVariavel('i'));
+      expect(corDoPonteiro('seta esq'), isNot(corDaVariavel('esq')));
+    });
+  });
+
+  // Regras comuns a todo desafio da Oficina: um desafio novo registrado em
+  // labChallenges que fuja do padrão quebra este grupo.
+  group('padrão de todos os desafios', () {
+    for (final d in labChallenges.values) {
+      test('${d.problemId}: gráficos, referências e nomes padrão', () {
+        final otima = medir(d, d.optimalProgram())!;
+        final lento = medir(d, labSlowPresets[d.problemId]!())!;
+
+        void confere(LabChartModel m) {
+          // x de 0 ao maior n; y de 0 até um pouco acima do canto
+          expect(m.nMax, d.scalingSizes.last);
+          expect((m.xTicks.first, m.xTicks.last), (0, m.nMax));
+          expect(m.yTicks.first, 0);
+          expect(m.top, greaterThanOrEqualTo(m.peak));
+          expect(m.top, lessThanOrEqualTo(m.peak * 1.6));
+          // Toda curva sai da origem e termina no canto de cima à direita
+          for (final c in m.curves) {
+            expect(c.drawn.first, (0, 0.0));
+            expect(c.drawn.last.$1, m.nMax);
+            expect(c.drawn.last.$2, closeTo(m.peak, 1e-6));
+          }
+          // E as referências também
+          for (final e in m.references) {
+            expect(m.reference(e, 0), 0);
+            expect(m.reference(e, m.nMax), closeTo(m.peak, 1e-6));
+          }
+        }
+
+        // Solução ótima sozinha, em escala real
+        final so = LabChartModel.of(otima);
+        confere(so);
+        expect(so.curves.single.factor, 1);
+        expect(so.curves.single.legend, 'Solução ótima');
+        expect(
+          so.totals,
+          'Solução ótima: ${milhares(otima.last.operations)} operações',
+        );
+
+        // Análise de um aluno mais lento: o aluno em escala real e a ótima
+        // ampliada até o mesmo canto, com a mesma forma de antes
+        final an = LabChartModel.of(otima, lento);
+        confere(an);
+        final fator = lento.last.operations / otima.last.operations;
+        expect(an.peak, lento.last.operations);
+        expect(an.curves.first.factor, 1);
+        expect(an.curves.last.factor, closeTo(fator, 1e-9));
+        expect(an.curves.last.legend, startsWith('Solução ótima (ampliada '));
+        expect(
+          an.curves.last.legend,
+          endsWith('do trabalho do seu algoritmo)'),
+        );
+        for (final (i, (n, y)) in an.curves.last.drawn.indexed) {
+          final (n2, y2) = so.curves.single.drawn[i];
+          expect(n, n2);
+          expect(y / an.peak, closeTo(y2 / so.peak, 1e-9));
+        }
+        expect(an.references.take(2), [1, 2]);
+        expect(
+          an.totals,
+          'Seu algoritmo: ${milhares(lento.last.operations)} operações · '
+          'Solução ótima: ${milhares(otima.last.operations)} operações',
+        );
+
+        // Nomes padrão: guardar/somar na variável principal do mundo, que não
+        // é laço nem seta; laços i/j/k; seta livre
+        final p = d.palette;
+        expect(d.world(d.example).variables.keys, contains(p.mainVariable));
+        expect(labLoopNames, isNot(contains(p.mainVariable)));
+        expect(p.pointerNames, isNot(contains(p.mainVariable)));
+        final c = LabProgramController(d);
+        for (final t in LabBlockType.values) {
+          final s = c.create(t);
+          if (s is AssignStmt) expect(s.varName, p.mainVariable);
+          if (s is ForIndexStmt) expect(s.varName, 'i');
+          if (s is ForRangeStmt) expect(s.varName, 'i');
+          if (s is ForEachStmt) {
+            expect(s.varName, p.elementName);
+            expect(labLoopNames, isNot(contains(s.varName)));
+          }
+          if (s is PointerStmt) {
+            expect(c.variables, isNot(contains(s.pointer)));
+            expect(labLoopNames, isNot(contains(s.pointer)));
+          }
+        }
+        c.dispose();
+      });
+    }
+  });
+
+  group('gráfico: ampliação e legenda', () {
+    List<LabComplexityPoint> curva(num Function(int n) f) => [
+      for (var n = 10; n <= 100; n += 10) LabComplexityPoint(n, f(n).round()),
+    ];
+
+    test('ótima 30× menor: ampliada 30×, faz só 3%', () {
+      final m = LabChartModel.of(
+        curva((n) => 7 * n),
+        curva((n) => 2.1 * n * n),
+      );
+      expect(m.peak, 21000);
+      expect(m.curves.first.legend, 'Seu algoritmo');
+      expect(
+        m.curves.last.legend,
+        'Solução ótima (ampliada 30×: faz só 3% do trabalho do seu algoritmo)',
+      );
+      expect(
+        m.totals,
+        'Seu algoritmo: 21.000 operações · Solução ótima: 700 operações',
+      );
+    });
+
+    test('aluno mais rápido: o aluno é que é ampliado', () {
+      final m = LabChartModel.of(curva((n) => 8 * n), curva((n) => 4 * n));
+      expect(m.peak, 800);
+      expect(
+        m.curves.first.legend,
+        'Seu algoritmo (ampliado 2,0×: faz só 50% do trabalho da solução ótima)',
+      );
+      expect(m.curves.last.legend, 'Solução ótima');
+    });
+
+    test('abaixo de 1,2× não há rótulo de ampliação', () {
+      final m = LabChartModel.of(curva((n) => 10 * n), curva((n) => 11 * n));
+      expect(m.curves.last.factor, closeTo(1.1, 1e-9));
+      expect(m.curves.map((c) => c.legend), ['Seu algoritmo', 'Solução ótima']);
+    });
+
+    test('nota de desvio só quando a curva se afasta da referência', () {
+      // Reta exata: em cima da referência O(n)
+      expect(LabChartModel.of(curva((n) => 7 * n)).deviates, isFalse);
+      // Reta com custo fixo no começo: fica acima da diagonal
+      expect(LabChartModel.of(curva((n) => 50 + 7 * n)).deviates, isTrue);
+      // Parábola exata (aluno) e reta exata (ótima ampliada): sem nota
+      expect(
+        LabChartModel.of(curva((n) => 7 * n), curva((n) => 2 * n * n)).deviates,
+        isFalse,
+      );
+      // Desafios reais: 15 é uma reta exata; 18 tem termos menores visíveis
+      for (final (d, desvia) in [
+        (const WordsChallenge(), false),
+        (const FireworksChallenge(), true),
+      ]) {
+        final m = LabChartModel.of(medir(d, d.optimalProgram())!);
+        expect(m.deviates, desvia, reason: '${d.problemId}');
+      }
+    });
+
+    test('O(n³) só entra se alguma curva precisa', () {
+      expect(LabChartModel.of(curva((n) => n * n)).references, [1, 2]);
+      expect(
+        LabChartModel.of(
+          curva((n) => n * n),
+          curva((n) => n * n * n),
+        ).references,
+        [1, 2, 3],
+      );
+    });
+
+    test('menos de 1% quando a ampliação passa de 100×', () {
+      final m = LabChartModel.of(curva((n) => n), curva((n) => n * n * n));
+      expect(m.curves.last.legend, contains('faz só menos de 1% do trabalho'));
+    });
+  });
+
+  test('exemplos lentos (ferramenta de desenvolvimento): aceitos e uma '
+      'classe acima da ótima', () {
+    for (final d in labChallenges.values) {
+      final v = julgar(d, labSlowPresets[d.problemId]!());
+      expect(v.kind, LabVerdictKind.accepted, reason: '${d.problemId}');
+      expect(v.exponent, d.optimalExponent + 1, reason: '${d.problemId}');
+    }
+  });
   group('salvar', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('programa salvo que não se lê mais volta vazio, sem erro', () async {
+      SharedPreferences.setMockInitialValues({
+        'lab_programa_15': '[{"t": "???"}]',
+      });
+      expect(await const LabStorage().loadProgram(15), isNull);
+    });
 
     test('programa do aluno vai e volta', () async {
       const s = LabStorage();

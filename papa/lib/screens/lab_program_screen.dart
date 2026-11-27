@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../components/lab_challenge_cards.dart';
 import '../components/lab_complexity_chart.dart';
+import '../components/lab_dev_presets.dart';
 import '../components/lab_machine_view.dart';
 import '../components/lab_player_controls.dart';
 import '../components/lab_program_editor.dart';
@@ -22,6 +23,7 @@ import '../models/lab_program.dart';
 import '../models/lab_steps.dart';
 import '../services/lab_service.dart';
 import '../services/lab_storage.dart';
+import 'lab_screen.dart';
 import 'lab_steps_screen.dart';
 
 /// Juiz que analisa o programa.
@@ -173,6 +175,23 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
     if (mounted) setState(() {});
   }
 
+  /// Área livre do desafio (vetor, tabela, grade...), salva à parte: não
+  /// mexe no programa, na execução nem no juiz.
+  void _abrirRascunho() {
+    _pausar();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LabScreen(
+          problemId: _d.problemId,
+          problem: widget.problem,
+          storage: widget.storage,
+          scratch: true,
+        ),
+      ),
+    );
+  }
+
   void _reiniciar() {
     _pausarRelogio();
     setState(() {
@@ -259,6 +278,12 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
         actions: [
           if (!widget.optimal)
             IconButton(
+              tooltip: 'Rascunho',
+              onPressed: _abrirRascunho,
+              icon: const Icon(Icons.edit_note_rounded),
+            ),
+          if (!widget.optimal)
+            IconButton(
               tooltip: 'Apagar o algoritmo',
               onPressed: _programa.program.isEmpty
                   ? null
@@ -306,6 +331,8 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
                 style: ProgressStyle.title(16),
               ),
               const SizedBox(height: 8),
+              // Só em debug: em release o kDebugMode é falso e o código sai
+              if (kDebugMode) LabDevTools(controller: _programa),
               LabCard(
                 padding: const EdgeInsets.fromLTRB(10, 10, 6, 6),
                 child: LabProgramEditor(
@@ -442,11 +469,7 @@ class _CartaoOtimo extends StatelessWidget {
             style: ProgressStyle.text(13, ProgressStyle.dark),
           ),
           const SizedBox(height: 12),
-          LabComplexityChart(
-            series: [
-              LabSeries('Solução ótima', LabChartColors.optimal, medidas),
-            ],
-          ),
+          LabComplexityChart(optimal: medidas),
           const SizedBox(height: 6),
           Text(
             'Toque no botão laranja para ver o algoritmo rodando no exemplo.',

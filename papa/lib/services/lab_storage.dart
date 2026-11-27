@@ -108,11 +108,17 @@ class LabStorage {
   static String _passos(int id) => 'lab_passos_$id';
   static String _programa(int id) => 'lab_programa_$id';
 
-  /// Último programa do aluno no desafio [problemId]; nulo se não há.
+  /// Último programa do aluno no desafio [problemId]; nulo se não há ou se
+  /// foi salvo num formato que não se lê mais (o aluno recomeça vazio).
   Future<List<LabStmt>?> loadProgram(int problemId) async {
     final prefs = await SharedPreferences.getInstance();
     final texto = prefs.getString(_programa(problemId));
-    return texto == null ? null : LabStmt.listFromJson(jsonDecode(texto));
+    if (texto == null) return null;
+    try {
+      return LabStmt.listFromJson(jsonDecode(texto));
+    } on Object {
+      return null;
+    }
   }
 
   Future<void> saveProgram(int problemId, List<LabStmt> programa) async {

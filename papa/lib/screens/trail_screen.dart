@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:ui' show PathMetric;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../components/progress_charts.dart';
@@ -397,32 +399,49 @@ class _CurvaPainter extends CustomPainter {
     required this.verde,
   });
 
+  // A pintura anima a cada quadro, mas a curva só muda com o layout: a
+  // tinta é uma só e as curvas (e suas medidas) ficam guardadas por centros.
+  static final _tinta = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 10
+    ..strokeCap = StrokeCap.round;
+  static List<Offset> _centrosGuardados = const [];
+  static final _curvas = <int, Path>{};
+  static final _medidas = <int, List<PathMetric>>{};
+
   Path _curva(int ate) {
-    final caminho = Path();
-    if (centros.isEmpty) return caminho;
-    caminho.moveTo(centros.first.dx, centros.first.dy);
-    for (var i = 1; i <= ate && i < centros.length; i++) {
-      final a = centros[i - 1];
-      final b = centros[i];
-      final meio = (a.dy + b.dy) / 2;
-      caminho.cubicTo(a.dx, meio, b.dx, meio, b.dx, b.dy);
+    if (!listEquals(_centrosGuardados, centros)) {
+      _centrosGuardados = List.of(centros);
+      _curvas.clear();
+      _medidas.clear();
     }
-    return caminho;
+    return _curvas.putIfAbsent(ate, () {
+      final caminho = Path();
+      if (centros.isEmpty) return caminho;
+      caminho.moveTo(centros.first.dx, centros.first.dy);
+      for (var i = 1; i <= ate && i < centros.length; i++) {
+        final a = centros[i - 1];
+        final b = centros[i];
+        final meio = (a.dy + b.dy) / 2;
+        caminho.cubicTo(a.dx, meio, b.dx, meio, b.dx, b.dy);
+      }
+      return caminho;
+    });
   }
+
+  List<PathMetric> _trechos(int ate) =>
+      _medidas[ate] ??= _curva(ate).computeMetrics().toList();
 
   @override
   void paint(Canvas canvas, Size tamanho) {
-    final tinta = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..strokeCap = StrokeCap.round;
+    final tinta = _tinta;
     canvas.drawPath(
       _curva(centros.length - 1),
       tinta..color = TrailStyle.tint(cor),
     );
     if (alcancados <= 0 || t == 0) return;
     // A parte já percorrida "corre" pela curva ao aparecer
-    for (final trecho in _curva(alcancados).computeMetrics()) {
+    for (final trecho in _trechos(alcancados)) {
       canvas.drawPath(
         trecho.extractPath(0, trecho.length * t),
         tinta..color = Color.lerp(cor, Colors.white, 0.45)!,
@@ -540,9 +559,38 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
     });
   }
 
+  // O pulso do problema atual só anda enquanto o círculo está na tela
+  ScrollPosition? _rolagem;
+
+  bool get _naTela {
+    final caixa = context.findRenderObject() as RenderBox?;
+    final tela =
+        _rolagem?.context.notificationContext?.findRenderObject() as RenderBox?;
+    if (caixa == null || tela == null || !caixa.hasSize || !tela.hasSize) {
+      return true;
+    }
+    final aqui = caixa.localToGlobal(Offset.zero) & caixa.size;
+    return aqui.overlaps(tela.localToGlobal(Offset.zero) & tela.size);
+  }
+
+  // A posição na tela só muda no layout do quadro seguinte: confere depois
+  // dele, uma vez por quadro
+  bool _conferir = false;
+
+  void _rolou() {
+    if (!_atual || _conferir) return;
+    _conferir = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _conferir = false;
+      if (mounted) _ajustarPulso();
+    });
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _rolagem?.removeListener(_rolou);
+    _rolagem = Scrollable.maybeOf(context)?.position?..addListener(_rolou);
     _ajustarPulso();
   }
 
@@ -561,7 +609,7 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
   }
 
   void _ajustarPulso() {
-    if (_atual && !MediaQuery.disableAnimationsOf(context)) {
+    if (_atual && !MediaQuery.disableAnimationsOf(context) && _naTela) {
       if (!_pulso.isAnimating) _pulso.repeat();
     } else {
       _pulso
@@ -572,6 +620,7 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _rolagem?.removeListener(_rolou);
     _pulso.dispose();
     _festa.dispose();
     super.dispose();
@@ -777,25 +826,24 @@ class _VistoPainter extends CustomPainter {
         ? Curves.easeOut.transform(((festa.value - 0.1) / 0.45).clamp(0, 1))
         : 1.0;
     if (p == 0) return;
-    final tinta = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = tamanho.width * 0.12
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+    // Duas retas com ponta redonda (a junta fica redonda): sem Path por quadro
+    final tinta = _tinta..strokeWidth = tamanho.width * 0.12;
     final l1 = (_b - _a).distance;
     final l2 = (_c - _b).distance;
     final feito = p * (l1 + l2);
-    final caminho = Path()
-      ..moveTo(_a.dx * tamanho.width, _a.dy * tamanho.height);
+    Offset px(Offset o) => Offset(o.dx * tamanho.width, o.dy * tamanho.height);
     final fim1 = Offset.lerp(_a, _b, (feito / l1).clamp(0, 1))!;
-    caminho.lineTo(fim1.dx * tamanho.width, fim1.dy * tamanho.height);
+    canvas.drawLine(px(_a), px(fim1), tinta);
     if (feito > l1) {
       final fim2 = Offset.lerp(_b, _c, ((feito - l1) / l2).clamp(0, 1))!;
-      caminho.lineTo(fim2.dx * tamanho.width, fim2.dy * tamanho.height);
+      canvas.drawLine(px(_b), px(fim2), tinta);
     }
-    canvas.drawPath(caminho, tinta);
   }
+
+  static final _tinta = Paint()
+    ..color = Colors.white
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round;
 
   @override
   bool shouldRepaint(_VistoPainter antigo) => antigo.festa != festa;

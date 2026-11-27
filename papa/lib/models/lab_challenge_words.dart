@@ -133,6 +133,16 @@ class WordsChallenge extends LabChallenge {
   Object scalingInput(int n, math.Random random) =>
       palavrasAleatorias(n, random);
 
+  /// Palavras de 5 letras e K = 10: duas palavras por linha, sempre.
+  @override
+  Object chartInput(int n) => (
+    words: [
+      for (var i = 0; i < n; i++)
+        String.fromCharCodes([for (var j = 0; j < 5; j++) 97 + (i + j) % 26]),
+    ],
+    k: 10,
+  );
+
   @override
   LabPalette get palette => const LabPalette(
     blocks: [
@@ -159,22 +169,24 @@ class WordsChallenge extends LabChallenge {
       LabValueType.logic,
       LabValueType.linesCount,
     ],
-    variables: ['p', 'i', 'letras', 'K'],
+    variables: ['i', 'j', 'palavra', 'letras', 'K'],
+    mainVariable: 'letras',
+    elementName: 'palavra',
+    pointerNames: ['começo', 'marca'],
   );
+
+  /// palavras[i]
+  static const _palavra = ItemExpr('palavras', VarExpr('i'));
 
   @override
   List<LabStmt> optimalProgram() => [
     NewLineStmt('o1'),
-    ForEachStmt('o2', 'p', 'palavras', [
+    ForIndexStmt('o2', 'i', 'palavras', [
       IfStmt(
         'o3',
         CmpExpr(
           '>',
-          BinExpr(
-            '+',
-            const VarExpr('letras'),
-            TextLenExpr(const VarExpr('p')),
-          ),
+          BinExpr('+', const VarExpr('letras'), TextLenExpr(_palavra)),
           const VarExpr('K'),
         ),
         [
@@ -182,13 +194,8 @@ class WordsChallenge extends LabChallenge {
           AssignStmt('o5', LabAssign.set, 'letras', const NumExpr(0)),
         ],
       ),
-      AppendWordStmt('o6', const VarExpr('p')),
-      AssignStmt(
-        'o7',
-        LabAssign.add,
-        'letras',
-        TextLenExpr(const VarExpr('p')),
-      ),
+      AppendWordStmt('o6', _palavra),
+      AssignStmt('o7', LabAssign.add, 'letras', TextLenExpr(_palavra)),
     ]),
   ];
 

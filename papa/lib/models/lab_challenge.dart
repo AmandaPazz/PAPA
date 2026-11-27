@@ -5,8 +5,8 @@ import 'lab_program.dart';
 
 /// Blocos de comando que podem aparecer na paleta.
 enum LabBlockType {
-  forEach('Para cada elemento de...'),
-  forIndex('Para cada posição de...'),
+  forEach('Para cada elemento em...'),
+  forIndex('Para cada posição em...'),
   forRange('Para i de ... até ...'),
   whileLoop('Repetir enquanto...'),
   ifElse('Se... senão...'),
@@ -19,7 +19,7 @@ enum LabBlockType {
   clearMarks('desmarcar tudo'),
   appendWord('adicionar palavra na linha atual'),
   newLine('começar nova linha'),
-  pointer('mover ponteiro');
+  pointer('mover seta');
 
   const LabBlockType(this.label);
   final String label;
@@ -48,18 +48,40 @@ enum LabValueType {
   final String label;
 }
 
-/// O que o aluno pode usar num desafio.
+/// Nomes dos laços de posição, na ordem em que se aninham (i, depois j...).
+/// Reservados: nunca são a variável principal nem o nome de uma seta.
+const labLoopNames = ['i', 'j', 'k', 'l', 'm'];
+
+/// O que o aluno pode usar num desafio e os nomes padrão dos blocos novos
+/// (aplicados pelo código comum, ver `LabProgramController.create`).
 class LabPalette {
+  /// Blocos de comando oferecidos em "+ bloco".
   final List<LabBlockType> blocks;
+
+  /// Blocos de valor oferecidos nos encaixes.
   final List<LabValueType> values;
 
   /// Nomes de variáveis oferecidos (o aluno pode criar outros).
   final List<String> variables;
 
+  /// Variável de trabalho principal (uma variável do mundo, ex.: letras):
+  /// padrão dos blocos "guardar em", "somar em", "guardar maior/menor em".
+  final String mainVariable;
+
+  /// Nome do elemento em "Para cada elemento" (ex.: palavra).
+  final String elementName;
+
+  /// Nomes para "mover seta", na ordem de preferência; o primeiro que não
+  /// é variável nem laço vira o padrão.
+  final List<String> pointerNames;
+
   const LabPalette({
     required this.blocks,
     required this.values,
     required this.variables,
+    required this.mainVariable,
+    required this.elementName,
+    this.pointerNames = const ['marca', 'alvo'],
   });
 }
 
@@ -73,9 +95,19 @@ class LabComplexityPoint {
 
 /// Desafio preparado: o aluno monta um algoritmo em blocos que roda nas
 /// estruturas do problema e é julgado em casos escondidos.
+///
+/// Modelo para novos desafios: a subclasse só declara os dados abaixo e se
+/// registra em `labChallenges`. O resto vem do código comum: o juiz
+/// ([julgar]), as medidas e os eixos dos gráficos ([medir],
+/// `LabChartAxes`), as referências e o corte da curva do aluno
+/// (`LabComplexityChart`), os nomes padrão dos blocos
+/// (`LabProgramController`), a tela e o salvamento (`LabStorage`). O teste
+/// "padrão de todos os desafios" confere essas regras para cada desafio
+/// registrado.
 abstract class LabChallenge {
   const LabChallenge();
 
+  /// Id do problema no banco (o mesmo da trilha).
   int get problemId;
 
   /// Objetivo curto ("Descubra...").
@@ -99,21 +131,32 @@ abstract class LabChallenge {
   /// Resposta que o programa deixou nas estruturas.
   Object output(LabMachine machine);
 
+  /// Entrada em texto curto, para o "menor caso que falhou".
   String describeInput(Object input);
+
+  /// Resposta em texto curto; duas respostas são iguais se os textos são.
   String describeOutput(Object output);
 
   /// Casos escondidos pequenos e de borda (os grandes vêm de [scalingInput]).
   List<Object> edgeInputs();
 
-  /// Entrada válida de tamanho [n] que puxa pelo pior caso.
+  /// Entrada aleatória válida de tamanho [n], perto do pior caso (só para
+  /// conferir a resposta; não entra nos gráficos).
   Object scalingInput(int n, math.Random random);
+
+  /// Entrada fixa de tamanho [n] para os gráficos (e também julgada): sempre
+  /// a mesma estrutura, de modo que todo passo custe igual. Assim O(n) vira
+  /// reta e O(n²) uma parábola limpa.
+  Object chartInput(int n);
 
   /// Tamanhos usados para medir a complexidade.
   List<int> get scalingSizes => const [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
+  /// Blocos, valores e nomes padrão do desafio (ver [LabPalette]).
   LabPalette get palette;
 
-  /// Algoritmo ótimo em blocos (mostrado só para ver e rodar).
+  /// Algoritmo ótimo em blocos: dá os eixos dos gráficos e é mostrado em
+  /// "Ver solução ótima" (só para ver e rodar). Precisa passar no juiz.
   List<LabStmt> optimalProgram();
 
   /// Expoente da solução ótima: 1 para O(n), 2 para O(n²)...
@@ -220,11 +263,16 @@ Map<Object, int> entradasDeEscala(LabChallenge d) {
   return entradas;
 }
 
-/// Operações de [programa] nas entradas de escala de [d]; nulo se algum caso
-/// não termina bem.
+/// Entradas fixas dos gráficos de [d] ([LabChallenge.chartInput]), com o n.
+Map<Object, int> entradasDoGrafico(LabChallenge d) =>
+    Map.identity()
+      ..addAll({for (final n in d.scalingSizes) d.chartInput(n): n});
+
+/// Operações de [programa] nas entradas dos gráficos de [d]; nulo se algum
+/// caso não termina bem. A análise e a solução ótima usam os mesmos pontos.
 List<LabComplexityPoint>? medir(LabChallenge d, List<LabStmt> programa) {
   final pontos = <LabComplexityPoint>[];
-  for (final MapEntry(key: entrada, value: n) in entradasDeEscala(d).entries) {
+  for (final MapEntry(key: entrada, value: n) in entradasDoGrafico(d).entries) {
     final m = LabMachine(d.world(entrada), programa);
     if (!m.run(d.budget) || m.error != null) return null;
     pontos.add(LabComplexityPoint(n, m.ops));
@@ -232,12 +280,18 @@ List<LabComplexityPoint>? medir(LabChallenge d, List<LabStmt> programa) {
   return pontos;
 }
 
-/// Julga [programa] como num juiz de programação: exemplo, casos de borda e
-/// casos grandes, do menor para o maior; o primeiro que falha decide.
+/// Julga [programa] como num juiz de programação: exemplo, casos de borda,
+/// casos grandes aleatórios e as entradas dos gráficos, do menor para o
+/// maior; o primeiro que falha decide. Os pontos (e o O(...)) vêm das
+/// entradas dos gráficos.
 LabVerdict julgar(LabChallenge d, List<LabStmt> programa) {
-  final escala = entradasDeEscala(d);
-  final casos = [d.example, ...d.edgeInputs(), ...escala.keys]
-    ..sort((a, b) => d.sizeOf(a).compareTo(d.sizeOf(b)));
+  final grafico = entradasDoGrafico(d);
+  final casos = [
+    d.example,
+    ...d.edgeInputs(),
+    ...entradasDeEscala(d).keys,
+    ...grafico.keys,
+  ]..sort((a, b) => d.sizeOf(a).compareTo(d.sizeOf(b)));
   final pontos = <LabComplexityPoint>[];
 
   for (final entrada in casos) {
@@ -279,7 +333,7 @@ LabVerdict julgar(LabChallenge d, List<LabStmt> programa) {
         optimalExponent: d.optimalExponent,
       );
     }
-    final medido = escala[entrada];
+    final medido = grafico[entrada];
     if (medido != null) pontos.add(LabComplexityPoint(medido, m.ops));
   }
   pontos.sort((a, b) => a.n.compareTo(b.n));

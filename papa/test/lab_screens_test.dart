@@ -3,9 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:papa/components/lab_complexity_chart.dart';
 import 'package:papa/components/lab_entry.dart';
 import 'package:papa/components/lab_finish_card.dart';
+import 'package:papa/components/lab_program_editor.dart';
+import 'package:papa/components/lab_vector_block.dart';
 import 'package:papa/components/lab_widgets.dart';
+import 'package:papa/components/trail_style.dart';
 import 'package:papa/models/lab_block.dart';
 import 'package:papa/models/lab_challenge.dart';
 import 'package:papa/models/lab_challenge_fireworks.dart';
@@ -96,7 +100,13 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Adicionar Vetor'));
       await tester.pumpAndSettle();
       expect(find.text('Vetor 1'), findsOneWidget);
-      expect(find.bySemanticsLabel('Ponteiro i'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is LabPointerArrow && w.nome == 'i',
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.bySemanticsLabel('Posição 1: 0'));
       await tester.pumpAndSettle();
@@ -515,12 +525,12 @@ void main() {
       await tester.pumpAndSettle();
       // Rodou "começar nova linha"; agora destaca o próximo bloco
       expect(
-        find.textContaining('Passo 1 · Para cada elemento p de palavras'),
+        find.textContaining('Passo 1 · Para cada posição i em palavras'),
         findsOneWidget,
       );
       await rolarAte(tester, find.text('Seu algoritmo'));
       expect(
-        find.bySemanticsLabel(RegExp(r'^Bloco Para cada elemento p.*rodando')),
+        find.bySemanticsLabel(RegExp(r'^Bloco Para cada posição i.*rodando')),
         findsOneWidget,
       );
 
@@ -538,6 +548,40 @@ void main() {
       expect(find.textContaining('botão laranja'), findsOneWidget);
     });
 
+    testWidgets(
+      'ferramentas de desenvolvedor (debug): carregar exemplo lento',
+      (tester) async {
+        await abrir(tester, desafio(17));
+        await rolarAte(tester, find.text('Ferramentas de desenvolvedor'));
+        await tester.tap(find.text('Ferramentas de desenvolvedor'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Carregar exemplo lento'));
+        await tester.pumpAndSettle();
+        expect(find.text('Carregar exemplo lento'), findsNothing);
+        final salvo = await const LabStorage().loadProgram(17);
+        expect(
+          LabStmt.listToJson(salvo!),
+          LabStmt.listToJson(LifeguardsChallenge.programaDispensandoCadaUm()),
+        );
+        await analisar(tester);
+        expect(find.text('Seu algoritmo: O(n²)'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
+      },
+    );
+
+    testWidgets('15: reta exata, sem nota de desvio no gráfico', (
+      tester,
+    ) async {
+      await abrir(tester, desafio(15));
+      await tester.tap(find.text('Ver solução ótima'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LabComplexityChart), findsOneWidget);
+      expect(
+        find.text(LabChartModel.deviationNote, skipOffstage: false),
+        findsNothing,
+      );
+    });
+
     testWidgets('ver solução ótima: blocos só para ver, com O(...)', (
       tester,
     ) async {
@@ -547,6 +591,11 @@ void main() {
       expect(find.text('Solução ótima'), findsWidgets);
       expect(find.text('O(n²)'), findsOneWidget);
       expect(find.textContaining('umas 4'), findsOneWidget);
+      // A ótima do 18 tem termos menores visíveis: a nota aparece
+      expect(
+        find.text(LabChartModel.deviationNote, skipOffstage: false),
+        findsOneWidget,
+      );
       await rolarAte(tester, find.text('Algoritmo ótimo'));
       expect(find.byTooltip('Apagar bloco'), findsNothing);
       await tester.tap(find.byTooltip('Próximo passo'));
@@ -578,6 +627,144 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('botão laranja'), findsOneWidget);
       expect(await const LabStorage().loadProgram(15), hasLength(1));
+    });
+
+    for (final id in [15, 17, 18]) {
+      testWidgets('$id: rascunho abre a área livre e não mexe no algoritmo', (
+        tester,
+      ) async {
+        final programa = labChallenges[id]!.optimalProgram();
+        await comPrograma(id, programa);
+        await abrir(tester, desafio(id));
+        await tester.tap(find.byTooltip('Rascunho'));
+        await tester.pumpAndSettle();
+        expect(find.text('Rascunho do desafio'), findsOneWidget);
+        expect(find.text('Sua área está vazia'), findsOneWidget);
+        for (final f in ['Vetor', 'Tabela', 'Grade', 'Variáveis', 'Anotação']) {
+          expect(find.bySemanticsLabel('Adicionar $f'), findsOneWidget);
+        }
+        await tester.tap(find.bySemanticsLabel('Adicionar Vetor'));
+        await tester.pumpAndSettle();
+        expect(find.text('Vetor 1'), findsOneWidget);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Desafio na Oficina'), findsOneWidget);
+        expect(find.textContaining('botão laranja'), findsOneWidget);
+        final salvo = await const LabStorage().loadProgram(id);
+        expect(LabStmt.listToJson(salvo!), LabStmt.listToJson(programa));
+        expect(await const LabStorage().loadWorkspace(id), hasLength(1));
+
+        // Volta ao rascunho com o vetor salvo
+        await tester.tap(find.byTooltip('Rascunho'));
+        await tester.pumpAndSettle();
+        expect(find.text('Vetor 1'), findsOneWidget);
+      });
+    }
+
+    testWidgets('gráfico: o mesmo nos dois lugares, com totais reais', (
+      tester,
+    ) async {
+      final otima = medir(
+        const LifeguardsChallenge(),
+        const LifeguardsChallenge().optimalProgram(),
+      )!;
+      final lento = medir(
+        const LifeguardsChallenge(),
+        LifeguardsChallenge.programaDispensandoCadaUm(),
+      )!;
+      String total(String nome, List<LabComplexityPoint> p) =>
+          '$nome: ${milhares(p.last.operations)} operações';
+      await comPrograma(17, LifeguardsChallenge.programaDispensandoCadaUm());
+      await abrir(tester, desafio(17));
+      await analisar(tester);
+      expect(
+        find.text(
+          'Em n = 100: ${total('Seu algoritmo', lento)} · '
+          '${total('Solução ótima', otima)}',
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Solução ótima (ampliada ', skipOffstage: false),
+        findsOneWidget,
+      );
+      LabChartModel grafico() => tester
+          .widget<LabComplexityChart>(
+            find.byType(LabComplexityChart, skipOffstage: false),
+          )
+          .model;
+      final naAnalise = grafico();
+      await tester.pump(const Duration(seconds: 3));
+
+      await tester.scrollUntilVisible(
+        find.text('Ver solução ótima'),
+        -300,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      await tester.tap(find.text('Ver solução ótima'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Em n = 100: ${total('Solução ótima', otima)}'),
+        findsOneWidget,
+      );
+      // Mesma forma: a curva ótima, relativa ao canto, é igual nos dois
+      final naSolucao = grafico();
+      expect(naSolucao.curves.single.legend, 'Solução ótima');
+      final aqui = naSolucao.curves.single.drawn;
+      final la = naAnalise.curves.last.drawn;
+      expect(aqui.length, la.length);
+      for (final (i, (n, y)) in aqui.indexed) {
+        expect(n, la[i].$1);
+        expect(y / naSolucao.peak, closeTo(la[i].$2 / naAnalise.peak, 1e-9));
+      }
+      expect(naSolucao.references, naAnalise.references);
+    });
+
+    testWidgets('variável do laço: mesma cor nos encaixes e seta no vetor', (
+      tester,
+    ) async {
+      await comPrograma(15, const WordsChallenge().optimalProgram());
+      await abrir(tester, desafio(15));
+      // Dois passos: começa a linha e entra no laço (i = 0)
+      for (var k = 0; k < 2; k++) {
+        await tester.tap(find.byTooltip('Próximo passo'));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is LabPointerArrow && w.nome == 'i',
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+
+      await rolarAte(tester, find.text('Seu algoritmo'));
+      final tinta = TrailStyle.ink(corDaVariavel('i'));
+      final chips = find
+          .descendant(
+            of: find.byType(LabProgramEditor),
+            matching: find.text('i', skipOffstage: false),
+            skipOffstage: false,
+          )
+          .evaluate()
+          .toList();
+      // No cabeçalho do laço e nos 3 palavras[i]
+      expect(chips, hasLength(4));
+      for (final e in chips) {
+        expect((e.widget as Text).style?.color, tinta);
+      }
+      expect(
+        find.bySemanticsLabel(
+          RegExp(r'^Bloco Para cada posição i em palavras'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('com animações reduzidas nada fica animando', (tester) async {

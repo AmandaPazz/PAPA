@@ -494,14 +494,16 @@ class _AnelPainter extends CustomPainter {
 
   _AnelPainter(this.valor, this.cor);
 
+  // Reaproveitada a cada quadro (a pintura é síncrona)
+  static final _tinta = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round;
+
   @override
   void paint(Canvas canvas, Size tamanho) {
     final largura = tamanho.width * 0.11;
     final area = (Offset.zero & tamanho).deflate(largura / 2);
-    final tinta = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = largura
-      ..strokeCap = StrokeCap.round;
+    final tinta = _tinta..strokeWidth = largura;
     canvas.drawArc(
       area,
       0,

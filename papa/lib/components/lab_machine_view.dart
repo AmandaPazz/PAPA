@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/lab_block.dart';
 import '../models/lab_machine.dart';
 import 'lab_block_card.dart';
+import 'lab_vector_block.dart';
 import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
@@ -90,7 +91,13 @@ class LabMachineView extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     for (final MapEntry(:key, :value) in variaveis.entries)
-                      _Variavel(nome: key, valor: '$value'),
+                      _Variavel(
+                        nome: key,
+                        valor: '$value',
+                        cor: machine.loopVars.contains(key)
+                            ? corDaVariavel(key)
+                            : null,
+                      ),
                   ],
                 ),
               ],
@@ -101,16 +108,18 @@ class LabMachineView extends StatelessWidget {
   }
 }
 
-/// "nome = valor"; o valor salta quando muda.
+/// "nome = valor"; o valor salta quando muda. Variáveis de laço vêm na
+/// cor delas ([cor]).
 class _Variavel extends StatelessWidget {
   final String nome;
   final String valor;
+  final Color? cor;
 
-  const _Variavel({required this.nome, required this.valor});
+  const _Variavel({required this.nome, required this.valor, this.cor});
 
   @override
   Widget build(BuildContext context) {
-    final cor = ProgressStyle.areaColors['implementation']!;
+    final cor = this.cor ?? ProgressStyle.areaColors['implementation']!;
     return Semantics(
       container: true,
       label: '$nome vale $valor',

@@ -30,6 +30,9 @@ class LabScreen extends StatefulWidget {
   /// Juiz dos desafios (troque nos testes).
   final LabJudge judge;
 
+  /// Rascunho de um desafio: só a área livre, sem o montador.
+  final bool scratch;
+
   const LabScreen({
     super.key,
     required this.problemId,
@@ -37,6 +40,7 @@ class LabScreen extends StatefulWidget {
     this.loadProblem = buscarProblemaDoLab,
     this.storage = const LabStorage(),
     this.judge = julgarEmSegundoPlano,
+    this.scratch = false,
   });
 
   @override
@@ -45,7 +49,9 @@ class LabScreen extends StatefulWidget {
 
 class _LabScreenState extends State<LabScreen> {
   late Future<LabProblem> _problema = _buscar();
-  late final LabChallenge? _desafio = labChallenges[widget.problemId];
+  late final LabChallenge? _desafio = widget.scratch
+      ? null
+      : labChallenges[widget.problemId];
 
   // Só existe na oficina livre (criada quando usada)
   LabWorkspace? _areaCriada;
@@ -153,7 +159,10 @@ class _LabScreenState extends State<LabScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text('Oficina', style: ProgressStyle.title(18)),
+        title: Text(
+          widget.scratch ? 'Rascunho' : 'Oficina',
+          style: ProgressStyle.title(18),
+        ),
         actions: [
           IconButton(
             tooltip: 'Limpar a área',
@@ -174,7 +183,7 @@ class _LabScreenState extends State<LabScreen> {
               scrollController: _rolagem,
               buildDefaultDragHandles: false,
               padding: const EdgeInsets.only(bottom: 24),
-              header: _Cabecalho(problema),
+              header: _Cabecalho(problema, scratch: widget.scratch),
               footer: _area.loaded && _area.blocks.isEmpty
                   ? const _Vazio()
                   : null,
@@ -203,8 +212,9 @@ class _LabScreenState extends State<LabScreen> {
 /// Topo da área: nome do problema, enunciado e "Monte os passos".
 class _Cabecalho extends StatelessWidget {
   final LabProblem problema;
+  final bool scratch;
 
-  const _Cabecalho(this.problema);
+  const _Cabecalho(this.problema, {required this.scratch});
 
   @override
   Widget build(BuildContext context) {
@@ -214,16 +224,24 @@ class _Cabecalho extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const TrailTag(
-              text: 'Oficina livre',
+            TrailTag(
+              text: scratch ? 'Rascunho do desafio' : 'Oficina livre',
               color: ProgressStyle.blue,
-              icon: Icons.handyman_rounded,
+              icon: scratch ? Icons.edit_note_rounded : Icons.handyman_rounded,
             ),
             const SizedBox(height: 8),
             Text(
               '${problema.id}. ${problema.title}',
               style: ProgressStyle.title(18),
             ),
+            if (scratch) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Espaço livre para testar ideias. Nada daqui muda o seu '
+                'algoritmo nem a análise.',
+                style: ProgressStyle.text(13),
+              ),
+            ],
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
