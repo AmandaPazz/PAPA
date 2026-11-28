@@ -1,12 +1,41 @@
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show PathMetric, lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Initial onboarding screen introducing the PAPA platform.
+import 'login_screen.dart';
+
+/// Data model for each step in the initial onboarding flow.
+class _OnboardingStepData {
+  final String title;
+  final String description;
+  final String buttonLabel;
+  final bool showButtonArrow;
+  final List<double> dotOpacities;
+
+  const _OnboardingStepData({
+    required this.title,
+    required this.description,
+    required this.buttonLabel,
+    required this.showButtonArrow,
+    required this.dotOpacities,
+  });
+}
+
+/// Three-step interactive onboarding screen introducing the PAPA platform.
+/// - Step 1 keeps the animated waving robot mascot.
+/// - Steps 2 and 3 render their static SVG poses and floating illustrations
+///   so animations can be added incrementally step by step.
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+  /// Optional callback invoked when the user finishes the third step.
+  /// Defaults to navigating to [LoginScreen].
+  final VoidCallback? onCompleted;
+
+  const OnboardingScreen({
+    super.key,
+    this.onCompleted,
+  });
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -14,19 +43,43 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  // Design tokens aligned with the PAPA visual identity
-  static const Color _screenBg = Color(0xFFEEF3FF);
-  static const Color _outerHaloColor = Color(0xFFF6F9FF);
-  static const Color _primaryBlue = Color(0xFF0047FF);
-  static const Color _textDark = Color(0xFF0F172A);
-  static const Color _textMuted = Color(0xFF475569);
-  static const Color _accentOrange = Color(0xFFFF4D00);
-  static const Color _dotMediumBlue = Color(0xFF9FB8FF);
-  static const Color _dotLightBlue = Color(0xFFCCDAFF);
+  // Exact design tokens from the 360x800 onboarding Figma SVGs
+  static const Color _screenBg = Color(0xFFEAF0FF);
+  static const Color _primaryBlue = Color(0xFF0047F7);
+  static const Color _textDark = Color(0xFF14213D);
+  static const Color _accentOrange = Color(0xFFFA4802);
 
   static const double _cycleDurationSeconds = 5.0;
 
+  static const List<_OnboardingStepData> _steps = [
+    _OnboardingStepData(
+      title: 'PAPA',
+      description:
+          'Plataforma de Aprendizagem\npara Programação e Algoritmos',
+      buttonLabel: 'Continuar',
+      showButtonArrow: true,
+      dotOpacities: [1.0, 0.35, 0.15],
+    ),
+    _OnboardingStepData(
+      title: 'Problemas Guiados',
+      description:
+          'Explore desafios clássicos de programação\ndivididos em etapas claras para você\ndominar cada conceito lógico.',
+      buttonLabel: 'Continuar',
+      showButtonArrow: true,
+      dotOpacities: [0.35, 1.0, 0.15],
+    ),
+    _OnboardingStepData(
+      title: 'Pratique com Quizzes',
+      description:
+          'Valide cada passo do seu raciocínio com\nperguntas rápidas, receba feedback imediato\ne acompanhe seu progresso diário.',
+      buttonLabel: 'Vamos Começar',
+      showButtonArrow: false,
+      dotOpacities: [0.15, 0.35, 1.0],
+    ),
+  ];
+
   late final AnimationController _controller;
+  int _currentStep = 0;
 
   @override
   void initState() {
@@ -43,7 +96,30 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     super.dispose();
   }
 
-  /// Computes the animation state for a given elapsed time in [0.0, 5.0] seconds:
+  void _handleContinuePressed() {
+    if (_currentStep < _steps.length - 1) {
+      setState(() {
+        _currentStep += 1;
+      });
+      return;
+    }
+
+    if (widget.onCompleted != null) {
+      widget.onCompleted!();
+      return;
+    }
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            const LoginScreen(),
+      ),
+    );
+  }
+
+  /// Computes the animation state for Step 1 in [0.0, 5.0] seconds:
   /// - 0.00s..1.55s: Idle pose (both arms down, open eyes, subtle breathing)
   /// - 1.35s..1.95s: Antenna emits an expanding signal ring
   /// - 1.55s..1.95s: Right arm raises smoothly and eyes transition to happy arcs (^ ^)
@@ -51,10 +127,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// - 3.95s..4.40s: Right arm lowers and eyes open back up to the idle state
   /// - 4.40s..5.00s: Idle rest before repeating the loop
   _RobotAnimationState _computeRobotState(double elapsedSec) {
-    // 1. antenna signal ring right before the robot raises its arm (1.35s..1.95s)
+    // 1. Antenna signal ring right before the robot raises its arm (1.35s..1.95s)
     double antennaSignalProgress = 0.0;
     if (elapsedSec >= 1.35 && elapsedSec <= 1.95) {
-      final raw = ((elapsedSec - 1.35) / 0.60).clamp(0.0, 1.0);
+      final double raw = ((elapsedSec - 1.35) / 0.60).clamp(0.0, 1.0);
       antennaSignalProgress = Curves.easeOutCubic.transform(raw);
     }
 
@@ -69,23 +145,23 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     // 3. Right arm raise progress (0.0 = resting down, 1.0 = raised SVG pose)
     double armRaiseProgress = 0.0;
     if (elapsedSec >= 1.55 && elapsedSec < 1.95) {
-      final raw = ((elapsedSec - 1.55) / 0.40).clamp(0.0, 1.0);
+      final double raw = ((elapsedSec - 1.55) / 0.40).clamp(0.0, 1.0);
       armRaiseProgress = Curves.easeOutBack.transform(raw);
     } else if (elapsedSec >= 1.95 && elapsedSec <= 3.95) {
       armRaiseProgress = 1.0;
     } else if (elapsedSec > 3.95 && elapsedSec <= 4.40) {
-      final raw = ((elapsedSec - 3.95) / 0.45).clamp(0.0, 1.0);
+      final double raw = ((elapsedSec - 3.95) / 0.45).clamp(0.0, 1.0);
       armRaiseProgress = 1.0 - Curves.easeInOutCubic.transform(raw);
     }
 
     // 4. Eyes stay open (0.0) when idle and close into happy arcs (^ ^ = 1.0) while waving
     final double happyEyesProgress = armRaiseProgress.clamp(0.0, 1.0);
 
-    // 5. Waving oscillation for exactly 2.0 seconds (1.95s..3.95s)
+    // 5. Waving oscillation for 2.0 seconds (1.95s..3.95s)
     double armWaveOffset = 0.0;
     if (elapsedSec >= 1.95 && elapsedSec <= 3.95) {
-      final waveProgress = ((elapsedSec - 1.95) / 2.00).clamp(0.0, 1.0);
-      final envelope = math.sin(waveProgress * math.pi);
+      final double waveProgress = ((elapsedSec - 1.95) / 2.00).clamp(0.0, 1.0);
+      final double envelope = math.sin(waveProgress * math.pi);
       armWaveOffset = math.sin(waveProgress * math.pi * 6.0) * envelope;
     }
 
@@ -109,77 +185,111 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   @override
   Widget build(BuildContext context) {
+    final _OnboardingStepData stepData = _steps[_currentStep];
+
     return Scaffold(
       backgroundColor: _screenBg,
       body: SafeArea(
-        child: SizedBox(
-          width: double.infinity,
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) {
-              final double t = _controller.value;
-              final double elapsedSec = t * _cycleDurationSeconds;
-              final _RobotAnimationState robotState = _computeRobotState(
-                elapsedSec,
-              );
-
-              return Column(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
                 children: [
+                  const Spacer(flex: 4),
+                  _buildHeroIllustration(),
+                  const SizedBox(height: 16),
+                  _buildTextSection(stepData),
                   const Spacer(flex: 3),
-                  _buildRobotHalo(t, robotState),
-                  const SizedBox(height: 18),
-                  child!,
-                  const Spacer(flex: 3),
-                  _buildLoadingDots(t),
-                  const SizedBox(height: 44),
+                  _buildPaginationDots(stepData.dotOpacities),
+                  const SizedBox(height: 32),
+                  _buildContinueButton(stepData),
+                  const SizedBox(height: 39),
                 ],
-              );
-            },
-            child: _buildBrandSection(),
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildRobotHalo(double t, _RobotAnimationState robotState) {
-    // Subtle breathing scale on the outer soft-white ring
-    final double outerScale = 1.0 + 0.032 * math.sin(t * math.pi * 4.0);
+  Widget _buildHeroIllustration() {
+    if (_currentStep == 0) {
+      return AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final double t = _controller.value;
+          final double elapsedSec = t * _cycleDurationSeconds;
+          final _RobotAnimationState robotState = _computeRobotState(
+            elapsedSec,
+          );
+          final double outerScale = 1.0 + 0.032 * math.sin(t * math.pi * 4.0);
 
+          return _buildCircleFrame(
+            outerScale: outerScale,
+            child: CustomPaint(
+              size: const Size(192, 192),
+              painter: _OnboardingStep1RobotPainter(state: robotState),
+            ),
+          );
+        },
+      );
+    }
+
+    if (_currentStep == 1) {
+      return _buildCircleFrame(
+        outerScale: 1.0,
+        child: const CustomPaint(
+          size: Size(192, 192),
+          painter: _OnboardingStep2StaticPainter(),
+        ),
+      );
+    }
+
+    return _buildCircleFrame(
+      outerScale: 1.0,
+      child: const CustomPaint(
+        size: Size(192, 192),
+        painter: _OnboardingStep3StaticPainter(),
+      ),
+    );
+  }
+
+  Widget _buildCircleFrame({
+    required double outerScale,
+    required Widget child,
+  }) {
     return SizedBox(
-      width: 264,
-      height: 264,
+      width: 260,
+      height: 260,
       child: Stack(
         alignment: Alignment.center,
         children: [
           Transform.scale(
             scale: outerScale,
             child: Container(
-              width: 264,
-              height: 264,
-              decoration: const BoxDecoration(
-                color: _outerHaloColor,
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.6),
                 shape: BoxShape.circle,
               ),
             ),
           ),
           Container(
-            width: 196,
-            height: 196,
-            decoration: const BoxDecoration(
-              color: Colors.white,
+            width: 192,
+            height: 192,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.9),
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: SizedBox(
-                width: 112,
-                height: 169,
-                child: CustomPaint(
-                  painter: _OnboardingRobotPainter(state: robotState),
-                ),
-              ),
+            child: SizedBox(
+              width: 192,
+              height: 192,
+              child: child,
             ),
           ),
         ],
@@ -187,75 +297,68 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     );
   }
 
-  Widget _buildBrandSection() {
+  Widget _buildTextSection(_OnboardingStepData stepData) {
+    final bool isFirstStep = _currentStep == 0;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'PAPA',
+          stepData.title,
+          textAlign: TextAlign.center,
           style: GoogleFonts.poppins(
             color: _textDark,
-            fontSize: 38,
+            fontSize: isFirstStep ? 42 : 28,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1.8,
-            height: 1.05,
+            letterSpacing: isFirstStep ? 0.5 : -0.3,
+            height: 1.15,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Container(
-          width: 38,
+          width: 40,
           height: 4,
           decoration: BoxDecoration(
             color: _accentOrange,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(2),
           ),
         ),
         const SizedBox(height: 16),
-        Text(
-          'Plataforma de Aprendizagem\npara Programação e Algoritmos',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.inter(
-            color: _textMuted,
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            height: 1.45,
+        SizedBox(
+          height: 66,
+          child: Text(
+            stepData.description,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              color: _textDark.withValues(alpha: 0.85),
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              height: 1.43,
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildLoadingDots(double t) {
-    // 3 wave cycles per 5s loop so the dots travel smoothly left-to-right
-    final double wavePosition = (t * 3.0) % 1.0 * 3.0;
-
+  Widget _buildPaginationDots(List<double> opacities) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(3, (index) {
-        double distance = (wavePosition - index).abs();
-        if (distance > 1.5) {
-          distance = 3.0 - distance;
-        }
-        final double activity = (1.0 - distance).clamp(0.0, 1.0);
-        final double easedActivity = Curves.easeInOut.transform(activity);
-
-        final Color baseColor = index == 1 ? _dotMediumBlue : _dotLightBlue;
-        final Color dotColor = Color.lerp(
-          baseColor,
-          _primaryBlue,
-          easedActivity,
-        )!;
-        final double dotScale = 1.0 + 0.16 * easedActivity;
-
-        return Padding(
-          padding: EdgeInsets.only(left: index == 0 ? 0 : 10),
-          child: Transform.scale(
-            scale: dotScale,
+      children: List.generate(opacities.length, (index) {
+        return GestureDetector(
+          onTap: () {
+            setState(() {
+              _currentStep = index;
+            });
+          },
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: EdgeInsets.only(left: index == 0 ? 0 : 8),
             child: Container(
-              width: 9,
-              height: 9,
+              width: 10,
+              height: 10,
               decoration: BoxDecoration(
-                color: dotColor,
+                color: _primaryBlue.withValues(alpha: opacities[index]),
                 shape: BoxShape.circle,
               ),
             ),
@@ -264,9 +367,80 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       }),
     );
   }
+
+  Widget _buildContinueButton(_OnboardingStepData stepData) {
+    return SizedBox(
+      width: 240,
+      height: 48,
+      child: ElevatedButton(
+        onPressed: _handleContinuePressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _primaryBlue,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              stepData.buttonLabel,
+              style: GoogleFonts.inter(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                height: 1.0,
+              ),
+            ),
+            if (stepData.showButtonArrow) ...[
+              const SizedBox(width: 8),
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CustomPaint(
+                  painter: _ButtonArrowPainter(),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-/// Immutable snapshot of the robot animation parameters for a single frame.
+/// Draws the exact right arrow icon from the 360x800 onboarding button SVG.
+class _ButtonArrowPainter extends CustomPainter {
+  const _ButtonArrowPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final double cy = size.height / 2;
+    canvas.drawLine(Offset(1, cy), Offset(15, cy), paint);
+
+    final Path head = Path()
+      ..moveTo(9.3, cy - 5.7)
+      ..lineTo(15, cy)
+      ..lineTo(9.3, cy + 5.7);
+    canvas.drawPath(head, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ButtonArrowPainter oldDelegate) => false;
+}
+
+/// Immutable snapshot of the Step 1 robot animation parameters for a single frame.
 class _RobotAnimationState {
   final double happyEyesProgress;
   final double antennaGlow;
@@ -310,111 +484,278 @@ class _RobotAnimationState {
   );
 }
 
-/// Vector painter of the PAPA robot mascot built directly from the official
-/// 120x181 SVG geometry, with animated antenna signal, blinking eyes, and
-/// right arm transitioning between idle and waving poses.
-class _OnboardingRobotPainter extends CustomPainter {
+/// Shared helper methods for drawing the original PAPA robot parts in the
+/// 360x800 SVG coordinate space.
+class _RobotSvgGeometry {
+  static const Color robotBlue = Color(0xFF0047F7);
+  static const Color darkNavy = Color(0xFF14213D);
+  static const Color accentOrange = Color(0xFFFA4802);
+  static const Color softBlueBg = Color(0xFFEAF0FF);
+
+  static void drawLegs(Canvas canvas, Paint bluePaint) {
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        152.546,
+        365.8,
+        167.946,
+        389.6,
+        const Radius.circular(7.7),
+      ),
+      bluePaint,
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        187.546,
+        365.8,
+        202.946,
+        389.6,
+        const Radius.circular(7.7),
+      ),
+      bluePaint,
+    );
+  }
+
+  static void drawTorso(Canvas canvas, Paint darkPaint, Paint orangePaint) {
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        138.546,
+        302.8,
+        216.946,
+        372.8,
+        const Radius.circular(22.4),
+      ),
+      darkPaint,
+    );
+    canvas.drawCircle(const Offset(177.746, 337.8), 15.4, orangePaint);
+  }
+
+  static void drawStaticAntenna(
+    Canvas canvas,
+    Paint darkPaint,
+    Paint orangePaint, {
+    bool drawSignalWaves = false,
+  }) {
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        175.646,
+        220.2,
+        179.846,
+        234.2,
+        const Radius.circular(2.1),
+      ),
+      darkPaint,
+    );
+    canvas.drawCircle(const Offset(177.746, 216.0), 7.0, orangePaint);
+
+    if (drawSignalWaves) {
+      final Paint wavePaint = Paint()
+        ..color = accentOrange
+        ..strokeWidth = 2.4
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+
+      final Path leftWave = Path()
+        ..moveTo(164.0, 210.0)
+        ..cubicTo(161.0, 213.0, 161.0, 219.0, 164.0, 222.0);
+      canvas.drawPath(leftWave, wavePaint);
+
+      final Path rightWave = Path()
+        ..moveTo(191.5, 210.0)
+        ..cubicTo(194.5, 213.0, 194.5, 219.0, 191.5, 222.0);
+      canvas.drawPath(rightWave, wavePaint);
+    }
+  }
+
+  static void drawOriginalHeadAndFace(
+    Canvas canvas,
+    Paint bluePaint,
+    Paint darkPaint, {
+    double happyEyesProgress = 1.0,
+  }) {
+    // Side ears
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        131.546,
+        251.0,
+        139.246,
+        270.6,
+        const Radius.circular(3.85),
+      ),
+      darkPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        216.246,
+        251.0,
+        223.946,
+        270.6,
+        const Radius.circular(3.85),
+      ),
+      darkPaint,
+    );
+
+    // Rounded blue head
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        138.546,
+        232.8,
+        216.946,
+        291.6,
+        const Radius.circular(19.6),
+      ),
+      bluePaint,
+    );
+
+    // Dark navy visor
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        146.946,
+        242.6,
+        208.546,
+        273.4,
+        const Radius.circular(11.2),
+      ),
+      darkPaint,
+    );
+
+    // Eyes: open round eyes when happyEyesProgress < 0.35, happy ^ ^ arcs otherwise
+    if (happyEyesProgress < 0.35) {
+      final double openFactor =
+          (1.0 - (happyEyesProgress / 0.35)).clamp(0.18, 1.0);
+      const double eyeWidth = 8.4;
+      final double eyeHeight = 8.4 * openFactor;
+      final Paint eyeFillPaint = Paint()..color = softBlueBg;
+
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: const Offset(162.346, 255.5),
+            width: eyeWidth,
+            height: eyeHeight,
+          ),
+          Radius.circular(eyeHeight * 0.5),
+        ),
+        eyeFillPaint,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: const Offset(193.146, 255.5),
+            width: eyeWidth,
+            height: eyeHeight,
+          ),
+          Radius.circular(eyeHeight * 0.5),
+        ),
+        eyeFillPaint,
+      );
+    } else {
+      final double arcProgress =
+          ((happyEyesProgress - 0.35) / 0.65).clamp(0.0, 1.0);
+      final double controlY = lerpDouble(257.3, 252.4, arcProgress)!;
+      final Paint eyeStrokePaint = Paint()
+        ..color = softBlueBg
+        ..strokeWidth = 3.15
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+
+      final Path leftEye = Path()
+        ..moveTo(157.446, 257.3)
+        ..cubicTo(159.546, controlY, 165.146, controlY, 167.246, 257.3);
+      canvas.drawPath(leftEye, eyeStrokePaint);
+
+      final Path rightEye = Path()
+        ..moveTo(188.246, 257.3)
+        ..cubicTo(190.346, controlY, 195.946, controlY, 198.046, 257.3);
+      canvas.drawPath(rightEye, eyeStrokePaint);
+    }
+
+    // Orange smile
+    final Path smile = Path()
+      ..moveTo(169.346, 262.9)
+      ..cubicTo(172.846, 266.4, 182.646, 266.4, 186.146, 262.9);
+    canvas.drawPath(
+      smile,
+      Paint()
+        ..color = accentOrange
+        ..strokeWidth = 3.15
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+}
+
+/// Step 1 animated robot painter (waving cycle + torso/head breathing + antenna signal).
+class _OnboardingStep1RobotPainter extends CustomPainter {
   final _RobotAnimationState state;
 
-  const _OnboardingRobotPainter({required this.state});
-
-  static const double _svgWidth = 120.0;
-  static const double _svgHeight = 181.0;
-
-  static const Color _robotBlue = Color(0xFF0047F7);
-  static const Color _darkNavy = Color(0xFF14213D);
-  static const Color _accentOrange = Color(0xFFFA4802);
-  static const Color _eyeWhite = Color(0xFFEAF0FF);
+  const _OnboardingStep1RobotPainter({required this.state});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final double scale = math.min(
-      size.width / _svgWidth,
-      size.height / _svgHeight,
-    );
-    final double offsetX = (size.width - _svgWidth * scale) / 2;
-    final double offsetY = (size.height - _svgHeight * scale) / 2;
+    final double scale = math.min(size.width / 192.0, size.height / 192.0);
 
-    final Paint bluePaint = Paint()..color = _robotBlue;
-    final Paint darkPaint = Paint()..color = _darkNavy;
-    final Paint orangePaint = Paint()..color = _accentOrange;
+    final Paint bluePaint = Paint()..color = _RobotSvgGeometry.robotBlue;
+    final Paint darkPaint = Paint()..color = _RobotSvgGeometry.darkNavy;
+    final Paint orangePaint = Paint()..color = _RobotSvgGeometry.accentOrange;
 
     canvas.save();
-    canvas.translate(offsetX, offsetY);
     canvas.scale(scale);
+    // Map the 192x192 inner circle directly from the 360x800 SVG space (cx=180, cy=300, r=96)
+    canvas.translate(-84.0, -204.0);
 
-    // Legs stay grounded while torso/arms and head/antenna bob with a slight phase offset
-    _drawLegs(canvas, bluePaint);
+    // Grounded legs
+    _RobotSvgGeometry.drawLegs(canvas, bluePaint);
 
+    // Torso and arms with vertical breathing
     canvas.save();
     canvas.translate(0, state.torsoBobY);
-    _drawArms(canvas, bluePaint);
-    _drawTorso(canvas, darkPaint, orangePaint);
+    _drawAnimatedArms(canvas, bluePaint);
+    _RobotSvgGeometry.drawTorso(canvas, darkPaint, orangePaint);
     canvas.restore();
 
+    // Head and antenna with slightly lagged vertical breathing
     canvas.save();
     canvas.translate(0, state.headBobY);
-    _drawAntenna(canvas, darkPaint, orangePaint);
-    _drawHead(canvas, bluePaint, darkPaint);
+    _drawAnimatedAntenna(canvas, darkPaint, orangePaint);
+    _RobotSvgGeometry.drawOriginalHeadAndFace(
+      canvas,
+      bluePaint,
+      darkPaint,
+      happyEyesProgress: state.happyEyesProgress,
+    );
     canvas.restore();
 
     canvas.restore();
   }
 
-  void _drawLegs(Canvas canvas, Paint bluePaint) {
-    canvas.drawRRect(
-      RRect.fromLTRBR(
-        30.1369,
-        156.8,
-        45.5369,
-        180.6,
-        const Radius.circular(7.7),
-      ),
-      bluePaint,
-    );
-    canvas.drawRRect(
-      RRect.fromLTRBR(
-        65.1369,
-        156.8,
-        80.5369,
-        180.6,
-        const Radius.circular(7.7),
-      ),
-      bluePaint,
-    );
-  }
-
-  void _drawArms(Canvas canvas, Paint bluePaint) {
+  void _drawAnimatedArms(Canvas canvas, Paint bluePaint) {
     final Paint armPaint = Paint()
-      ..color = _robotBlue
+      ..color = _RobotSvgGeometry.robotBlue
       ..strokeWidth = 11.2
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
 
     // Left arm curving down along the torso
     final Path leftArm = Path()
-      ..moveTo(21.7369, 106.4)
-      ..cubicTo(7.73688, 114.8, 2.13688, 134.4, 7.73688, 149.8);
+      ..moveTo(144.146, 315.4)
+      ..cubicTo(130.146, 323.8, 124.546, 343.4, 130.146, 358.8);
     canvas.drawPath(leftArm, armPaint);
 
-    // Right arm: interpolates smoothly between resting down (0.0) and raised SVG pose (1.0)
+    // Right arm interpolating between resting down (0.0) and raised waving pose (1.0)
     final double p = state.armRaiseProgress;
     final double clampedP = p.clamp(0.0, 1.0);
-    // Outward arc during shoulder rotation so the arm swings around the torso
     final double swingOutX = 6.5 * math.sin(clampedP * math.pi);
 
-    // Resting down control points (exact horizontal mirror of the left arm around x = 55.3369)
-    const Offset downC1 = Offset(102.9369, 114.8);
-    const Offset downC2 = Offset(108.5369, 134.4);
-    const Offset downEnd = Offset(102.9369, 149.8);
+    const Offset downC1 = Offset(225.346, 323.8);
+    const Offset downC2 = Offset(230.946, 343.4);
+    const Offset downEnd = Offset(225.346, 358.8);
 
-    // Raised SVG control points, modulated by the 2-second waving motion
     final double waveX = 5.2 * state.armWaveOffset;
     final double waveY = 2.0 * state.armWaveOffset;
-    final Offset upC1 = Offset(107.137 + waveX * 0.35, 98.0);
-    final Offset upC2 = Offset(114.137 + waveX * 0.75, 79.8 + waveY * 0.5);
-    final Offset upEnd = Offset(111.337 + waveX, 63.0 + waveY);
-    final Offset upHandCenter = Offset(111.337 + waveX, 60.2 + waveY);
+    final Offset upC1 = Offset(229.546 + waveX * 0.35, 307.0);
+    final Offset upC2 = Offset(236.546 + waveX * 0.75, 288.8 + waveY * 0.5);
+    final Offset upEnd = Offset(233.746 + waveX, 272.0 + waveY);
+    final Offset upHandCenter = Offset(233.746 + waveX, 269.2 + waveY);
 
     final Offset c1 =
         Offset.lerp(downC1, upC1, p)! + Offset(swingOutX * 0.5, 0);
@@ -425,52 +766,43 @@ class _OnboardingRobotPainter extends CustomPainter {
         Offset.lerp(downEnd, upHandCenter, p)! + Offset(swingOutX, 0);
 
     final Path rightArm = Path()
-      ..moveTo(88.9369, 106.4)
+      ..moveTo(211.346, 315.4)
       ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, endPos.dx, endPos.dy);
     canvas.drawPath(rightArm, armPaint);
 
-    // Hand ball scales smoothly from the stroke cap radius (5.6) to the raised SVG hand radius (8.4)
     final double handRadius = lerpDouble(5.6, 8.4, clampedP)!;
     canvas.drawCircle(handCenter, handRadius, bluePaint);
   }
 
-  void _drawTorso(Canvas canvas, Paint darkPaint, Paint orangePaint) {
+  void _drawAnimatedAntenna(
+    Canvas canvas,
+    Paint darkPaint,
+    Paint orangePaint,
+  ) {
+    const Offset tipCenter = Offset(177.746, 216.0);
+
     canvas.drawRRect(
       RRect.fromLTRBR(
-        16.1369,
-        93.8,
-        94.5369,
-        163.8,
-        const Radius.circular(22.4),
+        175.646,
+        220.2,
+        179.846,
+        234.2,
+        const Radius.circular(2.1),
       ),
       darkPaint,
     );
-    // Static central orange circle on the torso (no glow/pulse)
-    canvas.drawCircle(const Offset(55.3369, 128.8), 15.4, orangePaint);
-  }
 
-  void _drawAntenna(Canvas canvas, Paint darkPaint, Paint orangePaint) {
-    const Offset tipCenter = Offset(55.3369, 7.0);
-
-    // Antenna stem
-    canvas.drawRRect(
-      RRect.fromLTRBR(53.2369, 11.2, 57.4369, 25.2, const Radius.circular(2.1)),
-      darkPaint,
-    );
-
-    // Subtle soft glow behind the antenna ball
     if (state.antennaGlow > 0.01) {
       canvas.drawCircle(
         tipCenter,
         7.0 + 4.2 * state.antennaGlow,
         Paint()
-          ..color = _accentOrange.withValues(
+          ..color = _RobotSvgGeometry.accentOrange.withValues(
             alpha: (0.28 * state.antennaGlow).clamp(0.0, 1.0),
           ),
       );
     }
 
-    // Expanding signal ring emitted right before raising the arm to wave
     if (state.antennaSignalProgress > 0.0 &&
         state.antennaSignalProgress < 1.0) {
       final double p = state.antennaSignalProgress;
@@ -481,126 +813,274 @@ class _OnboardingRobotPainter extends CustomPainter {
         tipCenter,
         ringRadius,
         Paint()
-          ..color = _accentOrange.withValues(alpha: ringAlpha)
+          ..color = _RobotSvgGeometry.accentOrange.withValues(alpha: ringAlpha)
           ..style = PaintingStyle.stroke
           ..strokeWidth = lerpDouble(2.4, 0.9, p)!,
       );
     }
 
-    // Main orange antenna ball
     canvas.drawCircle(tipCenter, 7.0, orangePaint);
   }
 
-  void _drawHead(Canvas canvas, Paint bluePaint, Paint darkPaint) {
-    // Side ears
-    canvas.drawRRect(
-      RRect.fromLTRBR(9.1369, 42.0, 16.8369, 61.6, const Radius.circular(3.85)),
-      darkPaint,
+  @override
+  bool shouldRepaint(covariant _OnboardingStep1RobotPainter oldDelegate) {
+    return oldDelegate.state != state;
+  }
+}
+
+/// Step 2 static painter matching `onboarding2.svg`:
+/// Original robot shifted slightly left, pointing towards the 3 guided step badges (1 -> 2 -> 3).
+class _OnboardingStep2StaticPainter extends CustomPainter {
+  const _OnboardingStep2StaticPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double scale = math.min(size.width / 192.0, size.height / 192.0);
+
+    final Paint bluePaint = Paint()..color = _RobotSvgGeometry.robotBlue;
+    final Paint darkPaint = Paint()..color = _RobotSvgGeometry.darkNavy;
+    final Paint orangePaint = Paint()..color = _RobotSvgGeometry.accentOrange;
+
+    canvas.save();
+    canvas.scale(scale);
+    canvas.translate(-84.0, -204.0);
+
+    // 1. Robot Mascot shifted -14px left
+    canvas.save();
+    canvas.translate(-14.0, 0.0);
+
+    _RobotSvgGeometry.drawLegs(canvas, bluePaint);
+
+    final Paint armPaint = Paint()
+      ..color = _RobotSvgGeometry.robotBlue
+      ..strokeWidth = 11.2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    // Left arm relaxed down
+    final Path leftArm = Path()
+      ..moveTo(144.146, 315.4)
+      ..cubicTo(130.146, 323.8, 124.546, 343.4, 130.146, 358.8);
+    canvas.drawPath(leftArm, armPaint);
+
+    // Right arm pointing towards the floating steps
+    final Path rightArm = Path()
+      ..moveTo(211.346, 318.0)
+      ..cubicTo(223.5, 314.0, 233.5, 304.0, 241.5, 292.0);
+    canvas.drawPath(rightArm, armPaint);
+    canvas.drawCircle(const Offset(242.5, 291.0), 8.4, bluePaint);
+
+    _RobotSvgGeometry.drawTorso(canvas, darkPaint, orangePaint);
+    _RobotSvgGeometry.drawStaticAntenna(canvas, darkPaint, orangePaint);
+    _RobotSvgGeometry.drawOriginalHeadAndFace(canvas, bluePaint, darkPaint);
+
+    canvas.restore();
+
+    // 2. Floating Guided Steps (1 -> 2 -> 3)
+    _drawDashedConnector(canvas);
+
+    _drawStepBadge(
+      canvas,
+      rect: const Rect.fromLTWH(234, 232, 28, 28),
+      fillColor: _RobotSvgGeometry.accentOrange,
+      label: '1',
+      textColor: Colors.white,
     );
-    canvas.drawRRect(
-      RRect.fromLTRBR(
-        93.8369,
-        42.0,
-        101.537,
-        61.6,
-        const Radius.circular(3.85),
-      ),
-      darkPaint,
+    _drawStepBadge(
+      canvas,
+      rect: const Rect.fromLTWH(242, 270, 28, 28),
+      fillColor: _RobotSvgGeometry.robotBlue,
+      label: '2',
+      textColor: Colors.white,
+    );
+    _drawStepBadge(
+      canvas,
+      rect: const Rect.fromLTWH(232, 308, 28, 28),
+      fillColor: _RobotSvgGeometry.softBlueBg,
+      borderColor: _RobotSvgGeometry.robotBlue,
+      label: '3',
+      textColor: _RobotSvgGeometry.robotBlue,
     );
 
-    // Rounded blue head
-    canvas.drawRRect(
-      RRect.fromLTRBR(
-        16.1369,
-        23.8,
-        94.5369,
-        82.6,
-        const Radius.circular(19.6),
-      ),
-      bluePaint,
-    );
+    canvas.restore();
+  }
 
-    // Dark visor
-    canvas.drawRRect(
-      RRect.fromLTRBR(
-        24.5369,
-        33.6,
-        86.1369,
-        64.4,
-        const Radius.circular(11.2),
-      ),
-      darkPaint,
-    );
+  void _drawDashedConnector(Canvas canvas) {
+    final Path connectorPath = Path()
+      ..moveTo(248, 250)
+      ..lineTo(256, 283)
+      ..lineTo(246, 318);
 
-    // Eyes: open round eyes when idle (happyEyesProgress == 0.0),
-    // closing into happy curved arcs (^ ^) when waving (happyEyesProgress == 1.0)
-    final double happyT = state.happyEyesProgress;
-    if (happyT < 0.35) {
-      // Open round/pill eyes during idle, vertically squishing as they transition to ^ ^
-      final double openFactor = (1.0 - (happyT / 0.35)).clamp(0.18, 1.0);
-      final double eyeWidth = 8.4;
-      final double eyeHeight = 8.4 * openFactor;
-      final Paint eyeFillPaint = Paint()..color = _eyeWhite;
+    final Paint dashPaint = Paint()
+      ..color = _RobotSvgGeometry.robotBlue.withValues(alpha: 0.45)
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
 
+    for (final PathMetric metric in connectorPath.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        final double next = math.min(distance + 4.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), dashPaint);
+        distance += 8.0;
+      }
+    }
+  }
+
+  void _drawStepBadge(
+    Canvas canvas, {
+    required Rect rect,
+    required Color fillColor,
+    Color? borderColor,
+    required String label,
+    required Color textColor,
+  }) {
+    final RRect rrect = RRect.fromRectAndRadius(rect, const Radius.circular(9));
+    canvas.drawRRect(rrect, Paint()..color = fillColor);
+
+    if (borderColor != null) {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: const Offset(39.9369, 46.5),
-            width: eyeWidth,
-            height: eyeHeight,
-          ),
-          Radius.circular(eyeHeight * 0.5),
-        ),
-        eyeFillPaint,
+        rrect,
+        Paint()
+          ..color = borderColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
       );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: const Offset(70.7369, 46.5),
-            width: eyeWidth,
-            height: eyeHeight,
-          ),
-          Radius.circular(eyeHeight * 0.5),
-        ),
-        eyeFillPaint,
-      );
-    } else {
-      // Happy closed-arc eyes (^ ^) during the wave
-      final double arcProgress = ((happyT - 0.35) / 0.65).clamp(0.0, 1.0);
-      final double controlY = lerpDouble(48.3, 43.4, arcProgress)!;
-      final Paint eyeStrokePaint = Paint()
-        ..color = _eyeWhite
-        ..strokeWidth = 3.15
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round;
-
-      final Path leftEye = Path()
-        ..moveTo(35.0369, 48.3)
-        ..cubicTo(37.1369, controlY, 42.7369, controlY, 44.8369, 48.3);
-      canvas.drawPath(leftEye, eyeStrokePaint);
-
-      final Path rightEye = Path()
-        ..moveTo(65.8369, 48.3)
-        ..cubicTo(67.9369, controlY, 73.5369, controlY, 75.6369, 48.3);
-      canvas.drawPath(rightEye, eyeStrokePaint);
     }
 
-    // Orange smile
-    final Path smile = Path()
-      ..moveTo(46.9369, 53.9)
-      ..cubicTo(50.4369, 57.4, 60.2369, 57.4, 63.7369, 53.9);
-    canvas.drawPath(
-      smile,
-      Paint()
-        ..color = _accentOrange
-        ..strokeWidth = 3.15
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round,
+    final TextPainter tp = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: GoogleFonts.poppins(
+          color: textColor,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          height: 1.0,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    tp.paint(
+      canvas,
+      Offset(
+        rect.center.dx - tp.width / 2,
+        rect.center.dy - tp.height / 2,
+      ),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _OnboardingRobotPainter oldDelegate) {
-    return oldDelegate.state != state;
+  bool shouldRepaint(covariant _OnboardingStep2StaticPainter oldDelegate) =>
+      false;
+}
+
+/// Step 3 static painter matching `onboarding3.svg`:
+/// Original robot shifted slightly left with signal waves on antenna, presenting
+/// the floating Quiz Validation Card (✓).
+class _OnboardingStep3StaticPainter extends CustomPainter {
+  const _OnboardingStep3StaticPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double scale = math.min(size.width / 192.0, size.height / 192.0);
+
+    final Paint bluePaint = Paint()..color = _RobotSvgGeometry.robotBlue;
+    final Paint darkPaint = Paint()..color = _RobotSvgGeometry.darkNavy;
+    final Paint orangePaint = Paint()..color = _RobotSvgGeometry.accentOrange;
+
+    canvas.save();
+    canvas.scale(scale);
+    canvas.translate(-84.0, -204.0);
+
+    // 1. Robot Mascot shifted -16px left
+    canvas.save();
+    canvas.translate(-16.0, 0.0);
+
+    _RobotSvgGeometry.drawLegs(canvas, bluePaint);
+
+    final Paint armPaint = Paint()
+      ..color = _RobotSvgGeometry.robotBlue
+      ..strokeWidth = 11.2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    // Left arm confident on hip
+    final Path leftArm = Path()
+      ..moveTo(142.0, 316.0)
+      ..cubicTo(127.0, 324.0, 126.0, 340.0, 138.0, 348.0);
+    canvas.drawPath(leftArm, armPaint);
+
+    // Right arm raised presenting the Quiz Check Card
+    final Path rightArm = Path()
+      ..moveTo(211.346, 315.4)
+      ..cubicTo(226.0, 308.0, 234.0, 294.0, 238.0, 278.0);
+    canvas.drawPath(rightArm, armPaint);
+
+    _RobotSvgGeometry.drawTorso(canvas, darkPaint, orangePaint);
+    _RobotSvgGeometry.drawStaticAntenna(
+      canvas,
+      darkPaint,
+      orangePaint,
+      drawSignalWaves: true,
+    );
+    _RobotSvgGeometry.drawOriginalHeadAndFace(canvas, bluePaint, darkPaint);
+
+    canvas.restore();
+
+    // 2. Floating Quiz Validation Card
+    final RRect cardRRect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(218, 242, 48, 56),
+      const Radius.circular(12),
+    );
+    canvas.drawRRect(
+      cardRRect,
+      Paint()..color = _RobotSvgGeometry.softBlueBg,
+    );
+    canvas.drawRRect(
+      cardRRect,
+      Paint()
+        ..color = _RobotSvgGeometry.robotBlue
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+
+    // Orange check badge inside card
+    canvas.drawCircle(const Offset(242, 263), 11, orangePaint);
+    final Path checkPath = Path()
+      ..moveTo(237.5, 263.0)
+      ..lineTo(240.5, 266.0)
+      ..lineTo(246.5, 260.0);
+    canvas.drawPath(
+      checkPath,
+      Paint()
+        ..color = Colors.white
+        ..strokeWidth = 2.4
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    // Quiz option lines inside card
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(228, 281, 28, 3.5),
+        const Radius.circular(1.75),
+      ),
+      bluePaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(232, 288, 20, 3.5),
+        const Radius.circular(1.75),
+      ),
+      Paint()..color = _RobotSvgGeometry.robotBlue.withValues(alpha: 0.4),
+    );
+
+    canvas.restore();
   }
+
+  @override
+  bool shouldRepaint(covariant _OnboardingStep3StaticPainter oldDelegate) =>
+      false;
 }
