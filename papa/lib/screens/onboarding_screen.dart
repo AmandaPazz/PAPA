@@ -3,7 +3,10 @@ import 'dart:ui' show PathMetric, lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/auth_service.dart';
+import 'home_screen.dart';
 import 'login_screen.dart';
 
 /// Data model for each step in the initial onboarding flow.
@@ -31,6 +34,9 @@ class _OnboardingStepData {
 /// - Step 3: Floating quiz validation card (✓) that pulses on a correct answer
 ///   while the robot emits an antenna ring and gives a joyful celebration boost.
 class OnboardingScreen extends StatefulWidget {
+  /// SharedPreferences key used to record that the user has completed onboarding.
+  static const String hasSeenOnboardingKey = 'has_seen_onboarding';
+
   /// Optional callback invoked when the user finishes the third step.
   /// Defaults to navigating to [LoginScreen].
   final VoidCallback? onCompleted;
@@ -125,23 +131,41 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _transitionController.forward(from: 0.0);
   }
 
-  void _handleContinuePressed() {
+  Future<void> _handleContinuePressed() async {
     if (_currentStep < _steps.length - 1) {
       _goToStep(_currentStep + 1);
       return;
     }
+
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(OnboardingScreen.hasSeenOnboardingKey, true);
+    } catch (_) {
+      // Ignore local storage errors so navigation is never blocked
+    }
+
+    if (!mounted) return;
 
     if (widget.onCompleted != null) {
       widget.onCompleted!();
       return;
     }
 
+    bool isLoggedIn = false;
+    try {
+      isLoggedIn = AuthService().isLoggedIn;
+    } catch (_) {
+      isLoggedIn = false;
+    }
+
+    final Widget nextScreen =
+        isLoggedIn ? const HomeScreen() : const LoginScreen();
+
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const LoginScreen(),
+        pageBuilder: (context, animation, secondaryAnimation) => nextScreen,
       ),
     );
   }

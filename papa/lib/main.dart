@@ -2,15 +2,26 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/reset_password_screen.dart';
+import 'services/auth_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  bool isLoggedIn = false;
+  bool hasSeenOnboarding = false;
+
   try {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    hasSeenOnboarding =
+        prefs.getBool(OnboardingScreen.hasSeenOnboardingKey) ?? false;
+
     // 1. Carrega o arquivo .env para a memória do aplicativo
     await dotenv.load(fileName: ".env");
 
@@ -26,15 +37,26 @@ Future<void> main() async {
     if (auth.currentUser?.isAnonymous == true) {
       await auth.signOut();
     }
+
+    isLoggedIn = AuthService().isLoggedIn;
   } catch (erro) {
     debugPrint('Erro na inicialização do app: $erro');
   }
 
-  runApp(const MeuApp());
+  final Widget initialScreen = isLoggedIn
+      ? const HomeScreen()
+      : (hasSeenOnboarding ? const LoginScreen() : const OnboardingScreen());
+
+  runApp(MeuApp(initialScreen: initialScreen));
 }
 
 class MeuApp extends StatefulWidget {
-  const MeuApp({super.key});
+  final Widget initialScreen;
+
+  const MeuApp({
+    super.key,
+    this.initialScreen = const OnboardingScreen(),
+  });
 
   @override
   State<MeuApp> createState() => _MeuAppState();
@@ -86,7 +108,7 @@ class _MeuAppState extends State<MeuApp> {
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Projeto Papa',
-      home: const OnboardingScreen(),
+      home: widget.initialScreen,
     );
   }
 }
