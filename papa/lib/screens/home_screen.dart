@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../components/bottom_nav_bar.dart';
 import '../components/header_widget.dart';
 import '../components/problem_card_widget.dart';
 import '../components/progress_card_widget.dart';
@@ -65,13 +64,17 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'easy':
         return (
           label: 'Fácil',
-          textColor: const Color(0xFF16A34A), // Verde (como "Concluído" no Figma)
+          textColor: const Color(
+            0xFF16A34A,
+          ), // Verde (como "Concluído" no Figma)
           bgColor: Colors.white,
         );
       case 'medium':
         return (
           label: 'Médio',
-          textColor: const Color(0xFFFF4D00), // Laranja (como "Em andamento" no Figma)
+          textColor: const Color(
+            0xFFFF4D00,
+          ), // Laranja (como "Em andamento" no Figma)
           bgColor: Colors.white,
         );
       case 'hard':
@@ -126,8 +129,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          // O padding inferior inclui a barra de navegação flutuante
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            16 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -139,7 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const WelcomeCardWidget(
                 userName: 'Ana',
                 userSubtitle: 'Pronta para destravar\nmais um raciocínio hoje?',
-                buttonText: 'USACO Bronze',
+                buttonText: 'PAPA Bronze',
               ),
               const SizedBox(height: 24),
 
@@ -255,9 +265,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => ProblemDetailScreen(
-                                    problemId: problemId,
-                                  ),
+                                  builder: (context) =>
+                                      ProblemDetailScreen(problemId: problemId),
                                 ),
                               );
                             }
@@ -272,7 +281,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: const CustomBottomNavBar(),
     );
   }
 }
