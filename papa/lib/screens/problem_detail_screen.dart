@@ -9,10 +9,7 @@ import 'quiz_screen.dart';
 class ProblemDetailScreen extends StatefulWidget {
   final int problemId;
 
-  const ProblemDetailScreen({
-    super.key,
-    required this.problemId,
-  });
+  const ProblemDetailScreen({super.key, required this.problemId});
 
   @override
   State<ProblemDetailScreen> createState() => _ProblemDetailScreenState();
@@ -176,8 +173,8 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   Widget _buildNormalState(BuildContext context, Map<String, dynamic> problem) {
     final int id = (problem['id'] as num?)?.toInt() ?? widget.problemId;
     final String title = (problem['title'] ?? 'Problema sem título').toString();
-    final String summary =
-        (problem['summary'] ?? 'Sem resumo disponível.').toString();
+    final String summary = (problem['summary'] ?? 'Sem resumo disponível.')
+        .toString();
     final String topic = _formatTopic(problem['topic']?.toString());
     final String? difficulty = problem['difficulty']?.toString();
     final String contest = (problem['contest'] ?? '').toString().trim();
@@ -194,7 +191,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
         : '$questionCount perguntas de lógica';
 
     final String sourceDetails = [
-      'USACO Bronze',
+      'PAPA Bronze',
       if (contest.isNotEmpty || year.isNotEmpty)
         [contest, year].where((s) => s.isNotEmpty).join(' '),
       questionsLabel,
@@ -446,9 +443,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
           decoration: const BoxDecoration(
             color: Colors.white,
-            border: Border(
-              top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
-            ),
+            border: Border(top: BorderSide(color: Color(0xFFF1F5F9), width: 1)),
           ),
           child: SizedBox(
             width: double.infinity,
@@ -458,10 +453,8 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => QuizScreen(
-                      problemId: id,
-                      problemTitle: title,
-                    ),
+                    builder: (_) =>
+                        QuizScreen(problemId: id, problemTitle: title),
                   ),
                 );
               },
@@ -738,10 +731,7 @@ class _SignalBarsIcon extends StatelessWidget {
   final int activeBars; // 1 a 3
   final Color activeColor;
 
-  const _SignalBarsIcon({
-    required this.activeBars,
-    required this.activeColor,
-  });
+  const _SignalBarsIcon({required this.activeBars, required this.activeColor});
 
   @override
   Widget build(BuildContext context) {
@@ -792,11 +782,7 @@ class _SignalBarsIcon extends StatelessWidget {
   }
 }
 
-enum _RobotMood {
-  happyFullBody,
-  thinkingHead,
-  sadHead,
-}
+enum _RobotMood { happyFullBody, thinkingHead, sadHead }
 
 /// Ilustração vetorial do mascote robô do PAPA fiel aos 3 estados do Figma
 class _RobotIllustration extends StatefulWidget {
@@ -882,9 +868,7 @@ class _RobotIllustrationState extends State<_RobotIllustration>
       return SizedBox(
         width: widget.width,
         height: widget.height,
-        child: CustomPaint(
-          painter: _RobotPainter(mood: widget.mood),
-        ),
+        child: CustomPaint(painter: _RobotPainter(mood: widget.mood)),
       );
     }
 
@@ -992,8 +976,8 @@ class _RobotPainter extends CustomPainter {
 
       // 0. Bolinhas de pensamento subindo na diagonal após entrar no estado pensativo
       if (fullBodyThinkTransition > 0.6) {
-        final double bubbleVisibility =
-            ((fullBodyThinkTransition - 0.6) / 0.4).clamp(0.0, 1.0);
+        final double bubbleVisibility = ((fullBodyThinkTransition - 0.6) / 0.4)
+            .clamp(0.0, 1.0);
         final Offset startPos = Offset(cx + w * 0.25, h * 0.20);
         final Offset endPos = Offset(cx + w * 0.41, h * 0.05);
         final double maxRadius = w * 0.033;
@@ -1038,11 +1022,7 @@ class _RobotPainter extends CustomPainter {
         ),
         darkPaint,
       );
-      canvas.drawCircle(
-        Offset(cx, h * 0.09),
-        w * 0.044,
-        orangePaint,
-      );
+      canvas.drawCircle(Offset(cx, h * 0.09), w * 0.044, orangePaint);
 
       // 2. Cabeça azul arredondada
       final RRect headRect = RRect.fromRectAndRadius(
@@ -1095,8 +1075,7 @@ class _RobotPainter extends CustomPainter {
         whitePaint,
       );
 
-      final double mouthStartY =
-          h * (0.322 + 0.008 * fullBodyThinkTransition);
+      final double mouthStartY = h * (0.322 + 0.008 * fullBodyThinkTransition);
       final double mouthControlY =
           h * (0.355 - 0.025 * fullBodyThinkTransition);
       final Path mouthPath = Path()
@@ -1105,11 +1084,7 @@ class _RobotPainter extends CustomPainter {
       canvas.drawPath(
         mouthPath,
         Paint()
-          ..color = Color.lerp(
-            accentOrange,
-            eyeWhite,
-            fullBodyThinkTransition,
-          )!
+          ..color = Color.lerp(accentOrange, eyeWhite, fullBodyThinkTransition)!
           ..strokeWidth = w * 0.024
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round,
@@ -1175,11 +1150,7 @@ class _RobotPainter extends CustomPainter {
         );
       canvas.drawPath(rightArmPath, armStrokePaint);
 
-      canvas.drawCircle(
-        rightHandCenter,
-        w * 0.052,
-        bluePaint,
-      );
+      canvas.drawCircle(rightHandCenter, w * 0.052, bluePaint);
 
       // 6. Perninhas azuis inferiores
       canvas.drawRRect(
@@ -1216,11 +1187,7 @@ class _RobotPainter extends CustomPainter {
       );
       canvas.drawRRect(torsoRect, darkPaint);
 
-      canvas.drawCircle(
-        Offset(cx, h * 0.675),
-        w * 0.095,
-        orangePaint,
-      );
+      canvas.drawCircle(Offset(cx, h * 0.675), w * 0.095, orangePaint);
       return;
     }
 
@@ -1250,11 +1217,7 @@ class _RobotPainter extends CustomPainter {
     final Paint antennaPaint = Paint()
       ..color = Color.lerp(accentOrange, Colors.white, antennaWhiteFactor)!
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(
-      Offset(cx, h * 0.135),
-      w * 0.062,
-      antennaPaint,
-    );
+    canvas.drawCircle(Offset(cx, h * 0.135), w * 0.062, antennaPaint);
 
     // 3. Bolinhas de pensamento subindo na diagonal e aumentando até sumir (Loading)
     if (mood == _RobotMood.thinkingHead) {

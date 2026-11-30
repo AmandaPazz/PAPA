@@ -1,82 +1,200 @@
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'progress_style.dart';
+
+/// Barra de navegação flutuante: cápsula limpa acima da borda inferior.
+/// Use com `Scaffold(extendBody: true)`.
 class CustomBottomNavBar extends StatelessWidget {
-  const CustomBottomNavBar({super.key});
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+
+  const CustomBottomNavBar({
+    super.key,
+    required this.currentIndex,
+    required this.onTap,
+  });
+
+  static const _itens = [
+    (Icons.home_outlined, Icons.home_rounded, 'Início'),
+    (Icons.extension_outlined, Icons.extension_rounded, 'Problemas'),
+    (Icons.person_outline_rounded, Icons.person_rounded, 'Perfil'),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-      ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          NavItem(
-            icon: Icons.circle,
-            label: 'Início',
-            isSelected: true,
+    final semAnimacao = MediaQuery.disableAnimationsOf(context);
+    final raio = BorderRadius.circular(34);
+
+    return SafeArea(
+      minimum: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: raio,
+              boxShadow: [
+                BoxShadow(
+                  color: ProgressStyle.dark.withValues(alpha: 0.08),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: raio,
+              child: Container(
+                height: 66,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.96),
+                  borderRadius: raio,
+                  border: Border.all(color: ProgressStyle.border, width: 1.5),
+                ),
+                child: Stack(
+                  children: [
+                    // Pílula que desliza atrás da aba selecionada
+                    AnimatedAlign(
+                      alignment: Alignment(currentIndex - 1.0, 0),
+                      duration: Duration(milliseconds: semAnimacao ? 0 : 320),
+                      curve: Curves.easeOutCubic,
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / _itens.length,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: ProgressStyle.softBlue,
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        for (final (i, item) in _itens.indexed)
+                          Expanded(
+                            child: NavItem(
+                              icon: item.$1,
+                              selectedIcon: item.$2,
+                              label: item.$3,
+                              isSelected: i == currentIndex,
+                              onTap: () => onTap(i),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          NavItem(
-            icon: Icons.radio_button_unchecked,
-            label: 'Problemas',
-            isSelected: false,
-          ),
-          NavItem(
-            icon: Icons.radio_button_unchecked,
-            label: 'Perfil',
-            isSelected: false,
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class NavItem extends StatelessWidget {
+/// Uma aba da barra: ícone com "pulinho" ao tocar e rótulo quando selecionada.
+class NavItem extends StatefulWidget {
   final IconData icon;
+  final IconData selectedIcon;
   final String label;
   final bool isSelected;
+  final VoidCallback onTap;
 
   const NavItem({
     super.key,
     required this.icon,
+    required this.selectedIcon,
     required this.label,
     required this.isSelected,
+    required this.onTap,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final color = isSelected
-        ? const Color(0xFF0047FF)
-        : const Color(0xFF94A3B8);
+  State<NavItem> createState() => _NavItemState();
+}
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 64,
-          height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFFEEF3FF) : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
+class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
+  late final _pulo = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  );
+
+  void _tocar() {
+    HapticFeedback.selectionClick();
+    if (!MediaQuery.disableAnimationsOf(context)) _pulo.forward(from: 0);
+    widget.onTap();
+  }
+
+  @override
+  void dispose() {
+    _pulo.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final semAnimacao = MediaQuery.disableAnimationsOf(context);
+    final duracao = Duration(milliseconds: semAnimacao ? 0 : 220);
+    final selecionada = widget.isSelected;
+    final cor = selecionada ? ProgressStyle.blue : ProgressStyle.muted;
+
+    return Semantics(
+      button: true,
+      selected: selecionada,
+      label: widget.label,
+      onTap: _tocar,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _tocar,
+        child: AnimatedBuilder(
+          animation: _pulo,
+          builder: (_, child) => Transform.scale(
+            scale: 1 + 0.12 * math.sin(math.pi * _pulo.value),
+            child: child,
           ),
-          child: Icon(icon, size: 14, color: color),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: GoogleFonts.inter(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: color,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedSwitcher(
+                duration: duracao,
+                child: Icon(
+                  selecionada ? widget.selectedIcon : widget.icon,
+                  key: ValueKey(selecionada),
+                  size: 22,
+                  color: cor,
+                ),
+              ),
+              AnimatedAlign(
+                alignment: Alignment.topCenter,
+                heightFactor: selecionada ? 1 : 0,
+                duration: duracao,
+                curve: Curves.easeOut,
+                child: AnimatedOpacity(
+                  opacity: selecionada ? 1 : 0,
+                  duration: duracao,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      textScaler: MediaQuery.textScalerOf(context)
+                          .clamp(maxScaleFactor: 1.3),
+                      style: ProgressStyle.strong(11, cor),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

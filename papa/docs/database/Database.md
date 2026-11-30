@@ -76,7 +76,7 @@ group by p.id, p.title order by p.id;
 
 ## RLS proposta
 
-Não aplicada. Para o time do banco avaliar. Sem aluno logado (`auth.uid()`), tentativas não são salvas.
+Não aplicada. Sem aluno logado (`auth.uid()`), tentativas não são salvas.
 
 ```sql
 alter table public.questions enable row level security;
@@ -122,7 +122,6 @@ O `.env` é listado como asset do app e vai dentro do aplicativo compilado. Por 
 
 ## Pendências
 
-- Aplicar as policies de RLS (time do banco).
 - Definir quem cria a linha em `public.users` quando um aluno se cadastra. O schema não tem trigger: sem isso, o login cria `auth.users` mas as tentativas falham pela chave estrangeira.
 - Tela de login (tarefa de onboarding e autenticação).
 - Corrigir o `logic` dos 3 problemas do seed (`\n` literal).
