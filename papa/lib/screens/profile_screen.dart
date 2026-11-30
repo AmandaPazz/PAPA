@@ -9,6 +9,7 @@ import '../components/reveal.dart';
 import '../controllers/progress_controller.dart';
 import '../models/profile_data.dart';
 import '../models/progress_summary.dart';
+import 'account_settings_screen.dart';
 import 'progress_screen.dart';
 
 /// Aba Perfil: dados do aluno, resumo do progresso, meta diária e sair.
@@ -54,6 +55,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _verTudo() => Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => ProgressScreen(controller: _controller)),
+  );
+
+  void _abrirConta() => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => AccountSettingsScreen(controller: _controller),
+    ),
   );
 
   @override
@@ -155,52 +163,81 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _aluno(ProfileData perfil) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: ProgressStyle.softBlue,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 30,
-            backgroundColor: ProgressStyle.blue,
-            child: Text(
-              perfil.initials,
-              textScaler: TextScaler.noScaling,
-              style: ProgressStyle.title(20, Colors.white),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(perfil.displayName, style: ProgressStyle.title(17)),
-                if (perfil.email.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(perfil.email, style: ProgressStyle.text(12.5)),
-                ],
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ProgressStyle.blue,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'PAPA Bronze',
-                    style: ProgressStyle.strong(11, Colors.white),
-                  ),
+    final borderRadius = BorderRadius.circular(20);
+    return Material(
+      color: ProgressStyle.softBlue,
+      borderRadius: borderRadius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _abrirConta,
+        borderRadius: borderRadius,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 30,
+                backgroundColor: ProgressStyle.blue,
+                child: Text(
+                  perfil.initials,
+                  textScaler: TextScaler.noScaling,
+                  style: ProgressStyle.title(20, Colors.white),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(perfil.displayName, style: ProgressStyle.title(17)),
+                    if (perfil.username.isNotEmpty &&
+                        perfil.username.toLowerCase() !=
+                            perfil.displayName.toLowerCase()) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '@${perfil.username}',
+                        style: ProgressStyle.strong(12.5, ProgressStyle.blue),
+                      ),
+                    ],
+                    if (perfil.email.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(perfil.email, style: ProgressStyle.text(12.5)),
+                    ],
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ProgressStyle.blue,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'PAPA Bronze',
+                        style: ProgressStyle.strong(11, Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.settings_outlined,
+                  color: ProgressStyle.blue,
+                  size: 19,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

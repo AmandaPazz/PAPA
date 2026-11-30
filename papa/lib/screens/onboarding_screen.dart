@@ -6,8 +6,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/auth_service.dart';
-import 'home_screen.dart';
 import 'login_screen.dart';
+import 'main_screen.dart';
 
 /// Data model for each step in the initial onboarding flow.
 class _OnboardingStepData {
@@ -159,7 +159,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
 
     final Widget nextScreen =
-        isLoggedIn ? const HomeScreen() : const LoginScreen();
+        isLoggedIn ? const MainScreen() : const LoginScreen();
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(

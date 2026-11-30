@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../services/device_feedback_service.dart';
 import 'progress_style.dart';
 
 /// Barra de navegação flutuante: cápsula limpa acima da borda inferior.
@@ -126,7 +126,7 @@ class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
   );
 
   void _tocar() {
-    HapticFeedback.selectionClick();
+    DeviceFeedbackService.instance.selection();
     if (!MediaQuery.disableAnimationsOf(context)) _pulo.forward(from: 0);
     widget.onTap();
   }

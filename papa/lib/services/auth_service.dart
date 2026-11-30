@@ -42,6 +42,13 @@ class UserProfile {
     if (trimmed.isEmpty) return 'Estudante';
     return trimmed.split(RegExp(r'\s+')).first;
   }
+
+  /// Prioriza o nome de usuário escolhido no cadastro (ou usa o primeiro nome).
+  String get displayUsername {
+    final trimmedUsername = username.trim();
+    if (trimmedUsername.isNotEmpty) return trimmedUsername;
+    return firstName;
+  }
 }
 
 /// Serviço central de autenticação integrado ao Supabase.
@@ -217,6 +224,69 @@ class AuthService {
       username: fallbackUsername,
       email: user.email ?? '',
     );
+  }
+
+  /// Atualiza nome de usuário e/ou nome de exibição em public.users e nos
+  /// metadados do Supabase Auth.
+  Future<AuthResult> updateProfile({String? username, String? name}) async {
+    final user = currentUser;
+    if (user == null) {
+      return const AuthResult.error(
+        'Você precisa estar conectado para atualizar seus dados.',
+      );
+    }
+
+    final normalizedUsername = username?.trim().toLowerCase();
+    final normalizedName = name?.trim();
+    final updates = <String, dynamic>{};
+
+    try {
+      if (normalizedUsername != null && normalizedUsername.isNotEmpty) {
+        final currentProfile = await getCurrentUserProfile();
+        final currentUsername = (currentProfile?.username ?? '')
+            .trim()
+            .toLowerCase();
+
+        if (normalizedUsername != currentUsername) {
+          final available = await isUsernameAvailable(normalizedUsername);
+          if (!available) {
+            return const AuthResult.error(
+              'Este nome de usuário já está em uso. Escolha outro.',
+            );
+          }
+        }
+        updates['username'] = normalizedUsername;
+      }
+
+      if (normalizedName != null && normalizedName.isNotEmpty) {
+        updates['name'] = normalizedName;
+      }
+
+      if (updates.isEmpty) {
+        return const AuthResult.ok();
+      }
+
+      try {
+        await _client.from('users').update(updates).eq('id', user.id);
+      } on PostgrestException catch (e) {
+        if (e.code == '23505') {
+          return const AuthResult.error(
+            'Este nome de usuário já está em uso. Escolha outro.',
+          );
+        }
+        debugPrint('Aviso ao atualizar public.users: ${e.message}');
+      }
+
+      await _client.auth.updateUser(UserAttributes(data: updates));
+      return const AuthResult.ok();
+    } on AuthException catch (e) {
+      return AuthResult.error(_translateAuthError(e));
+    } catch (e) {
+      debugPrint('Erro ao atualizar perfil: $e');
+      return const AuthResult.error(
+        'Não foi possível salvar as alterações agora. Verifique sua conexão e tente novamente.',
+      );
+    }
   }
 
   /// Encerra a sessão do aluno no aparelho e no Supabase.

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/auth_service.dart';
-import 'home_screen.dart';
+import 'main_screen.dart';
 import 'signup_screen.dart';
 
 /// Authentication screen allowing students to sign in with email and password,
@@ -178,7 +178,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   void _navigateToHome() {
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      MaterialPageRoute<void>(builder: (_) => const MainScreen()),
       (route) => false,
     );
   }

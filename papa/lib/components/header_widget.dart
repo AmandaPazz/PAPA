@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'container_dot.dart';
 
 class HeaderWidget extends StatelessWidget {
-  const HeaderWidget({super.key});
+  final int streakDays;
+
+  const HeaderWidget({super.key, this.streakDays = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +59,7 @@ class HeaderWidget extends StatelessWidget {
               const ContainerDot(color: Color(0xFFFF4D00), size: 10),
               const SizedBox(width: 7),
               Text(
-                '5 dias',
+                streakDays == 1 ? '1 dia' : '$streakDays dias',
                 style: GoogleFonts.poppins(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,

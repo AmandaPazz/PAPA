@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controllers/progress_controller.dart';
+import '../services/device_feedback_service.dart';
 import 'progress_charts.dart';
 import 'progress_style.dart';
 import 'progress_widgets.dart';
@@ -136,7 +136,7 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
                     onChanged: (novoValor) {
                       final arredondado = novoValor.round();
                       if (arredondado != metaExibida) {
-                        HapticFeedback.selectionClick();
+                        DeviceFeedbackService.instance.selection();
                       }
                       setState(() => _valorArrastado = novoValor);
                     },

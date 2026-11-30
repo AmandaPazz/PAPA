@@ -5,11 +5,12 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/main_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/reset_password_screen.dart';
 import 'services/auth_service.dart';
+import 'services/device_feedback_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +19,7 @@ Future<void> main() async {
   bool hasSeenOnboarding = false;
 
   try {
+    await DeviceFeedbackService.instance.init();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     hasSeenOnboarding =
         prefs.getBool(OnboardingScreen.hasSeenOnboardingKey) ?? false;
@@ -44,7 +46,7 @@ Future<void> main() async {
   }
 
   final Widget initialScreen = isLoggedIn
-      ? const HomeScreen()
+      ? const MainScreen()
       : (hasSeenOnboarding ? const LoginScreen() : const OnboardingScreen());
 
   runApp(MeuApp(initialScreen: initialScreen));

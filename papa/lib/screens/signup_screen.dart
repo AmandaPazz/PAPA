@@ -5,7 +5,7 @@ import '../services/auth_service.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'home_screen.dart';
+import 'main_screen.dart';
 
 /// Student registration screen ("Crie sua conta") following the PAPA design tokens.
 class SignUpScreen extends StatefulWidget {
@@ -57,6 +57,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final FocusNode _passwordFocusNode = FocusNode();
   final FocusNode _confirmPasswordFocusNode = FocusNode();
 
+  bool _useUsernameAsDisplayName = true;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isSubmitting = false;
@@ -79,6 +80,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 
   String? _validateName(String? value) {
+    if (_useUsernameAsDisplayName) return null;
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) {
       return 'Informe como quer ser chamado(a).';
@@ -167,10 +169,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
     setState(() => _isSubmitting = true);
     try {
+      final chosenUsername = _usernameController.text.trim();
+      final chosenName = _useUsernameAsDisplayName
+          ? chosenUsername
+          : _nameController.text.trim();
+
       if (widget.onSignUpSubmit != null) {
         final error = await widget.onSignUpSubmit!(
-          name: _nameController.text.trim(),
-          username: _usernameController.text.trim(),
+          name: chosenName,
+          username: chosenUsername,
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
@@ -184,8 +191,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
       }
 
       final result = await _authService.signUp(
-        name: _nameController.text.trim(),
-        username: _usernameController.text.trim(),
+        name: chosenName,
+        username: chosenUsername,
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
@@ -239,7 +246,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   void _navigateToHome() {
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      MaterialPageRoute<void>(builder: (_) => const MainScreen()),
       (route) => false,
     );
   }
@@ -322,30 +329,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           _buildHeader(),
                           const SizedBox(height: 28),
                           _buildInlineErrorBanner(),
-                          _buildFieldLabel('Como quer ser chamado(a)?'),
-                          const SizedBox(height: 10),
-                          TextFormField(
-                            controller: _nameController,
-                            focusNode: _nameFocusNode,
-                            enabled: !_isSubmitting,
-                            keyboardType: TextInputType.name,
-                            textCapitalization: TextCapitalization.words,
-                            textInputAction: TextInputAction.next,
-                            autofillHints: const [AutofillHints.name],
-                            style: GoogleFonts.inter(
-                              color: _textDark,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                            ),
-                            decoration: _buildInputDecoration(
-                              hintText: 'Seu nome',
-                            ),
-                            validator: _validateName,
-                            onChanged: (_) => _clearInlineError(),
-                            onFieldSubmitted: (_) =>
-                                _usernameFocusNode.requestFocus(),
-                          ),
-                          const SizedBox(height: 18),
                           _buildFieldLabel('Nome de usuário'),
                           const SizedBox(height: 10),
                           TextFormField(
@@ -366,9 +349,81 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             ),
                             validator: _validateUsername,
                             onChanged: (_) => _clearInlineError(),
-                            onFieldSubmitted: (_) =>
-                                _emailFocusNode.requestFocus(),
+                            onFieldSubmitted: (_) => _useUsernameAsDisplayName
+                                ? _emailFocusNode.requestFocus()
+                                : _nameFocusNode.requestFocus(),
                           ),
+                          const SizedBox(height: 12),
+                          InkWell(
+                            onTap: _isSubmitting
+                                ? null
+                                : () => setState(() {
+                                    _useUsernameAsDisplayName =
+                                        !_useUsernameAsDisplayName;
+                                  }),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: Checkbox(
+                                      value: _useUsernameAsDisplayName,
+                                      activeColor: _primaryBlue,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      onChanged: _isSubmitting
+                                          ? null
+                                          : (value) => setState(() {
+                                              _useUsernameAsDisplayName =
+                                                  value ?? true;
+                                            }),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Usar meu nome de usuário como nome no app',
+                                      style: GoogleFonts.inter(
+                                        color: _textDark.withValues(alpha: 0.8),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (!_useUsernameAsDisplayName) ...[
+                            const SizedBox(height: 14),
+                            _buildFieldLabel('Como quer ser chamado(a)?'),
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              controller: _nameController,
+                              focusNode: _nameFocusNode,
+                              enabled: !_isSubmitting,
+                              keyboardType: TextInputType.name,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.name],
+                              style: GoogleFonts.inter(
+                                color: _textDark,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                              ),
+                              decoration: _buildInputDecoration(
+                                hintText: 'Seu nome',
+                              ),
+                              validator: _validateName,
+                              onChanged: (_) => _clearInlineError(),
+                              onFieldSubmitted: (_) =>
+                                  _emailFocusNode.requestFocus(),
+                            ),
+                          ],
                           const SizedBox(height: 18),
                           _buildFieldLabel('E-mail'),
                           const SizedBox(height: 10),
