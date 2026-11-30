@@ -26,7 +26,7 @@ class _MainScreenState extends State<MainScreen> {
   final _visitadas = {0};
 
   late final _telas = [
-    const HomeScreen(),
+    HomeScreen(progressController: _progresso),
     const ProblemsScreen(),
     ProfileScreen(controller: _progresso),
   ];

@@ -9,28 +9,104 @@ import '../components/problem_card_widget.dart';
 import '../components/progress_card_widget.dart';
 import '../components/section_title_widget.dart';
 import '../components/welcome_card_widget.dart';
+import '../controllers/progress_controller.dart';
+import '../models/problem_progress.dart';
+import '../services/auth_service.dart';
+import 'login_screen.dart';
 import 'problem_detail_screen.dart';
+import 'progress_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final ProgressController? progressController;
+
+  const HomeScreen({super.key, this.progressController});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final AuthService _authService = AuthService();
+  late final ProgressController _progressController =
+      widget.progressController ?? ProgressController();
+
   late Future<List<dynamic>> _problemasFuture;
+  String _userName = 'Estudante';
 
   @override
   void initState() {
     super.initState();
     _carregarProblemas();
+    _carregarPerfil();
+    _progressController.load();
+  }
+
+  @override
+  void dispose() {
+    if (widget.progressController == null) {
+      _progressController.dispose();
+    }
+    super.dispose();
+  }
+
+  void _abrirProgresso() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ProgressScreen(controller: _progressController),
+      ),
+    );
   }
 
   void _carregarProblemas() {
     setState(() {
       _problemasFuture = buscarProblemas();
     });
+  }
+
+  Future<void> _carregarPerfil() async {
+    final profile = await _authService.getCurrentUserProfile();
+    if (!mounted || profile == null) return;
+    setState(() {
+      _userName = profile.displayUsername;
+    });
+  }
+
+  Future<void> _confirmarLogout() async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text('Sair da conta?'),
+        content: const Text(
+          'Você precisará entrar com seu e-mail e senha novamente.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sair'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmar != true) return;
+
+    await _authService.signOut();
+    if (!mounted) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
   }
 
   Future<List<dynamic>> buscarProblemas() async {
@@ -138,32 +214,73 @@ class _HomeScreenState extends State<HomeScreen> {
             20,
             16 + MediaQuery.paddingOf(context).bottom,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Cabeçalho (Logo e Streak)
-              const HeaderWidget(),
-              const SizedBox(height: 20),
+          child: ListenableBuilder(
+            listenable: _progressController,
+            builder: (context, _) {
+              final summary = _progressController.summary;
+              final profileUsername =
+                  _progressController.profile?.username.trim() ?? '';
+              final greetingName = profileUsername.isNotEmpty
+                  ? profileUsername
+                  : _userName;
+              final streakDays = summary?.currentStreakDays ?? 0;
+              final completionRate = (summary?.completionRate ?? 0.0).clamp(
+                0.0,
+                1.0,
+              );
+              final percentageText = '${(completionRate * 100).round()}%';
+              final completedCount = summary?.completedProblems ?? 0;
+              final inProgressCount =
+                  summary?.problems
+                      .where((p) => p.status == ProgressStatus.inProgress)
+                      .length ??
+                  0;
+              final completedText = completedCount == 1
+                  ? '1 concluído'
+                  : '$completedCount concluídos';
+              final inProgressText = '$inProgressCount em andamento';
 
-              // 2. Card de Boas-vindas com o Robô Animado
-              const WelcomeCardWidget(
-                userName: 'Ana',
-                userSubtitle: 'Pronta para destravar\nmais um raciocínio hoje?',
-                buttonText: 'PAPA Bronze',
-              ),
-              const SizedBox(height: 24),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. Cabeçalho (Logo, Streak real e botão de Sair)
+                  Row(
+                    children: [
+                      Expanded(child: HeaderWidget(streakDays: streakDays)),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        onPressed: _confirmarLogout,
+                        tooltip: 'Sair da conta',
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFEEF3FF),
+                          foregroundColor: const Color(0xFF0F172A),
+                        ),
+                        icon: const Icon(Icons.logout_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
 
-              // 3. Seção de Progresso
-              const SectionTitleWidget(title: 'Seu progresso'),
-              const SizedBox(height: 12),
-              const ProgressCardWidget(
-                title: 'Trilha Lógica Bronze',
-                progressPercentage: '40%',
-                progressValue: 0.4,
-                completedText: '4 concluídos',
-                inProgressText: '2 em andamento',
-              ),
-              const SizedBox(height: 24),
+                  // 2. Card de Boas-vindas com o Robô Animado
+                  WelcomeCardWidget(
+                    userName: greetingName,
+                    userSubtitle: 'Vamos destravar\nmais um raciocínio hoje?',
+                    buttonText: 'USACO Bronze',
+                  ),
+                  const SizedBox(height: 24),
+
+                  // 3. Seção de Progresso (conectada ao ProgressController + clicável)
+                  const SectionTitleWidget(title: 'Seu progresso'),
+                  const SizedBox(height: 12),
+                  ProgressCardWidget(
+                    title: 'Trilha Lógica Bronze',
+                    progressPercentage: percentageText,
+                    progressValue: completionRate,
+                    completedText: completedText,
+                    inProgressText: inProgressText,
+                    onTap: _abrirProgresso,
+                  ),
+                  const SizedBox(height: 24),
 
               // 4. Seção de Problemas Disponíveis (Dinâmica via Supabase)
               const SectionTitleWidget(title: 'Problemas disponíveis'),
@@ -278,6 +395,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               ),
             ],
+          );
+            },
           ),
         ),
       ),
