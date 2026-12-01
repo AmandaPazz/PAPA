@@ -110,7 +110,7 @@ class _LabStepsScreenState extends State<LabStepsScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text('Monte os passos', style: ProgressStyle.title(18)),
+        title: const BetaTitle('Monte os passos'),
       ),
       bottomNavigationBar: _passos.length < 2 || resolvido
           ? null

@@ -31,14 +31,14 @@ class Trail {
 }
 
 /// As trilhas do app. A primeira é a de entrada: as outras só abrem quando ela
-/// termina. As cores vêm da paleta do app (azul e as cores das áreas de
-/// ProgressStyle.areaColors); o laranja fica de destaque para todas.
+/// termina. As cores vêm da paleta do app (ProgressStyle: azul, petróleo e os
+/// azuis das áreas); laranja é o destaque e verde marca trilha concluída.
 const trilhas = [
   Trail(
     id: 'primeiros_passos',
     name: 'Primeiros Passos',
     description: 'Comece por aqui: problemas curtos para pegar o jeito.',
-    color: Color(0xFF0047FF),
+    color: Color(0xFF0047F7) /* ProgressStyle.blue */,
     symbol: TrailSymbol.flag,
     problemIds: [2, 13, 4, 12, 1, 9],
     sequential: true,
@@ -47,7 +47,7 @@ const trilhas = [
     id: 'passo_a_passo',
     name: 'Passo a passo',
     description: 'Siga as regras do problema, uma etapa de cada vez.',
-    color: Color(0xFF7C3AED),
+    color: Color(0xFF0284C7) /* areaColors techniques */,
     symbol: TrailSymbol.stairs,
     problemIds: [3, 15, 5, 18, 8],
   ),
@@ -55,7 +55,7 @@ const trilhas = [
     id: 'testar_possibilidades',
     name: 'Testar todas as possibilidades',
     description: 'Experimente cada caso até achar o que funciona.',
-    color: Color(0xFF0E7490),
+    color: Color(0xFF0E9488) /* azul-petróleo da lupa do emblema */,
     symbol: TrailSymbol.search,
     problemIds: [6, 7, 10, 17],
   ),
@@ -63,7 +63,7 @@ const trilhas = [
     id: 'pensar_diferente',
     name: 'Pensar diferente',
     description: 'Problemas que pedem uma ideia criativa.',
-    color: Color(0xFFBE185D),
+    color: Color(0xFF2563EB) /* areaColors brute_force */,
     symbol: TrailSymbol.bulb,
     problemIds: [14, 11, 16],
   ),

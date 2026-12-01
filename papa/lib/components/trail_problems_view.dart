@@ -5,6 +5,7 @@ import '../controllers/trail_progress.dart';
 import '../models/trail.dart';
 import '../services/progress_calculator.dart';
 import 'progress_style.dart';
+import 'trail_style.dart';
 import 'reveal.dart';
 import 'trail_cards.dart';
 import 'trail_filter.dart';
@@ -155,7 +156,10 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: Text('Trilhas', style: ProgressStyle.title(18)),
+              child: const Align(
+                alignment: Alignment.centerLeft,
+                child: BetaTitle('Trilhas'),
+              ),
             ),
           ),
           SliverToBoxAdapter(

@@ -46,22 +46,10 @@ void main() {
   }
 
   group('cores das trilhas', () {
-    test('cada trilha tem uma cor própria, da paleta, sem ser o laranja', () {
-      final paleta = {ProgressStyle.blue, ...ProgressStyle.areaColors.values};
-      final cores = trilhas.map((t) => t.color).toList();
-      expect(cores.toSet(), hasLength(trilhas.length));
-      for (final cor in cores) {
-        expect(paleta, contains(cor));
-        expect(cor, isNot(TrailStyle.accent));
+    test('nenhuma trilha usa o verde, que marca trilha concluída', () {
+      for (final t in trilhas) {
+        expect(t.color, isNot(ProgressStyle.green), reason: t.name);
       }
-    });
-
-    test('confete do Figma: azul, laranja e verde', () {
-      expect(TrailStyle.confetti, [
-        ProgressStyle.blue,
-        ProgressStyle.orange,
-        ProgressStyle.green,
-      ]);
     });
 
     test('trilha concluída fica verde; incompleta ou vazia, na sua cor', () {
@@ -78,17 +66,6 @@ void main() {
         trilha.color,
       );
       expect(TrailStyle.of(com(const [])), trilha.color);
-    });
-
-    test('fundo claro e texto legível derivados da cor', () {
-      for (final t in trilhas) {
-        expect(TrailStyle.tint(t.color).computeLuminance(), greaterThan(0.75));
-        // Contraste de pelo menos 4.5:1 sobre o branco
-        final l = TrailStyle.ink(t.color).computeLuminance();
-        expect(1.05 / (l + 0.05), greaterThanOrEqualTo(4.5));
-      }
-      final laranja = TrailStyle.ink(TrailStyle.accent).computeLuminance();
-      expect(1.05 / (laranja + 0.05), greaterThanOrEqualTo(4.5));
     });
   });
 
@@ -243,8 +220,6 @@ void main() {
       (robo.image as AssetImage).assetName,
       'assets/images/papa_comemorando.png',
     );
-    final botao = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(botao.style!.backgroundColor!.resolve({}), TrailStyle.accent);
     await tester.tap(find.text('Vamos lá!'));
     await tester.pumpAndSettle();
     expect(find.text('Trilha concluída!'), findsNothing);

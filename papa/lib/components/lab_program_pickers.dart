@@ -130,20 +130,31 @@ Future<String?> escolherNome(
           icon: Icons.add_rounded,
           color: TrailStyle.accent,
           onPressed: () async {
-            final nome = await pedirTexto(
-              context,
-              titulo: 'Nome da variável',
-              dica: 'Ex.: contador',
-            );
-            final limpo = nome?.trim().replaceAll(RegExp(r'\s+'), '_');
-            if (limpo == null || limpo.isEmpty || !context.mounted) return;
-            novaVariavel.addVariable(limpo);
-            Navigator.pop(context, limpo);
+            final nome = await pedirNovaVariavel(context, novaVariavel);
+            if (nome == null || !context.mounted) return;
+            Navigator.pop(context, nome);
           },
         ),
     ],
   ),
 );
+
+/// Pede o nome de uma variável nova (validado), cria com valor 0 e devolve
+/// o nome; nulo se cancelou.
+Future<String?> pedirNovaVariavel(
+  BuildContext context,
+  LabProgramController c,
+) async {
+  final nome = (await pedirTexto(
+    context,
+    titulo: 'Nova variável',
+    dica: 'Ex.: contador',
+    validar: c.invalidName,
+  ))?.trim();
+  if (nome == null || nome.isEmpty) return null;
+  c.addVariable(nome);
+  return nome;
+}
 
 /// Escolhe um bloco de valor. Trocar uma conta por outra do mesmo tipo
 /// mantém o que já estava nos encaixes.

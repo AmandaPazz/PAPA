@@ -126,7 +126,12 @@ class _LabScreenState extends State<LabScreen> {
           icon: Icons.cloud_off_rounded,
           title: 'Não foi possível abrir o problema.',
           buttonLabel: 'Tentar novamente',
-          onPressed: () => setState(() => _problema = _buscar()),
+          onPressed: () {
+            final problema = _buscar();
+            setState(() {
+              _problema = problema;
+            });
+          },
         )
       : const ProgressSkeleton();
 
@@ -147,7 +152,7 @@ class _LabScreenState extends State<LabScreen> {
             backgroundColor: ProgressStyle.neutral,
             appBar: AppBar(
               backgroundColor: Colors.white,
-              title: Text('Oficina', style: ProgressStyle.title(18)),
+              title: const BetaTitle('Oficina'),
             ),
             body: _carregando(snapshot),
           ),
@@ -159,10 +164,7 @@ class _LabScreenState extends State<LabScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text(
-          widget.scratch ? 'Rascunho' : 'Oficina',
-          style: ProgressStyle.title(18),
-        ),
+        title: BetaTitle(widget.scratch ? 'Rascunho' : 'Oficina'),
         actions: [
           IconButton(
             tooltip: 'Limpar a área',

@@ -100,12 +100,15 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
       if (mounted) setState(() => _situacao = s);
     });
     if (!widget.optimal) {
-      widget.storage.loadProgram(_d.problemId).then((salvo) {
+      Future.wait([
+        widget.storage.loadProgram(_d.problemId),
+        widget.storage.loadVariables(_d.problemId),
+      ]).then((r) {
         if (!mounted) return;
-        if (salvo != null) {
-          _programa.replaceAll(salvo);
-          setState(() => _maquina = _nova());
-        }
+        final (salvo, criadas) = (r[0] as List<LabStmt>?, r[1] as List<String>);
+        _programa.restoreCreated(criadas);
+        if (salvo != null) _programa.replaceAll(salvo);
+        setState(() => _maquina = _nova());
         _programa.addListener(_mudou);
       });
     }
@@ -118,11 +121,27 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
     super.dispose();
   }
 
-  LabMachine _nova() => LabMachine(_d.world(_d.example), _programa.program);
+  /// Máquina no exemplo; as variáveis criadas pelo aluno começam em 0.
+  LabMachine _nova() {
+    final w = _d.world(_d.example);
+    return LabMachine(
+      LabWorld(
+        vectors: w.vectors,
+        variables: {for (final v in _programa.created) v: 0, ...w.variables},
+        markSizes: w.markSizes,
+        lines: w.lines,
+      ),
+      _programa.program,
+    );
+  }
 
   /// Mudou o programa: salva, para de rodar e esquece a última análise.
   void _mudou() {
-    widget.storage.saveProgram(_d.problemId, _programa.program);
+    widget.storage.saveProgram(
+      _d.problemId,
+      _programa.program,
+      _programa.created,
+    );
     _relogio?.cancel();
     setState(() {
       _relogio = null;
@@ -271,10 +290,7 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text(
-          widget.optimal ? 'Solução ótima' : 'Oficina',
-          style: ProgressStyle.title(18),
-        ),
+        title: BetaTitle(widget.optimal ? 'Solução ótima' : 'Oficina'),
         actions: [
           if (!widget.optimal)
             IconButton(
@@ -324,7 +340,10 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
               const SizedBox(height: 18),
               Text('Estruturas (exemplo)', style: ProgressStyle.title(16)),
               const SizedBox(height: 8),
-              LabMachineView(machine: m),
+              LabMachineView(
+                machine: m,
+                variables: widget.optimal ? null : _programa,
+              ),
               const SizedBox(height: 18),
               Text(
                 widget.optimal ? 'Algoritmo ótimo' : 'Seu algoritmo',

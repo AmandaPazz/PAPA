@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:papa/components/bottom_nav_bar.dart';
+import 'package:papa/components/home_loading_view.dart';
 import 'package:papa/components/progress_charts.dart';
 import 'package:papa/components/progress_overview_tab.dart';
 import 'package:papa/components/progress_style.dart';
@@ -19,6 +20,7 @@ import 'package:papa/screens/progress_screen.dart';
 import 'package:papa/services/progress_calculator.dart';
 import 'package:papa/services/progress_signal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Serviço de exemplo que também sabe falhar ou devolver outro perfil.
 class Servico extends ProgressServiceMock {
@@ -26,8 +28,12 @@ class Servico extends ProgressServiceMock {
   bool falharMeta = false;
   ProfileData? outro;
 
+  /// Segura a resposta até completar (para ver o carregamento).
+  Completer<void>? segurar;
+
   @override
   Future<ProfileData> buscarPerfil() async {
+    await segurar?.future;
     if (falhar) throw Exception('sem internet');
     return outro ?? super.buscarPerfil();
   }
@@ -41,6 +47,13 @@ class Servico extends ProgressServiceMock {
 void main() {
   late Servico servico;
   late ProgressController controller;
+
+  // O HomeScreen (aba inicial da barra) cria um AuthService, que lê
+  // Supabase.instance. Endereço fictício: nenhuma chamada sai do teste.
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Supabase.initialize(url: 'https://teste.invalid', publishableKey: 'teste');
+  });
 
   setUp(() {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -103,10 +116,12 @@ void main() {
     final r = controller.summary!;
     expect(find.text('concluído (${r.completedProblems}/18)'), findsOneWidget);
     expect(find.textContaining('de 20 min hoje'), findsOneWidget);
-    expect(find.text('Ponto forte'), findsOneWidget);
-    expect(find.text('A melhorar'), findsOneWidget);
+    expect(find.text('PONTO FORTE'), findsOneWidget);
+    expect(find.text('A MELHORAR'), findsOneWidget);
     expect(
-      find.textContaining(RegExp('usaco|bronze', caseSensitive: false)),
+      find.textContaining(
+        RegExp(r'usaco|(?<!papa )bronze', caseSensitive: false),
+      ),
       findsNothing,
     );
   });
@@ -156,11 +171,11 @@ void main() {
   testWidgets('meta diária: muda, e avisa se não salvar', (tester) async {
     await abrir(tester, ProfileScreen(controller: controller));
     await passar(tester);
+    // A meta é ajustada no slider; soltar nele salva
     Future<void> escolher(int minutos) async {
-      await mostrar(tester, find.text('Editar'));
-      await tester.tap(find.text('Editar'));
-      await passar(tester);
-      await tester.tap(find.text('$minutos min por dia'));
+      final slider = find.byType(Slider);
+      await mostrar(tester, slider);
+      tester.widget<Slider>(slider).onChangeEnd!(minutos.toDouble());
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 600));
     }
@@ -189,13 +204,19 @@ void main() {
     expect(find.byType(ChoiceChip), findsNothing);
 
     final radar = find.byType(AreaRadar);
-    final raciocinio = find.widgetWithText(InkWell, 'Raciocínio');
-    final tecnicas = find.widgetWithText(InkWell, 'Técnicas');
+    final raciocinio = find.widgetWithText(InkWell, 'Dedução Lógica');
+    final tecnicas = find.widgetWithText(
+      InkWell,
+      'Padrões e Regras',
+    );
     int? noRadar() => tester.widget<AreaRadar>(radar).selected;
 
     // Linhas confortáveis de tocar, com acerto ou "Sem notas"
     for (final area in r.byArea) {
-      final linha = find.widgetWithText(InkWell, area.label);
+      final linha = find.widgetWithText(
+        InkWell,
+        ProgressStyle.areaLabel(area.key, area.label),
+      );
       expect(tester.getSize(linha).height, greaterThanOrEqualTo(48));
       expect(
         find.descendant(
@@ -221,7 +242,7 @@ void main() {
     await tester.tap(tecnicas);
     await passar(tester);
     expect(find.text('Ad hoc'), findsNothing);
-    expect(find.text('Ainda não há problemas de Técnicas.'), findsOneWidget);
+    expect(find.text('Ainda não há problemas de Padrões e Regras.'), findsOneWidget);
 
     // Tocar de novo fecha
     await tester.tap(tecnicas);
@@ -424,7 +445,10 @@ void main() {
     final p = controller.summary!.answeredProblems.first;
     await tester.tap(find.text(p.title));
     await passar(tester);
-    expect(find.textContaining('T1 ('), findsOneWidget);
+    expect(
+      find.textContaining(RegExp('1ª tentativa: nota|Evolução: começou')),
+      findsOneWidget,
+    );
     expect(find.textContaining('com maior erro ('), findsOneWidget);
     expect(find.text('Refazer problema agora'), findsOneWidget);
   });
@@ -438,7 +462,7 @@ void main() {
     );
     await abrir(tester, ProgressScreen(controller: controller));
     await passar(tester);
-    await mostrar(tester, find.text('Fácil (0/1)  Sem notas'));
+    await mostrar(tester, find.text('Fácil (0/1)'));
     await tester.tap(find.text('Evolução'));
     await passar(tester);
     expect(
@@ -499,6 +523,41 @@ void main() {
     expect(find.text('6 dias'), findsOneWidget);
   });
 
+  testWidgets('início: carrega a tela inteira, sem piscar "Estudante"', (
+    tester,
+  ) async {
+    servico.segurar = Completer<void>();
+    await abrir(
+      tester,
+      MainScreen(controller: controller),
+      tamanho: const Size(520, 700),
+    );
+    await passar(tester);
+    expect(find.byType(HomeLoadingView), findsOneWidget);
+    expect(find.textContaining('Estudante'), findsNothing);
+    expect(find.text('Seu progresso'), findsNothing);
+
+    servico.segurar!.complete();
+    await passar(tester);
+    expect(find.byType(HomeLoadingView), findsNothing);
+    expect(find.text('Oi, ana.exemplo!'), findsOneWidget);
+    expect(find.text('Seu progresso'), findsOneWidget);
+  });
+
+  testWidgets('início: nunca mostra USACO (nome de terceiro)', (tester) async {
+    await abrir(
+      tester,
+      MainScreen(controller: controller),
+      tamanho: const Size(520, 700),
+    );
+    await passar(tester);
+    expect(
+      find.textContaining(RegExp('usaco', caseSensitive: false)),
+      findsNothing,
+    );
+    expect(find.text('PAPA Bronze'), findsOneWidget);
+  });
+
   testWidgets('barra flutuante troca de aba e mantém o estado', (tester) async {
     // Mais largo que um celular: a fonte do teste é larga demais para o home
     await abrir(
@@ -507,7 +566,8 @@ void main() {
       tamanho: const Size(520, 700),
     );
     await passar(tester);
-    expect(controller.profile, isNull); // o perfil só carrega ao ser visitado
+    // O início já mostra o progresso, então o perfil carrega na abertura
+    expect(controller.profile, isNotNull);
 
     await tester.tap(barra(tester, 'Perfil'));
     await passar(tester);
@@ -571,8 +631,8 @@ void main() {
         texto: texto,
       );
       await passar(tester);
-      await mostrar(tester, find.widgetWithText(InkWell, 'Raciocínio'));
-      await tester.tap(find.widgetWithText(InkWell, 'Raciocínio'));
+      await mostrar(tester, find.widgetWithText(InkWell, 'Dedução Lógica'));
+      await tester.tap(find.widgetWithText(InkWell, 'Dedução Lógica'));
       await passar(tester);
       await tester.tap(find.text('Evolução'));
       await passar(tester);

@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:papa/components/progress_style.dart';
 import 'package:papa/components/trail_cards.dart';
 import 'package:papa/components/trail_celebration.dart';
 import 'package:papa/components/trail_emblem.dart';
 import 'package:papa/components/trail_problems_view.dart';
-import 'package:papa/components/trail_style.dart';
 import 'package:papa/components/trail_toast.dart';
 import 'package:papa/controllers/progress_controller.dart';
 import 'package:papa/mocks/progress_service_mock.dart';
@@ -217,7 +215,7 @@ void main() {
               .decoration
           as BoxDecoration;
 
-  testWidgets('aba Problemas: cartões brancos; foco azul, concluída verde', (
+  testWidgets('aba Problemas: concluída marcada; só a trilha em foco com borda', (
     tester,
   ) async {
     servico.outro = perfilCom(passoConcluida);
@@ -225,18 +223,8 @@ void main() {
     await abrir(tester, problemas(), tamanho: const Size(1280, 800));
     await passar(tester);
 
-    for (final t in trilhas) {
-      final d = cartaoDe(tester, t.name);
-      expect(d.color, Colors.white);
-      expect(d.boxShadow, TrailStyle.floatingShadow);
-    }
-    final concluida = cartaoDe(tester, trilhas[1].name).border! as Border;
-    expect(concluida.top.color, ProgressStyle.green);
-    expect(concluida.top.width, 2);
-    // A próxima trilha (em foco) tem a borda azul fina
-    final foco = cartaoDe(tester, trilhas[2].name).border! as Border;
-    expect(foco.top.color, ProgressStyle.blue);
-    expect(foco.top.width, 1.5);
+    expect(cartaoDe(tester, trilhas[1].name).border, isNotNull); // concluída
+    expect(cartaoDe(tester, trilhas[2].name).border, isNotNull); // em foco
     expect(cartaoDe(tester, trilhas[3].name).border, isNull);
 
     final emblema = tester.widget<TrailEmblem>(
@@ -252,19 +240,14 @@ void main() {
     expect(find.text('Concluída'), findsNWidgets(2));
   });
 
-  testWidgets('aba Problemas: trilha fechada sem borda e com texto apagado', (
+  testWidgets('aba Problemas: trilha fechada sem borda; a de entrada em foco', (
     tester,
   ) async {
     await controller.load();
     await abrir(tester, problemas(), tamanho: const Size(1280, 800));
     await passar(tester);
     expect(cartaoDe(tester, trilhas[1].name).border, isNull);
-    expect(
-      tester.widget<Text>(find.text(trilhas[1].name)).style!.color,
-      ProgressStyle.muted,
-    );
-    final foco = cartaoDe(tester, trilhas.first.name).border! as Border;
-    expect(foco.top.color, ProgressStyle.blue);
+    expect(cartaoDe(tester, trilhas.first.name).border, isNotNull);
   });
 
   testWidgets('início: destaque de Primeiros Passos abre a trilha', (

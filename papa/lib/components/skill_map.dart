@@ -4,8 +4,7 @@ import '../models/progress_summary.dart';
 import 'progress_charts.dart';
 import 'progress_style.dart';
 
-/// Radar das áreas e, abaixo, a lista que abre os tópicos de cada uma (uma
-/// aberta por vez). Tocar no radar abre a linha da área: é só um atalho.
+/// Radar das áreas e lista expansível de tópicos de raciocínio lógico.
 class SkillMap extends StatefulWidget {
   final ProgressSummary summary;
 
@@ -17,8 +16,6 @@ class SkillMap extends StatefulWidget {
 
 class _SkillMapState extends State<SkillMap> {
   int? _aberta;
-
-  // Para rolar até a linha aberta pelo radar
   final Map<int, GlobalKey> _chaves = {};
 
   void _alternar(int i) => setState(() => _aberta = _aberta == i ? null : i);
@@ -28,7 +25,6 @@ class _SkillMapState extends State<SkillMap> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _mostrar(i));
   }
 
-  /// Rola só o necessário para a linha aparecer inteira.
   void _mostrar(int i) {
     final linha = _chaves[i]?.currentContext;
     if (linha == null) return;
@@ -52,9 +48,9 @@ class _SkillMapState extends State<SkillMap> {
           onSelect: _abrirPeloRadar,
           trigger: widget.summary,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         for (final (i, area) in areas.indexed) ...[
-          if (i > 0) const Divider(height: 9, color: ProgressStyle.border),
+          if (i > 0) const Divider(height: 12, color: ProgressStyle.border),
           _LinhaArea(
             key: _chaves.putIfAbsent(i, GlobalKey.new),
             area: area,
@@ -68,12 +64,10 @@ class _SkillMapState extends State<SkillMap> {
   }
 }
 
-Duration _duracao(BuildContext context) => Duration(
-  // AnimatedSize precisa de ao menos 1 ms
-  milliseconds: MediaQuery.disableAnimationsOf(context) ? 1 : 250,
-);
+Duration _duracao(BuildContext context) =>
+    Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 1 : 250);
 
-/// Uma área da lista, com os tópicos logo abaixo quando aberta.
+/// Uma área de raciocínio lógico, com os tópicos logo abaixo quando aberta.
 class _LinhaArea extends StatelessWidget {
   final SkillArea area;
   final bool aberta;
@@ -90,6 +84,9 @@ class _LinhaArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final nomeAmigavel = ProgressStyle.areaLabel(area.key, area.label);
+    final corArea = ProgressStyle.area(area.key);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -99,30 +96,33 @@ class _LinhaArea extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(12),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _Acerto(
-                      label: area.label,
-                      attempted: area.attempted,
-                      accuracy: area.accuracy,
-                      trigger: trigger,
-                      color: ProgressStyle.area(area.key),
-                      highlighted: aberta,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _Acerto(
+                        label: nomeAmigavel,
+                        attempted: area.attempted,
+                        accuracy: area.accuracy,
+                        trigger: trigger,
+                        color: corArea,
+                        highlighted: aberta,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  AnimatedRotation(
-                    turns: aberta ? 0.5 : 0,
-                    duration: _duracao(context),
-                    child: const Icon(
-                      Icons.expand_more_rounded,
-                      color: ProgressStyle.muted,
+                    const SizedBox(width: 8),
+                    AnimatedRotation(
+                      turns: aberta ? 0.5 : 0,
+                      duration: _duracao(context),
+                      child: const Icon(
+                        Icons.expand_more_rounded,
+                        color: ProgressStyle.muted,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -132,9 +132,14 @@ class _LinhaArea extends StatelessWidget {
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           child: aberta
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 32, 12),
-                  child: _topicos(),
+              ? Container(
+                  margin: const EdgeInsets.only(top: 6, bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: ProgressStyle.neutral,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: _topicos(nomeAmigavel),
                 )
               : const SizedBox(width: double.infinity),
         ),
@@ -142,16 +147,16 @@ class _LinhaArea extends StatelessWidget {
     );
   }
 
-  Widget _topicos() {
+  Widget _topicos(String nomeAmigavel) {
     if (area.topics.isEmpty) {
       return Text(
-        'Ainda não há problemas de ${area.label}.',
+        'Ainda não há problemas de $nomeAmigavel.',
         style: ProgressStyle.text(13),
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
+      spacing: 12,
       children: [
         for (final (i, t) in area.topics.indexed)
           _Acerto(
@@ -166,15 +171,12 @@ class _LinhaArea extends StatelessWidget {
   }
 }
 
-/// Nome, taxa de acerto (ou "Sem notas") e barra fina.
 class _Acerto extends StatelessWidget {
   final String label;
   final int attempted;
   final double accuracy;
   final Object? trigger;
   final Color color;
-
-  /// Escreve o nome na cor da barra (linha aberta).
   final bool highlighted;
 
   const _Acerto({
@@ -192,7 +194,6 @@ class _Acerto extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Com letras grandes, o valor desce para a linha de baixo
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           spacing: 12,
@@ -200,15 +201,15 @@ class _Acerto extends StatelessWidget {
             Text(
               label,
               style: ProgressStyle.strong(
-                14,
+                13.5,
                 highlighted ? color : ProgressStyle.dark,
               ),
             ),
             Text(
               attempted == 0 ? 'Sem notas' : formatarPorcentagem(accuracy),
               style: attempted == 0
-                  ? ProgressStyle.text(13)
-                  : ProgressStyle.strong(14),
+                  ? ProgressStyle.text(12.5)
+                  : ProgressStyle.strong(13.5, ProgressStyle.dark),
             ),
           ],
         ),

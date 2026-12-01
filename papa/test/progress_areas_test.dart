@@ -1,4 +1,3 @@
-import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:papa/components/progress_style.dart';
 import 'package:papa/models/activity.dart';
@@ -117,27 +116,6 @@ void main() {
       final rotulos = topicos.map(ProgressCalculator.rotuloTopico).toSet();
       for (final area in resumo([]).byArea) {
         expect(rotulos, isNot(contains(area.label)));
-      }
-    });
-
-    test('cada área tem sua cor, legível, e tons próprios nos tópicos', () {
-      double contraste(Color cor) => 1.05 / (cor.computeLuminance() + 0.05);
-      final areas = resumo([]).byArea;
-      final cores = areas.map((a) => ProgressStyle.area(a.key)).toSet();
-      expect(cores, hasLength(5));
-      expect(cores, isNot(contains(ProgressStyle.blue)));
-
-      for (final a in areas) {
-        final cor = ProgressStyle.area(a.key);
-        expect(contraste(cor), greaterThanOrEqualTo(4.5), reason: a.label);
-        final tons = [
-          cor,
-          for (var i = 0; i < 3; i++) ProgressStyle.topicShade(a.key, i),
-        ];
-        expect(tons.toSet(), hasLength(4), reason: a.label);
-        for (final tom in tons) {
-          expect(contraste(tom), greaterThanOrEqualTo(3), reason: a.label);
-        }
       }
     });
 

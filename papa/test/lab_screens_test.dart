@@ -127,6 +127,27 @@ void main() {
       expect(((await salvos()).single as VectorBlock).values, ['3', '1', '4']);
     });
 
+    testWidgets('vetor: a mesma fonte em todas as células', (tester) async {
+      double? fonte(String v) =>
+          tester.widget<Text>(find.text(v)).style?.fontSize;
+      await abrir(
+        tester,
+        Scaffold(
+          body: LabVectorView(
+            block: VectorBlock(
+              id: 'v',
+              title: 'v',
+              values: ['7', 'paralelepípedo', 'casa'],
+            ),
+            onChanged: () {},
+          ),
+        ),
+      );
+      expect(fonte('paralelepípedo'), lessThan(15));
+      expect(fonte('7'), fonte('paralelepípedo'));
+      expect(fonte('casa'), fonte('paralelepípedo'));
+    });
+
     testWidgets('tabela: editar cabeçalho e célula, mais linhas', (
       tester,
     ) async {
@@ -340,9 +361,55 @@ void main() {
       expect(find.text('Novo'), findsOneWidget);
       expect(find.text('Resolvido'), findsOneWidget);
       expect(find.text('Em andamento'), findsOneWidget);
+      expect(find.text('Beta'), findsOneWidget);
+      expect(
+        find.text(
+          'Funcionalidade em teste: seu progresso aqui fica salvo só neste '
+          'aparelho.',
+        ),
+        findsOneWidget,
+      );
       final y15 = tester.getTopLeft(find.text('15. Problema 15')).dy;
       final y1 = tester.getTopLeft(find.text('1. Problema 1')).dy;
       expect(y15, lessThan(y1));
+    });
+
+    testWidgets('voltar de um desafio atualiza a situação sem erro', (
+      tester,
+    ) async {
+      await abrir(tester, LabHomeScreen(loadProblems: todos));
+      expect(find.text('Novo'), findsNWidgets(3));
+      await tester.tap(find.text('17. Problema 17'));
+      await tester.pumpAndSettle();
+      await const LabStorage().saveChallenge(
+        17,
+        const LabChallengeStats(solved: true, attempts: 1),
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      // Antes, o setState recebia um Future e dava erro aqui
+      expect(tester.takeException(), isNull);
+      expect(find.text('Resolvido'), findsOneWidget);
+    });
+
+    testWidgets('erro ao carregar: tentar de novo recarrega a lista', (
+      tester,
+    ) async {
+      var falhar = true;
+      await abrir(
+        tester,
+        LabHomeScreen(
+          loadProblems: () async {
+            if (falhar) throw Exception('sem internet');
+            return todos();
+          },
+        ),
+      );
+      falhar = false;
+      await tester.tap(find.text('Tentar novamente'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('1. Problema 1'), findsOneWidget);
     });
   });
 
@@ -375,6 +442,7 @@ void main() {
     testWidgets('cartão da Oficina abre o início', (tester) async {
       await abrir(tester, const Scaffold(body: LabEntryCard()));
       expect(find.text('3 desafios'), findsOneWidget);
+      expect(find.text('Beta'), findsOneWidget);
     });
   });
 
@@ -427,6 +495,40 @@ void main() {
         expect(find.textContaining('USACO'), findsNothing);
       });
     }
+
+    testWidgets('+ variável: valida, começa em 0, renomeia e apaga', (
+      tester,
+    ) async {
+      await abrir(tester, desafio(17));
+      final botao = find.text('variável');
+      await rolarAte(tester, botao);
+      await tester.tap(botao);
+      await tester.pumpAndSettle();
+      await responder(tester, '1x');
+      expect(find.textContaining('sem começar com número'), findsOneWidget);
+      await responder(tester, 'total');
+      expect(find.text('Já existe algo com esse nome.'), findsOneWidget);
+      await responder(tester, 'contador');
+      expect(find.bySemanticsLabel('contador vale 0'), findsOneWidget);
+      expect(await const LabStorage().loadVariables(17), ['contador']);
+
+      final chip = find.bySemanticsLabel('contador vale 0');
+      await rolarAte(tester, chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Renomear'));
+      await tester.pumpAndSettle();
+      await responder(tester, 'soma');
+      expect(find.bySemanticsLabel('soma vale 0'), findsOneWidget);
+      expect(await const LabStorage().loadVariables(17), ['soma']);
+
+      await tester.tap(find.bySemanticsLabel('soma vale 0'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apagar'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('soma vale 0'), findsNothing);
+      expect(await const LabStorage().loadVariables(17), isEmpty);
+    });
 
     testWidgets('montar um programa pequeno, rodar e analisar', (tester) async {
       await abrir(tester, desafio(17));
@@ -681,15 +783,18 @@ void main() {
       expect(
         find.text(
           'Em n = 100: ${total('Seu algoritmo', lento)} · '
-          '${total('Solução ótima', otima)}',
+          '${total('Solução ótima', otima)} · ≈ '
+          '${(lento.last.operations / otima.last.operations).round()}x mais',
           skipOffstage: false,
         ),
         findsOneWidget,
       );
       expect(
-        find.textContaining('Solução ótima (ampliada ', skipOffstage: false),
+        find.text(LabChartModel.slowNote, skipOffstage: false),
         findsOneWidget,
       );
+      expect(find.textContaining('ampliad', skipOffstage: false), findsNothing);
+      expect(find.textContaining('%', skipOffstage: false), findsNothing);
       LabChartModel grafico() => tester
           .widget<LabComplexityChart>(
             find.byType(LabComplexityChart, skipOffstage: false),
@@ -713,17 +818,16 @@ void main() {
         find.text('Em n = 100: ${total('Solução ótima', otima)}'),
         findsOneWidget,
       );
-      // Mesma forma: a curva ótima, relativa ao canto, é igual nos dois
+      // Os mesmos números reais nos dois: curva ótima e referências
       final naSolucao = grafico();
-      expect(naSolucao.curves.single.legend, 'Solução ótima');
-      final aqui = naSolucao.curves.single.drawn;
-      final la = naAnalise.curves.last.drawn;
-      expect(aqui.length, la.length);
-      for (final (i, (n, y)) in aqui.indexed) {
-        expect(n, la[i].$1);
-        expect(y / naSolucao.peak, closeTo(la[i].$2 / naAnalise.peak, 1e-9));
-      }
+      expect(naSolucao.curves.single.name, 'Solução ótima');
+      expect(naSolucao.curves.single.drawn, naAnalise.curves.last.drawn);
       expect(naSolucao.references, naAnalise.references);
+      expect(
+        (naSolucao.startN, naSolucao.startOps),
+        (naAnalise.startN, naAnalise.startOps),
+      );
+      expect(find.text(LabChartModel.slowNote), findsNothing);
     });
 
     testWidgets('variável do laço: mesma cor nos encaixes e seta no vetor', (

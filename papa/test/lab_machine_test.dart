@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:papa/components/lab_complexity_chart.dart';
 import 'package:papa/components/lab_dev_presets.dart';
@@ -409,6 +411,41 @@ void main() {
     });
   });
 
+  group('variáveis criadas pelo aluno', () {
+    test('nome validado; renomear troca nos blocos; apagar só sem uso', () {
+      final c = LabProgramController(const LifeguardsChallenge());
+      expect(c.invalidName(''), isNotNull);
+      expect(c.invalidName('1x'), isNotNull);
+      expect(c.invalidName('dois nomes'), isNotNull);
+      for (final ocupado in ['total', 'i', 'j', 'inicio', 'hora']) {
+        expect(c.invalidName(ocupado), isNotNull, reason: ocupado);
+      }
+      expect(c.invalidName('contador'), isNull);
+
+      c.addVariable('contador');
+      expect(c.variables, contains('contador'));
+      expect(c.invalidName('contador'), isNotNull);
+      expect(c.invalidName('contador', renaming: 'contador'), isNull);
+
+      c.program.add(
+        AssignStmt('a', LabAssign.add, 'contador', const VarExpr('contador')),
+      );
+      expect(c.inUse('contador'), isTrue);
+      c.renameVariable('contador', 'soma');
+      final a = c.program.single as AssignStmt;
+      expect(a.varName, 'soma');
+      expect((a.expr! as VarExpr).name, 'soma');
+      expect(c.created, ['soma']);
+
+      c.removeVariable('soma'); // em uso: fica
+      expect(c.created, ['soma']);
+      c.replaceAll([]);
+      c.removeVariable('soma');
+      expect(c.created, isEmpty);
+      c.dispose();
+    });
+  });
+
   group('variáveis de laço', () {
     test('nomes padrão de cada bloco seguem a paleta do desafio', () {
       final c = LabProgramController(const WordsChallenge());
@@ -501,59 +538,63 @@ void main() {
         final lento = medir(d, labSlowPresets[d.problemId]!())!;
 
         void confere(LabChartModel m) {
-          // x de 0 ao maior n; y de 0 até um pouco acima do canto
+          // x de 0 ao maior n; y de 0 até um pouco acima da maior medida
           expect(m.nMax, d.scalingSizes.last);
           expect((m.xTicks.first, m.xTicks.last), (0, m.nMax));
           expect(m.yTicks.first, 0);
           expect(m.top, greaterThanOrEqualTo(m.peak));
           expect(m.top, lessThanOrEqualTo(m.peak * 1.6));
-          // Toda curva sai da origem e termina no canto de cima à direita
+          // Curvas em escala real, sem ampliação
           for (final c in m.curves) {
-            expect(c.drawn.first, (0, 0.0));
-            expect(c.drawn.last.$1, m.nMax);
-            expect(c.drawn.last.$2, closeTo(m.peak, 1e-6));
+            for (final (i, (n, y)) in c.drawn.indexed) {
+              expect(n, c.measured[i].n);
+              expect(y, c.measured[i].operations);
+            }
           }
-          // E as referências também
+          // Referências saem do 1º ponto da ótima: 10× e 100× em n = 100
+          final inicio = otima.first;
+          expect((m.startN, m.startOps), (inicio.n, inicio.operations));
+          expect(m.reference(1, m.nMax), closeTo(10 * m.startOps, 1e-6));
+          expect(m.reference(2, m.nMax), closeTo(100 * m.startOps, 1e-6));
+          // A que passa do topo é cortada exatamente nele
           for (final e in m.references) {
-            expect(m.reference(e, 0), 0);
-            expect(m.reference(e, m.nMax), closeTo(m.peak, 1e-6));
+            final saida = m.exitN(e);
+            if (saida == null) {
+              expect(m.reference(e, m.nMax), lessThanOrEqualTo(m.top));
+            } else {
+              expect(m.reference(e, saida), closeTo(m.top, 1e-6));
+            }
           }
         }
 
-        // Solução ótima sozinha, em escala real
+        // Solução ótima sozinha
         final so = LabChartModel.of(otima);
         confere(so);
-        expect(so.curves.single.factor, 1);
-        expect(so.curves.single.legend, 'Solução ótima');
+        expect(so.curves.single.name, 'Solução ótima');
+        expect(so.peak, otima.map((p) => p.operations).reduce(math.max));
+        expect(so.showsSlowNote, isFalse);
         expect(
           so.totals,
           'Solução ótima: ${milhares(otima.last.operations)} operações',
         );
 
-        // Análise de um aluno mais lento: o aluno em escala real e a ótima
-        // ampliada até o mesmo canto, com a mesma forma de antes
+        // Análise de um aluno mais lento: o eixo vai até o aluno e a ótima
+        // fica embaixo, com os mesmos números de antes
         final an = LabChartModel.of(otima, lento);
         confere(an);
-        final fator = lento.last.operations / otima.last.operations;
         expect(an.peak, lento.last.operations);
-        expect(an.curves.first.factor, 1);
-        expect(an.curves.last.factor, closeTo(fator, 1e-9));
-        expect(an.curves.last.legend, startsWith('Solução ótima (ampliada '));
-        expect(
-          an.curves.last.legend,
-          endsWith('do trabalho do seu algoritmo)'),
-        );
-        for (final (i, (n, y)) in an.curves.last.drawn.indexed) {
-          final (n2, y2) = so.curves.single.drawn[i];
-          expect(n, n2);
-          expect(y / an.peak, closeTo(y2 / so.peak, 1e-9));
-        }
+        expect(an.curves.last.drawn, so.curves.single.drawn);
         expect(an.references.take(2), [1, 2]);
+        final razao = lento.last.operations / otima.last.operations;
+        expect(an.showsSlowNote, razao >= 3);
         expect(
           an.totals,
-          'Seu algoritmo: ${milhares(lento.last.operations)} operações · '
-          'Solução ótima: ${milhares(otima.last.operations)} operações',
+          startsWith(
+            'Seu algoritmo: ${milhares(lento.last.operations)} operações · '
+            'Solução ótima: ${milhares(otima.last.operations)} operações · ≈ ',
+          ),
         );
+        expect(an.totals, endsWith('x mais'));
 
         // Nomes padrão: guardar/somar na variável principal do mundo, que não
         // é laço nem seta; laços i/j/k; seta livre
@@ -581,50 +622,59 @@ void main() {
     }
   });
 
-  group('gráfico: ampliação e legenda', () {
+  group('gráfico: escala real e referências', () {
     List<LabComplexityPoint> curva(num Function(int n) f) => [
       for (var n = 10; n <= 100; n += 10) LabComplexityPoint(n, f(n).round()),
     ];
 
-    test('ótima 30× menor: ampliada 30×, faz só 3%', () {
+    test('aluno 30× mais lento: totais com a razão e a frase da ótima', () {
       final m = LabChartModel.of(
         curva((n) => 7 * n),
         curva((n) => 2.1 * n * n),
       );
       expect(m.peak, 21000);
-      expect(m.curves.first.legend, 'Seu algoritmo');
-      expect(
-        m.curves.last.legend,
-        'Solução ótima (ampliada 30×: faz só 3% do trabalho do seu algoritmo)',
-      );
+      expect(m.curves.map((c) => c.name), ['Seu algoritmo', 'Solução ótima']);
       expect(
         m.totals,
-        'Seu algoritmo: 21.000 operações · Solução ótima: 700 operações',
+        'Seu algoritmo: 21.000 operações · Solução ótima: 700 operações · '
+        '≈ 30x mais',
       );
+      expect(m.showsSlowNote, isTrue);
+      // Referências a partir de (10, 70): O(n) chega a 700, O(n²) a 7.000
+      expect(m.reference(1, 100), closeTo(700, 1e-9));
+      expect(m.reference(2, 100), closeTo(7000, 1e-9));
+      expect(m.exitN(1), isNull);
+      expect(m.exitN(2), isNull);
     });
 
-    test('aluno mais rápido: o aluno é que é ampliado', () {
-      final m = LabChartModel.of(curva((n) => 8 * n), curva((n) => 4 * n));
-      expect(m.peak, 800);
-      expect(
-        m.curves.first.legend,
-        'Seu algoritmo (ampliado 2,0×: faz só 50% do trabalho da solução ótima)',
-      );
-      expect(m.curves.last.legend, 'Solução ótima');
+    test('só a ótima O(n): O(n²) passa do topo e é cortada', () {
+      final m = LabChartModel.of(curva((n) => 7 * n));
+      expect(m.top, greaterThanOrEqualTo(700));
+      expect(m.exitN(1), isNull);
+      final saida = m.exitN(2)!;
+      expect(saida, greaterThan(10));
+      expect(saida, lessThan(100));
+      expect(m.reference(2, saida), closeTo(m.top, 1e-6));
     });
 
-    test('abaixo de 1,2× não há rótulo de ampliação', () {
+    test('razão pequena: sem "≈" e sem a frase', () {
       final m = LabChartModel.of(curva((n) => 10 * n), curva((n) => 11 * n));
-      expect(m.curves.last.factor, closeTo(1.1, 1e-9));
-      expect(m.curves.map((c) => c.legend), ['Seu algoritmo', 'Solução ótima']);
+      expect(m.totals, isNot(contains('≈')));
+      expect(m.showsSlowNote, isFalse);
+      final pouco = LabChartModel.of(
+        curva((n) => 10 * n),
+        curva((n) => 25 * n),
+      );
+      expect(pouco.totals, endsWith('≈ 2,5x mais'));
+      expect(pouco.showsSlowNote, isFalse);
     });
 
-    test('nota de desvio só quando a curva se afasta da referência', () {
+    test('nota de desvio só quando a ótima se afasta da referência', () {
       // Reta exata: em cima da referência O(n)
       expect(LabChartModel.of(curva((n) => 7 * n)).deviates, isFalse);
-      // Reta com custo fixo no começo: fica acima da diagonal
+      // Reta com custo fixo no começo: cresce menos que 10×
       expect(LabChartModel.of(curva((n) => 50 + 7 * n)).deviates, isTrue);
-      // Parábola exata (aluno) e reta exata (ótima ampliada): sem nota
+      // O aluno não entra na conta: a ótima continua exata
       expect(
         LabChartModel.of(curva((n) => 7 * n), curva((n) => 2 * n * n)).deviates,
         isFalse,
@@ -648,11 +698,6 @@ void main() {
         ).references,
         [1, 2, 3],
       );
-    });
-
-    test('menos de 1% quando a ampliação passa de 100×', () {
-      final m = LabChartModel.of(curva((n) => n), curva((n) => n * n * n));
-      expect(m.curves.last.legend, contains('faz só menos de 1% do trabalho'));
     });
   });
 

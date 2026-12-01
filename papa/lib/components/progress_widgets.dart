@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'progress_style.dart';
 import 'info_sheet.dart';
+import 'progress_style.dart';
 import 'reveal.dart';
 
 /// Página rolável com puxar para atualizar. Os filhos surgem em cascata.
@@ -19,14 +19,14 @@ class ProgressPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return RefreshIndicator(
       onRefresh: onRefresh,
+      color: ProgressStyle.blue,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        // O padding inferior já inclui a barra de navegação flutuante
         padding: EdgeInsets.fromLTRB(
           20,
           16,
           20,
-          24 + MediaQuery.paddingOf(context).bottom,
+          100 + MediaQuery.paddingOf(context).bottom,
         ),
         child: Center(
           child: ConstrainedBox(
@@ -36,7 +36,6 @@ class ProgressPage extends StatelessWidget {
               children: [
                 for (final (i, filho) in children.indexed)
                   Padding(
-                    // Com chave, o estado acompanha o cartão se a ordem mudar
                     key: filho.key,
                     padding: const EdgeInsets.only(bottom: 16),
                     child: RevealCard(index: i, child: filho),
@@ -50,12 +49,10 @@ class ProgressPage extends StatelessWidget {
   }
 }
 
-/// Cartão branco com borda, título opcional e ação à direita do título.
+/// Cartão branco com borda Ice Blue (#EAF0FF), título e ação à direita.
 class ProgressCard extends StatelessWidget {
   final String? title;
   final Widget? trailing;
-
-  /// Explicação aberta pelo "i" ao lado do título.
   final List<String>? info;
   final Widget child;
 
@@ -73,10 +70,9 @@ class ProgressCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: ProgressStyle.border, width: 1.2),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: ProgressStyle.border, width: 1.8),
       ),
-      // Dá superfície de toque (ripple) aos botões de dentro do cartão
       child: Material(
         type: MaterialType.transparency,
         child: Column(
@@ -96,10 +92,19 @@ class ProgressCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  ?trailing,
+                  if (trailing != null)
+                    // Só encolhe em tela estreita ou texto grande
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: trailing,
+                      ),
+                    ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
             ],
             child,
           ],
@@ -109,16 +114,15 @@ class ProgressCard extends StatelessWidget {
   }
 }
 
-/// Cartão pequeno: ícone, número que conta e legenda. Tocar explica o número.
+/// Cartão pequeno de métrica: branco com borda #EAF0FF e cor personalizada por métrica.
 class StatTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final double value;
   final String Function(double) format;
   final Object? trigger;
-
-  /// Explicação do número.
   final List<String> info;
+  final Color? valueColor;
 
   const StatTile({
     super.key,
@@ -128,45 +132,67 @@ class StatTile extends StatelessWidget {
     required this.format,
     required this.trigger,
     required this.info,
+    this.valueColor,
   });
+
+  bool get _isOfensiva => label.toLowerCase().contains('ofensiva');
 
   @override
   Widget build(BuildContext context) {
-    // O cartão inteiro é a área de toque; o "i" só indica que há explicação
+    final corDestaque =
+        valueColor ?? (_isOfensiva ? ProgressStyle.orange : ProgressStyle.blue);
+
     return Semantics(
       button: true,
       hint: 'Entenda este número',
-      child: Material(
-        color: ProgressStyle.softBlue,
-        borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: _isOfensiva ? ProgressStyle.softOrange : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: _isOfensiva ? Colors.transparent : ProgressStyle.border,
+            width: 1.8,
+          ),
+        ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => showInfoSheet(context, label, info),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(icon, size: 20, color: ProgressStyle.blue),
-                const SizedBox(height: 8),
-                CountUp(
-                  value: value,
-                  trigger: trigger,
-                  format: format,
-                  style: ProgressStyle.title(18),
-                ),
-                Row(
-                  children: [
-                    Flexible(child: Text(label, style: ProgressStyle.text(12))),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.info_outline_rounded,
-                      size: 14,
-                      color: ProgressStyle.muted,
-                    ),
-                  ],
-                ),
-              ],
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () => showInfoSheet(context, label, info),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Icon(icon, size: 19, color: corDestaque),
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 14,
+                        color: _isOfensiva
+                            ? ProgressStyle.orange.withValues(alpha: 0.7)
+                            : ProgressStyle.muted,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  CountUp(
+                    value: value,
+                    trigger: trigger,
+                    format: format,
+                    style: ProgressStyle.title(18, corDestaque),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    style: _isOfensiva
+                        ? ProgressStyle.strong(12, ProgressStyle.orange)
+                        : ProgressStyle.text(12),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -205,15 +231,14 @@ class PillLabel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         text,
-        // Escurece a cor para o texto ter contraste sobre o fundo claro
         style: ProgressStyle.strong(
           11.5,
-          Color.lerp(color, ProgressStyle.dark, 0.35)!,
+          Color.lerp(color, ProgressStyle.dark, 0.25)!,
         ),
       ),
     );
@@ -280,6 +305,7 @@ final progressButtonStyle = FilledButton.styleFrom(
   backgroundColor: ProgressStyle.blue,
   foregroundColor: Colors.white,
   minimumSize: const Size(48, 48),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
 );
 
 /// Blocos cinza pulsando enquanto a primeira carga não termina.
@@ -332,7 +358,7 @@ class _ProgressSkeletonState extends State<ProgressSkeleton>
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
                     color: ProgressStyle.border,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                 ),
             ],

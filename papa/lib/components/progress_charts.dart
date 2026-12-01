@@ -28,14 +28,13 @@ class SemicircleProgress extends StatelessWidget {
       duration: const Duration(milliseconds: 1200),
       builder: (_, t) => Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 260),
+          constraints: const BoxConstraints(maxWidth: 240),
           child: AspectRatio(
-            aspectRatio: 1.75,
+            aspectRatio: 1.85,
             child: CustomPaint(
               painter: _ArcoPainter(value * t),
               child: Align(
-                alignment: const Alignment(0, 0.9),
-                // Com letras grandes, o texto encolhe para caber no arco
+                alignment: const Alignment(0, 0.92),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: builder(value * t),
@@ -56,7 +55,7 @@ class _ArcoPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const espessura = 18.0;
+    const espessura = 16.0;
     final raio = math.min(size.width / 2, size.height) - espessura / 2;
     final area = Rect.fromCircle(
       center: Offset(size.width / 2, size.height - espessura / 2),
@@ -67,13 +66,8 @@ class _ArcoPainter extends CustomPainter {
       ..strokeWidth = espessura
       ..strokeCap = StrokeCap.round;
 
-    canvas.drawArc(
-      area,
-      math.pi,
-      math.pi,
-      false,
-      pincel..color = ProgressStyle.softBlue,
-    );
+    // Trilho branco para contrastar com o card Ice Blue (#EAF0FF)
+    canvas.drawArc(area, math.pi, math.pi, false, pincel..color = Colors.white);
     if (valor > 0) {
       canvas.drawArc(
         area,
@@ -106,7 +100,6 @@ class AnimatedBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // O texto ao lado já diz o valor: a barra não precisa ser lida em voz alta
     return ExcludeSemantics(
       child: Reveal(
         trigger: trigger,
@@ -116,7 +109,7 @@ class AnimatedBar extends StatelessWidget {
             value: value.clamp(0, 1) * t,
             minHeight: height,
             color: color,
-            backgroundColor: ProgressStyle.neutral,
+            backgroundColor: ProgressStyle.softBlue,
           ),
         ),
       ),
@@ -124,8 +117,7 @@ class AnimatedBar extends StatelessWidget {
   }
 }
 
-/// Radar da taxa de acerto por área. Áreas sem notas ficam com o rótulo apagado. Tocar perto de um
-/// vértice ou rótulo chama [onSelect]: é um atalho para a lista de áreas.
+/// Radar da taxa de acerto por área de raciocínio lógico.
 class AreaRadar extends StatelessWidget {
   final List<SkillArea> areas;
   final int? selected;
@@ -140,7 +132,6 @@ class AreaRadar extends StatelessWidget {
     required this.trigger,
   });
 
-  /// Área mais próxima do toque; nula se tocou bem no centro.
   int? _areaEm(Offset toque, Size tamanho) {
     final d = toque - tamanho.center(Offset.zero);
     if (d.distance < 12) return null;
@@ -153,7 +144,6 @@ class AreaRadar extends StatelessWidget {
   Widget build(BuildContext context) {
     final escala = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
 
-    // A lista abaixo do radar oferece as mesmas áreas ao leitor de tela
     return ExcludeSemantics(
       child: AspectRatio(
         aspectRatio: 1.25,
@@ -189,7 +179,7 @@ class _RadarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final centro = size.center(Offset.zero);
-    final raio = math.min(size.width, size.height) / 2 - 34;
+    final raio = math.min(size.width, size.height) / 2 - 36;
 
     Offset ponto(int i, double distancia) {
       final angulo = -math.pi / 2 + 2 * math.pi * i / areas.length;
@@ -217,7 +207,7 @@ class _RadarPainter extends CustomPainter {
     final forma = poligono((i) => areas[i].accuracy * t);
     canvas.drawPath(
       forma,
-      Paint()..color = ProgressStyle.blue.withValues(alpha: 0.28),
+      Paint()..color = ProgressStyle.blue.withValues(alpha: 0.22),
     );
     canvas.drawPath(
       forma,
@@ -228,7 +218,6 @@ class _RadarPainter extends CustomPainter {
         ..color = ProgressStyle.blue,
     );
 
-    // O eixo escolhido fica por cima da área preenchida
     if (selecionada case final i?) {
       canvas.drawLine(
         centro,
@@ -241,33 +230,39 @@ class _RadarPainter extends CustomPainter {
 
     for (final (i, area) in areas.indexed) {
       final apagada = area.attempted == 0;
+      final precisaAtencao = !apagada && area.accuracy < 0.65;
       final cor = i == selecionada
           ? ProgressStyle.area(area.key)
           : apagada
           ? ProgressStyle.grid
+          : precisaAtencao
+          ? ProgressStyle.orange
           : ProgressStyle.blue;
       canvas.drawCircle(
         ponto(i, area.accuracy * t),
-        i == selecionada ? 6 : 4,
+        i == selecionada ? 6 : 4.5,
         Paint()..color = cor,
       );
 
+      final nomeAmigavel = ProgressStyle.areaLabel(area.key, area.label);
       final rotulo = TextPainter(
         text: TextSpan(
-          text: area.label,
+          text: nomeAmigavel,
           style: ProgressStyle.strong(
             11.5,
             i == selecionada
                 ? ProgressStyle.area(area.key)
                 : apagada
                 ? ProgressStyle.muted
+                : precisaAtencao
+                ? ProgressStyle.orange
                 : ProgressStyle.dark,
           ),
         ),
         textDirection: TextDirection.ltr,
         textScaler: escala,
       )..layout();
-      // Rótulo fora do vértice, sem passar das bordas laterais
+
       final vertice = ponto(i, 1);
       final lado = (vertice.dx - centro.dx) / raio;
       final altura = (vertice.dy - centro.dy) / raio;
@@ -337,7 +332,6 @@ class _LinhaPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Folga em cima e embaixo para os rótulos dos destaques
     final area = Rect.fromLTRB(30, 24, size.width - 16, size.height - 24);
     final grade = Paint()..color = ProgressStyle.border;
 
@@ -359,7 +353,6 @@ class _LinhaPainter extends CustomPainter {
       linha.lineTo(posicao(i).dx, posicao(i).dy);
     }
 
-    // A linha é revelada da esquerda para a direita
     canvas.save();
     canvas.clipRect(
       Rect.fromLTRB(0, 0, area.left + (area.width + 16) * t, size.height),
@@ -398,13 +391,11 @@ class _LinhaPainter extends CustomPainter {
   void _destaque(Canvas canvas, Size size, Offset p, int i, Color cor) {
     canvas.drawCircle(p, 7, Paint()..color = Colors.white);
     canvas.drawCircle(p, 5, Paint()..color = cor);
-    // Nota baixa: rótulo embaixo do ponto; senão, em cima
     final deslocamento = pontos[i].score < 50 ? 15.0 : -15.0;
     final nota = formatarNota(pontos[i].score);
     _texto(canvas, size, nota, p.translate(0, deslocamento), cor);
   }
 
-  /// Texto centrado em [centro], sem passar das bordas laterais.
   void _texto(Canvas canvas, Size size, String texto, Offset centro, Color c) {
     final pintor = TextPainter(
       text: TextSpan(text: texto, style: ProgressStyle.strong(11, c)),

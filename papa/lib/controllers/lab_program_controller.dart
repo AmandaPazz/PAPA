@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/lab_challenge.dart';
@@ -43,9 +45,66 @@ class LabProgramController extends ChangeNotifier {
     ..._criadas,
   }.toList();
 
+  /// Variáveis criadas pelo aluno: começam em 0 e são salvas com o
+  /// programa.
+  List<String> get created => [..._criadas];
+
+  /// Restaura as variáveis criadas salvas (sem avisar).
+  void restoreCreated(Iterable<String> nomes) => _criadas.addAll(nomes);
+
+  /// Por que [nome] não serve para uma variável nova; nulo se serve.
+  String? invalidName(String nome, {String? renaming}) {
+    if (nome.isEmpty) return 'Digite um nome.';
+    if (!RegExp(r'^[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_]*$').hasMatch(nome)) {
+      return 'Use letras, números e _, sem espaço e sem começar com número.';
+    }
+    if (nome == renaming) return null;
+    final usados = {
+      ...variables,
+      ...vectors,
+      ...markTargets,
+      ...labLoopNames,
+      ...challenge.palette.pointerNames,
+      challenge.palette.elementName,
+    };
+    return usados.contains(nome) ? 'Já existe algo com esse nome.' : null;
+  }
+
   void addVariable(String nome) {
     _criadas.add(nome);
     notifyListeners();
+  }
+
+  /// [nome] aparece em algum bloco do programa.
+  bool inUse(String nome) =>
+      jsonEncode(LabStmt.listToJson(program))
+          .contains(RegExp('"(var|v)":"${RegExp.escape(nome)}"'));
+
+  /// Apaga uma variável criada que nenhum bloco usa.
+  void removeVariable(String nome) {
+    if (inUse(nome) || !_criadas.remove(nome)) return;
+    notifyListeners();
+  }
+
+  /// Renomeia uma variável criada e todos os blocos que a usam.
+  void renameVariable(String de, String para) {
+    if (de == para || !_criadas.contains(de)) return;
+    final ordem = [for (final n in _criadas) n == de ? para : n];
+    _criadas
+      ..clear()
+      ..addAll(ordem);
+    // "var" nos comandos e {"t": "var", "v": ...} nos valores
+    Object? trocar(Object? j) => switch (j) {
+      Map<String, dynamic> m => <String, dynamic>{
+        for (final MapEntry(:key, :value) in m.entries)
+          key: value == de && (key == 'var' || key == 'v' && m['t'] == 'var')
+              ? para
+              : trocar(value),
+      },
+      List l => [for (final x in l) trocar(x)],
+      _ => j,
+    };
+    replaceAll(LabStmt.listFromJson(trocar(LabStmt.listToJson(program))));
   }
 
   String _id() => 'b${DateTime.now().microsecondsSinceEpoch}_${_proximo++}';

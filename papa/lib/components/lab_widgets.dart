@@ -152,6 +152,7 @@ Future<String?> pedirTexto(
   String inicial = '',
   bool numero = false,
   String? dica,
+  String? Function(String texto)? validar,
 }) => showDialog<String>(
   context: context,
   builder: (_) => _DialogoTexto(
@@ -159,6 +160,7 @@ Future<String?> pedirTexto(
     inicial: inicial,
     numero: numero,
     dica: dica,
+    validar: validar,
   ),
 );
 
@@ -168,11 +170,15 @@ class _DialogoTexto extends StatefulWidget {
   final bool numero;
   final String? dica;
 
+  /// Motivo para recusar o texto (mostrado embaixo); nulo se pode salvar.
+  final String? Function(String texto)? validar;
+
   const _DialogoTexto({
     required this.titulo,
     required this.inicial,
     required this.numero,
     required this.dica,
+    this.validar,
   });
 
   @override
@@ -181,6 +187,13 @@ class _DialogoTexto extends StatefulWidget {
 
 class _DialogoTextoState extends State<_DialogoTexto> {
   late final _campo = TextEditingController(text: widget.inicial);
+  String? _erro;
+
+  void _salvar() {
+    final erro = widget.validar?.call(_campo.text.trim());
+    if (erro != null) return setState(() => _erro = erro);
+    Navigator.of(context).pop(_campo.text);
+  }
 
   @override
   void dispose() {
@@ -203,6 +216,8 @@ class _DialogoTextoState extends State<_DialogoTexto> {
             : TextInputType.text,
         decoration: InputDecoration(
           hintText: widget.dica,
+          errorText: _erro,
+          errorMaxLines: 2,
           filled: true,
           fillColor: ProgressStyle.neutral,
           border: OutlineInputBorder(
@@ -210,7 +225,10 @@ class _DialogoTextoState extends State<_DialogoTexto> {
             borderSide: BorderSide.none,
           ),
         ),
-        onSubmitted: (v) => Navigator.of(context).pop(v),
+        onChanged: (_) {
+          if (_erro != null) setState(() => _erro = null);
+        },
+        onSubmitted: (_) => _salvar(),
       ),
       actions: [
         TextButton(
@@ -219,7 +237,7 @@ class _DialogoTextoState extends State<_DialogoTexto> {
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: ProgressStyle.blue),
-          onPressed: () => Navigator.of(context).pop(_campo.text),
+          onPressed: _salvar,
           child: const Text('Salvar'),
         ),
       ],

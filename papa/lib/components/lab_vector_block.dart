@@ -51,6 +51,24 @@ class LabVectorView extends StatelessWidget {
 
   static double _largura(String nome) => nome.length > 2 ? celula + 30 : celula;
 
+  /// Fonte única das células: 15, ou menor para o valor mais largo caber
+  /// (célula menos o respiro e a borda grossa da destacada).
+  static double fonteDasCelulas(List<String> valores, TextScaler escala) {
+    const util = celula - 6 - 4;
+    var maior = 0.0;
+    for (final v in valores) {
+      final tp = TextPainter(
+        text: TextSpan(text: v, style: ProgressStyle.title(15)),
+        textDirection: TextDirection.ltr,
+        textScaler: escala,
+        maxLines: 1,
+      )..layout();
+      if (tp.width > maior) maior = tp.width;
+      tp.dispose();
+    }
+    return maior > util ? 15 * util / maior : 15;
+  }
+
   Future<void> _editarCelula(BuildContext context, int i) async {
     final novo = await pedirTexto(
       context,
@@ -93,6 +111,10 @@ class LabVectorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = block.values.length;
     final duracao = labDuration(context, 260);
+    final fonte = fonteDasCelulas(
+      block.values,
+      MediaQuery.textScalerOf(context),
+    );
     // Ponteiros na mesma célula ficam lado a lado, centralizados
     final grupos = <int, List<String>>{};
     for (final MapEntry(:key, :value) in block.pointers.entries) {
@@ -119,6 +141,7 @@ class LabVectorView extends StatelessWidget {
                     top: _alturaSeta,
                     child: _Celula(
                       valor: block.values[i],
+                      fonte: fonte,
                       indice: i,
                       destacada: block.highlighted.contains(i),
                       duracao: duracao,
@@ -246,6 +269,9 @@ class LabPointerArrow extends StatelessWidget {
 
 class _Celula extends StatelessWidget {
   final String valor;
+
+  /// Igual em todas as células do vetor.
+  final double fonte;
   final int indice;
   final bool destacada;
   final Duration duracao;
@@ -254,6 +280,7 @@ class _Celula extends StatelessWidget {
 
   const _Celula({
     required this.valor,
+    required this.fonte,
     required this.indice,
     required this.destacada,
     required this.duracao,
@@ -295,7 +322,7 @@ class _Celula extends StatelessWidget {
                 padding: const EdgeInsets.all(3),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(valor, style: ProgressStyle.title(15)),
+                  child: Text(valor, style: ProgressStyle.title(fonte)),
                 ),
               ),
             ),

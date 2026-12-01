@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../controllers/lab_program_controller.dart';
 import '../models/lab_block.dart';
 import '../models/lab_machine.dart';
 import 'lab_block_card.dart';
+import 'lab_program_pickers.dart';
 import 'lab_vector_block.dart';
 import 'lab_widgets.dart';
 import 'progress_style.dart';
@@ -13,7 +15,35 @@ import 'trail_style.dart';
 class LabMachineView extends StatelessWidget {
   final LabMachine machine;
 
-  const LabMachineView({super.key, required this.machine});
+  /// Com o programa, o cartão "variáveis" ganha "+ variável" e as variáveis
+  /// criadas pelo aluno podem ser renomeadas ou apagadas.
+  final LabProgramController? variables;
+
+  const LabMachineView({super.key, required this.machine, this.variables});
+
+  /// Renomear ou apagar a variável criada [nome].
+  static Future<void> _editar(
+    BuildContext context,
+    LabProgramController c,
+    String nome,
+  ) async {
+    final emUso = c.inUse(nome);
+    final acao = await escolherNome(
+      context,
+      titulo: emUso ? '$nome (em uso nos blocos)' : nome,
+      opcoes: ['Renomear', if (!emUso) 'Apagar'],
+    );
+    if (!context.mounted) return;
+    if (acao == 'Apagar') return c.removeVariable(nome);
+    if (acao != 'Renomear') return;
+    final novo = (await pedirTexto(
+      context,
+      titulo: 'Renomear variável',
+      inicial: nome,
+      validar: (t) => c.invalidName(t, renaming: nome),
+    ))?.trim();
+    if (novo != null && novo.isNotEmpty) c.renameVariable(nome, novo);
+  }
 
   /// Blocos que mostram o estado atual (ids fixos: as mudanças animam).
   static List<LabBlock> blocosDe(LabMachine m) => [
@@ -59,6 +89,8 @@ class LabMachineView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final variaveis = machine.visibleVars;
+    final c = variables;
+    final criadas = c?.created.toSet() ?? const <String>{};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -78,7 +110,7 @@ class LabMachineView extends StatelessWidget {
               ),
             ),
           ),
-        if (variaveis.isNotEmpty)
+        if (variaveis.isNotEmpty || c != null)
           LabCard(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
             child: Column(
@@ -97,6 +129,16 @@ class LabMachineView extends StatelessWidget {
                         cor: machine.loopVars.contains(key)
                             ? corDaVariavel(key)
                             : null,
+                        onTap: c != null && criadas.contains(key)
+                            ? () => _editar(context, c, key)
+                            : null,
+                      ),
+                    if (c != null && !c.readOnly)
+                      LabPillButton(
+                        label: 'variável',
+                        icon: Icons.add_rounded,
+                        color: TrailStyle.accent,
+                        onPressed: () => pedirNovaVariavel(context, c),
                       ),
                   ],
                 ),
@@ -115,46 +157,64 @@ class _Variavel extends StatelessWidget {
   final String valor;
   final Color? cor;
 
-  const _Variavel({required this.nome, required this.valor, this.cor});
+  /// Variável criada pelo aluno: toque para renomear ou apagar.
+  final VoidCallback? onTap;
+
+  const _Variavel({
+    required this.nome,
+    required this.valor,
+    this.cor,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cor = this.cor ?? ProgressStyle.areaColors['implementation']!;
     return Semantics(
       container: true,
+      button: onTap != null,
+      onTap: onTap,
       label: '$nome vale $valor',
+      hint: onTap == null ? null : 'Renomear ou apagar',
       excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-        decoration: BoxDecoration(
-          color: TrailStyle.tint(cor),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '$nome =',
-              style: ProgressStyle.strong(13, TrailStyle.ink(cor)),
-            ),
-            const SizedBox(width: 4),
-            TweenAnimationBuilder<double>(
-              key: ValueKey(valor),
-              tween: Tween(begin: 1.3, end: 1),
-              duration: labDuration(context, 260),
-              curve: Curves.easeOutBack,
-              builder: (_, escala, filho) =>
-                  Transform.scale(scale: escala, child: filho),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(valor, style: ProgressStyle.title(14)),
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+          decoration: BoxDecoration(
+            color: TrailStyle.tint(cor),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$nome =',
+                style: ProgressStyle.strong(13, TrailStyle.ink(cor)),
               ),
-            ),
-          ],
+              const SizedBox(width: 4),
+              TweenAnimationBuilder<double>(
+                key: ValueKey(valor),
+                tween: Tween(begin: 1.3, end: 1),
+                duration: labDuration(context, 260),
+                curve: Curves.easeOutBack,
+                builder: (_, escala, filho) =>
+                    Transform.scale(scale: escala, child: filho),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(valor, style: ProgressStyle.title(14)),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

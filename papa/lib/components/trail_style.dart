@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/trail.dart';
 import 'progress_style.dart';
+import 'progress_widgets.dart';
 
 /// Tons derivados da paleta do app para as trilhas: laranja como destaque e a
 /// cor de cada trilha em fundos, linhas e círculos.
@@ -88,6 +89,35 @@ class TrailTag extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Selo das funcionalidades em teste (Trilhas e Oficina).
+const betaPill = PillLabel(text: 'Beta', color: ProgressStyle.orange);
+
+/// Título [text] seguido do selo Beta.
+class BetaTitle extends StatelessWidget {
+  final String text;
+  final double size;
+
+  const BetaTitle(this.text, {super.key, this.size = 18});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: ProgressStyle.title(size),
+          ),
+        ),
+        const SizedBox(width: 8),
+        betaPill,
+      ],
     );
   }
 }

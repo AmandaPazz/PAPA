@@ -1,12 +1,11 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../services/device_feedback_service.dart';
 import 'progress_style.dart';
 
-/// Barra de navegação flutuante: cápsula translúcida acima da borda inferior.
+/// Barra de navegação flutuante: cápsula limpa acima da borda inferior.
 /// Use com `Scaffold(extendBody: true)`.
 class CustomBottomNavBar extends StatelessWidget {
   final int currentIndex;
@@ -27,7 +26,7 @@ class CustomBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semAnimacao = MediaQuery.disableAnimationsOf(context);
-    final raio = BorderRadius.circular(32);
+    final raio = BorderRadius.circular(34);
 
     return SafeArea(
       minimum: const EdgeInsets.fromLTRB(24, 8, 24, 16),
@@ -38,60 +37,57 @@ class CustomBottomNavBar extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: raio,
-              boxShadow: const [
+              boxShadow: [
                 BoxShadow(
-                  color: Color(0x220F172A),
-                  blurRadius: 24,
-                  offset: Offset(0, 8),
+                  color: ProgressStyle.dark.withValues(alpha: 0.08),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
             child: ClipRRect(
               borderRadius: raio,
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: Container(
-                  height: 64,
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.82),
-                    borderRadius: raio,
-                    border: Border.all(color: const Color(0x99E2E8F0)),
-                  ),
-                  child: Stack(
-                    children: [
-                      // Pílula que desliza atrás da aba selecionada
-                      AnimatedAlign(
-                        alignment: Alignment(currentIndex - 1.0, 0),
-                        duration: Duration(milliseconds: semAnimacao ? 0 : 320),
-                        curve: Curves.easeOutCubic,
-                        child: FractionallySizedBox(
-                          widthFactor: 1 / _itens.length,
-                          heightFactor: 1,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: ProgressStyle.softBlue,
-                              borderRadius: BorderRadius.circular(26),
-                            ),
+              child: Container(
+                height: 66,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.96),
+                  borderRadius: raio,
+                  border: Border.all(color: ProgressStyle.border, width: 1.5),
+                ),
+                child: Stack(
+                  children: [
+                    // Pílula que desliza atrás da aba selecionada
+                    AnimatedAlign(
+                      alignment: Alignment(currentIndex - 1.0, 0),
+                      duration: Duration(milliseconds: semAnimacao ? 0 : 320),
+                      curve: Curves.easeOutCubic,
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / _itens.length,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: ProgressStyle.softBlue,
+                            borderRadius: BorderRadius.circular(28),
                           ),
                         ),
                       ),
-                      Row(
-                        children: [
-                          for (final (i, item) in _itens.indexed)
-                            Expanded(
-                              child: NavItem(
-                                icon: item.$1,
-                                selectedIcon: item.$2,
-                                label: item.$3,
-                                isSelected: i == currentIndex,
-                                onTap: () => onTap(i),
-                              ),
+                    ),
+                    Row(
+                      children: [
+                        for (final (i, item) in _itens.indexed)
+                          Expanded(
+                            child: NavItem(
+                              icon: item.$1,
+                              selectedIcon: item.$2,
+                              label: item.$3,
+                              isSelected: i == currentIndex,
+                              onTap: () => onTap(i),
                             ),
-                        ],
-                      ),
-                    ],
-                  ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -130,7 +126,7 @@ class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
   );
 
   void _tocar() {
-    HapticFeedback.selectionClick(); // sem efeito fora do celular
+    DeviceFeedbackService.instance.selection();
     if (!MediaQuery.disableAnimationsOf(context)) _pulo.forward(from: 0);
     widget.onTap();
   }
@@ -171,11 +167,10 @@ class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
                 child: Icon(
                   selecionada ? widget.selectedIcon : widget.icon,
                   key: ValueKey(selecionada),
-                  size: 24,
+                  size: 22,
                   color: cor,
                 ),
               ),
-              // O rótulo abre espaço e clareia quando a aba é escolhida
               AnimatedAlign(
                 alignment: Alignment.topCenter,
                 heightFactor: selecionada ? 1 : 0,
@@ -184,13 +179,15 @@ class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
                 child: AnimatedOpacity(
                   opacity: selecionada ? 1 : 0,
                   duration: duracao,
-                  child: Text(
-                    widget.label,
-                    maxLines: 1,
-                    // A cápsula tem altura fixa: o texto não cresce além dela
-                    textScaler: MediaQuery.textScalerOf(context)
-                        .clamp(maxScaleFactor: 1.3),
-                    style: ProgressStyle.strong(11, cor),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      textScaler: MediaQuery.textScalerOf(context)
+                          .clamp(maxScaleFactor: 1.3),
+                      style: ProgressStyle.strong(11, cor),
+                    ),
                   ),
                 ),
               ),

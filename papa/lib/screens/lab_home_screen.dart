@@ -59,8 +59,13 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
             LabScreen(problemId: p.id, problem: p, storage: widget.storage),
       ),
     );
-    // Volta com a situação dos desafios atualizada
-    if (mounted) setState(() => _situacoes = _lerSituacoes());
+    // Volta com a situação dos desafios atualizada: lê primeiro e só depois
+    // troca, sem devolver um Future ao setState
+    final situacoes = await _lerSituacoes();
+    if (!mounted) return;
+    setState(() {
+      _situacoes = Future.value(situacoes);
+    });
   }
 
   @override
@@ -70,7 +75,7 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text('Oficina', style: ProgressStyle.title(18)),
+        title: const BetaTitle('Oficina'),
       ),
       body: FutureBuilder<List<LabProblem>>(
         future: _problemas,
@@ -80,8 +85,12 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
               icon: Icons.cloud_off_rounded,
               title: 'Não foi possível carregar os problemas.',
               buttonLabel: 'Tentar novamente',
-              onPressed: () =>
-                  setState(() => _problemas = widget.loadProblems()),
+              onPressed: () {
+                final problemas = widget.loadProblems();
+                setState(() {
+                  _problemas = problemas;
+                });
+              },
             );
           }
           final todos = snapshot.data;
@@ -101,6 +110,12 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
               Text(
                 'Monte vetores, tabelas e grades para entender cada problema.',
                 style: ProgressStyle.text(13.5, ProgressStyle.body),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Funcionalidade em teste: seu progresso aqui fica salvo só '
+                'neste aparelho.',
+                style: ProgressStyle.text(12, ProgressStyle.muted),
               ),
               const SizedBox(height: 18),
               Text('Desafios na Oficina', style: ProgressStyle.title(17)),

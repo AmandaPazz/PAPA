@@ -78,7 +78,9 @@ class _TrailsLoaderState extends State<TrailsLoader> {
   @override
   void initState() {
     super.initState();
-    _controller.load();
+    // Depois do build: o load avisa os ouvintes na hora, e quem está em volta
+    // (o início) também ouve este controller
+    Future.microtask(_controller.load);
   }
 
   @override
@@ -383,11 +385,19 @@ class _Destaque extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            TrailTag(
-                              text: rotulo,
-                              color: progress.completed == 0
-                                  ? t.color
-                                  : TrailStyle.accent,
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: TrailTag(
+                                    text: rotulo,
+                                    color: progress.completed == 0
+                                        ? t.color
+                                        : TrailStyle.accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                betaPill,
+                              ],
                             ),
                             const SizedBox(height: 8),
                             Text(t.name, style: ProgressStyle.title(20)),
@@ -458,10 +468,7 @@ class _TodasConcluidas extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Você concluiu todas as trilhas!',
-            style: ProgressStyle.title(18),
-          ),
+          const BetaTitle('Você concluiu todas as trilhas!'),
           const SizedBox(height: 4),
           Text(
             'Continue treinando com os problemas da lista.',

@@ -28,7 +28,13 @@ class ProgressOverviewTab extends StatelessWidget {
     return ProgressPage(
       onRefresh: onRefresh,
       children: [
-        ProgressCard(
+        // Card Destaque do Arco Meia-Lua (Fundo Ice Blue estilo Figma)
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
+          decoration: BoxDecoration(
+            color: ProgressStyle.softBlue,
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Column(
             children: [
               SemicircleProgress(
@@ -36,35 +42,41 @@ class ProgressOverviewTab extends StatelessWidget {
                 trigger: summary,
                 builder: (v) => Text(
                   formatarPorcentagem(v),
-                  style: ProgressStyle.title(34),
+                  style: ProgressStyle.title(32, ProgressStyle.dark),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 '${summary.completedProblems} de ${summary.totalProblems} '
                 'problemas concluídos',
                 textAlign: TextAlign.center,
-                style: ProgressStyle.text(13.5),
+                style: ProgressStyle.strong(12.5, ProgressStyle.body),
               ),
               if (sugerido != null) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 _sugestao(sugerido),
               ],
             ],
           ),
         ),
+
+        // Grid 2x3 de Métricas
         _numeros(),
+
+        // Mapa de Habilidades (Radar + Detalhamento por Área)
         ProgressCard(
           title: 'Mapa de Habilidades',
           info: explicarMapa(summary),
           child: SkillMap(summary: summary),
         ),
+
+        // Desempenho por Dificuldade
         ProgressCard(
           title: 'Por Dificuldade',
           info: explicarDificuldades(summary),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
+            spacing: 16,
             children: [for (final d in summary.byDifficulty) _dificuldade(d)],
           ),
         ),
@@ -73,19 +85,33 @@ class ProgressOverviewTab extends StatelessWidget {
   }
 
   Widget _sugestao(ProblemProgress problema) {
-    return ActionChip(
-      onPressed: () => onOpenQuiz(problema.problemId, problema.title),
-      backgroundColor: ProgressStyle.softBlue,
-      side: BorderSide.none,
-      avatar: const Icon(
-        Icons.play_arrow_rounded,
-        color: ProgressStyle.blue,
-        size: 20,
-      ),
-      label: Text(
-        'Próximo sugerido: ${problema.title}',
-        overflow: TextOverflow.ellipsis,
-        style: ProgressStyle.strong(13, ProgressStyle.blue),
+    return SizedBox(
+      width: double.infinity,
+      child: ActionChip(
+        onPressed: () => onOpenQuiz(problema.problemId, problema.title),
+        backgroundColor: Colors.white,
+        side: BorderSide.none,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        label: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                'Próximo sugerido: ${problema.title}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ProgressStyle.strong(12.5, ProgressStyle.blue),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: ProgressStyle.blue,
+              size: 18,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -95,12 +121,14 @@ class ProgressOverviewTab extends StatelessWidget {
       IconData icone,
       String rotulo,
       num valor,
+      Color cor,
       String Function(double) formato,
       List<String> explicacao,
     ) => StatTile(
       icon: icone,
       label: rotulo,
       value: valor.toDouble(),
+      valueColor: cor,
       format: formato,
       trigger: summary,
       info: explicacao,
@@ -116,6 +144,7 @@ class ProgressOverviewTab extends StatelessWidget {
               Icons.check_circle_outline_rounded,
               'Concluídos',
               summary.completedProblems,
+              ProgressStyle.blue,
               inteiro,
               explicarConcluidos(summary),
             ),
@@ -123,6 +152,7 @@ class ProgressOverviewTab extends StatelessWidget {
               Icons.grade_outlined,
               'Média geral',
               summary.averageBestScore,
+              ProgressStyle.dark,
               formatarNota,
               explicarMedia(summary),
             ),
@@ -134,6 +164,7 @@ class ProgressOverviewTab extends StatelessWidget {
               Icons.track_changes_rounded,
               'Taxa de acerto',
               summary.accuracy,
+              ProgressStyle.green,
               formatarPorcentagem,
               explicarAcerto(summary),
             ),
@@ -141,6 +172,7 @@ class ProgressOverviewTab extends StatelessWidget {
               Icons.replay_rounded,
               'Tentativas',
               summary.totalAttempts,
+              ProgressStyle.dark,
               inteiro,
               explicarTentativas(summary),
             ),
@@ -152,6 +184,7 @@ class ProgressOverviewTab extends StatelessWidget {
               Icons.schedule_rounded,
               'Tempo estudo',
               summary.totalTimeSeconds,
+              ProgressStyle.blue,
               (v) => formatarTempo(v.round()),
               explicarTempo(summary),
             ),
@@ -159,6 +192,7 @@ class ProgressOverviewTab extends StatelessWidget {
               Icons.local_fire_department_outlined,
               'Ofensiva',
               summary.currentStreakDays,
+              ProgressStyle.orange,
               (v) => formatarQuantidade(v.round(), 'dia', 'dias'),
               explicarOfensiva(summary),
             ),
@@ -172,19 +206,34 @@ class ProgressOverviewTab extends StatelessWidget {
     final temNotas = summary.problems.any(
       (p) => p.difficulty == d.key && p.bestScore != null,
     );
+    final cor = ProgressStyle.difficulty(d.key);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '${d.label} (${d.completed}/${d.total})  '
-          '${temNotas ? 'Média ${formatarNota(d.averageScore)}' : 'Sem notas'}',
-          style: ProgressStyle.strong(13),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: Text(
+                '${d.label} (${d.completed}/${d.total})',
+                style: ProgressStyle.strong(13, cor),
+              ),
+            ),
+            Text(
+              temNotas ? 'Média ${formatarNota(d.averageScore)}' : 'Sem notas',
+              style: temNotas
+                  ? ProgressStyle.strong(13, ProgressStyle.dark)
+                  : ProgressStyle.text(13, ProgressStyle.muted),
+            ),
+          ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         AnimatedBar(
           value: d.completionRate,
           trigger: summary,
-          color: ProgressStyle.difficulty(d.key),
+          color: cor,
+          height: 8,
         ),
       ],
     );

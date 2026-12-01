@@ -1,52 +1,37 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/progress_controller.dart';
+import '../services/device_feedback_service.dart';
 import 'progress_charts.dart';
 import 'progress_style.dart';
 import 'progress_widgets.dart';
 
-/// Meta diária de estudo: tempo de hoje, barra e edição da meta.
-class DailyGoalCard extends StatelessWidget {
+/// Meta diária de estudo: tempo de hoje, barra e ajuste via slider.
+class DailyGoalCard extends StatefulWidget {
   final ProgressController controller;
 
   const DailyGoalCard({super.key, required this.controller});
 
-  /// Metas disponíveis, em minutos.
-  static const opcoes = [5, 10, 15, 20, 30];
+  /// Limites do slider em minutos.
+  static const int minMinutos = 5;
+  static const int maxMinutos = 60;
 
-  Future<void> _editar(BuildContext context) async {
-    final atual = controller.dailyGoalMinutes;
+  @override
+  State<DailyGoalCard> createState() => _DailyGoalCardState();
+}
+
+class _DailyGoalCardState extends State<DailyGoalCard> {
+  double? _valorArrastado;
+
+  Future<void> _salvar(int minutos) async {
+    final atual = widget.controller.dailyGoalMinutes;
+    setState(() => _valorArrastado = null);
+
+    if (minutos == atual) return;
+
     final mensageiro = ScaffoldMessenger.of(context);
+    final salvou = await widget.controller.setDailyGoal(minutos);
 
-    final escolha = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Meta diária de estudo', style: ProgressStyle.title(16)),
-              const SizedBox(height: 8),
-              for (final minutos in opcoes)
-                ListTile(
-                  title: Text('$minutos min por dia'),
-                  selected: minutos == atual,
-                  trailing: minutos == atual
-                      ? const Icon(Icons.check_rounded)
-                      : null,
-                  onTap: () => Navigator.pop(context, minutos),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (escolha == null || escolha == atual) return;
-
-    final salvou = await controller.setDailyGoal(escolha);
     if (!salvou && mensageiro.mounted) {
       mensageiro.showSnackBar(
         const SnackBar(
@@ -61,19 +46,30 @@ class DailyGoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resumo = controller.summary;
+    final resumo = widget.controller.summary;
     if (resumo == null) return const SizedBox.shrink();
 
-    final meta = controller.dailyGoalMinutes;
+    final metaSalva = widget.controller.dailyGoalMinutes;
+    final metaExibida = (_valorArrastado ?? metaSalva.toDouble()).round();
+    final valorSlider = metaExibida
+        .clamp(DailyGoalCard.minMinutos, DailyGoalCard.maxMinutos)
+        .toDouble();
+
     final segundos = resumo.todayTimeSeconds;
-    final bateu = segundos >= meta * 60;
+    final bateu = segundos >= metaExibida * 60;
 
     return ProgressCard(
       title: 'Meta diária de estudo',
-      trailing: TextButton(
-        onPressed: () => _editar(context),
-        style: TextButton.styleFrom(foregroundColor: ProgressStyle.blue),
-        child: const Text('Editar'),
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: ProgressStyle.softBlue,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          '$metaExibida min/dia',
+          style: ProgressStyle.strong(12, ProgressStyle.blue),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -82,7 +78,7 @@ class DailyGoalCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${segundos ~/ 60} de $meta min hoje',
+                  '${segundos ~/ 60} de $metaExibida min hoje',
                   style: ProgressStyle.strong(14),
                 ),
               ),
@@ -96,9 +92,63 @@ class DailyGoalCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           AnimatedBar(
-            value: segundos / (meta * 60),
-            trigger: (resumo, meta),
+            value: segundos / (metaExibida * 60),
+            trigger: (resumo, metaExibida),
             color: bateu ? ProgressStyle.green : ProgressStyle.blue,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Text(
+                '${DailyGoalCard.minMinutos}m',
+                style: ProgressStyle.text(11.5, ProgressStyle.muted),
+              ),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: ProgressStyle.blue,
+                    inactiveTrackColor: ProgressStyle.softBlue,
+                    thumbColor: ProgressStyle.blue,
+                    overlayColor: ProgressStyle.blue.withValues(alpha: 0.14),
+                    trackHeight: 5,
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: 8,
+                    ),
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 16,
+                    ),
+                    valueIndicatorColor: ProgressStyle.dark,
+                    valueIndicatorTextStyle: ProgressStyle.strong(
+                      12,
+                      Colors.white,
+                    ),
+                    showValueIndicator: ShowValueIndicator.onDrag,
+                  ),
+                  child: Slider(
+                    value: valorSlider,
+                    min: DailyGoalCard.minMinutos.toDouble(),
+                    max: DailyGoalCard.maxMinutos.toDouble(),
+                    divisions:
+                        (DailyGoalCard.maxMinutos - DailyGoalCard.minMinutos) ~/
+                        5,
+                    label: '$metaExibida min',
+                    semanticFormatterCallback: (v) => '${v.round()} minutos',
+                    onChanged: (novoValor) {
+                      final arredondado = novoValor.round();
+                      if (arredondado != metaExibida) {
+                        DeviceFeedbackService.instance.selection();
+                      }
+                      setState(() => _valorArrastado = novoValor);
+                    },
+                    onChangeEnd: (valorFinal) => _salvar(valorFinal.round()),
+                  ),
+                ),
+              ),
+              Text(
+                '${DailyGoalCard.maxMinutos}m',
+                style: ProgressStyle.text(11.5, ProgressStyle.muted),
+              ),
+            ],
           ),
         ],
       ),

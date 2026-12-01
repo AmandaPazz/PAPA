@@ -107,6 +107,7 @@ class LabStorage {
   static String _desafio(int id) => 'lab_desafio_$id';
   static String _passos(int id) => 'lab_passos_$id';
   static String _programa(int id) => 'lab_programa_$id';
+  static String _variaveis(int id) => 'lab_variaveis_$id';
 
   /// Último programa do aluno no desafio [problemId]; nulo se não há ou se
   /// foi salvo num formato que não se lê mais (o aluno recomeça vazio).
@@ -121,12 +122,24 @@ class LabStorage {
     }
   }
 
-  Future<void> saveProgram(int problemId, List<LabStmt> programa) async {
+  /// Salva o programa e as [variables] criadas pelo aluno.
+  Future<void> saveProgram(
+    int problemId,
+    List<LabStmt> programa, [
+    List<String> variables = const [],
+  ]) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _programa(problemId),
       jsonEncode(LabStmt.listToJson(programa)),
     );
+    await prefs.setStringList(_variaveis(problemId), variables);
+  }
+
+  /// Variáveis criadas pelo aluno no desafio [problemId].
+  Future<List<String>> loadVariables(int problemId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_variaveis(problemId)) ?? const [];
   }
 
   /// Blocos salvos do problema [problemId]; nulo se nunca salvou.

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../components/quiz_problem_text.dart';
 import '../models/question.dart';
+import '../services/device_feedback_service.dart';
 import '../services/quiz_service.dart';
 import 'problem_detail_screen.dart';
 import 'trail_screen.dart' show voltarParaTrilhaOuInicio;
@@ -126,6 +127,7 @@ class _QuizScreenState extends State<QuizScreen> {
   // Abre/fecha a dica. Ao abrir, rola até o balão inteiro aparecer;
   // ao fechar, volta para onde a tela estava antes.
   void _alternarDica() {
+    DeviceFeedbackService.instance.light();
     final abrindo = !_mostrarDica;
     if (abrindo && _rolagem.hasClients) _posicaoAntesDaDica = _rolagem.offset;
     setState(() => _mostrarDica = abrindo);
@@ -248,7 +250,10 @@ class _QuizScreenState extends State<QuizScreen> {
     final acertou = escolha == pergunta.correct;
     _registrarResposta(pergunta, escolha, acertou);
 
-    if (!acertou) {
+    if (acertou) {
+      DeviceFeedbackService.instance.success();
+    } else {
+      DeviceFeedbackService.instance.error();
       _opcoesErradasNaPergunta.add(escolha);
       if (_vidas > 0) {
         _vidas--;
@@ -279,6 +284,7 @@ class _QuizScreenState extends State<QuizScreen> {
   // Usa a única chance extra ("Tentar novamente") da questão atual
   void _tentarNovamentePergunta() {
     if (_usouSegundaChance || _vidas <= 0) return;
+    DeviceFeedbackService.instance.light();
     setState(() {
       _usouSegundaChance = true;
       _confirmada = false;
@@ -288,6 +294,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
   // Revela a resposta correta na tela (mantendo o erro computado) para o aluno ver e avançar
   void _revelarRespostaCorreta() {
+    DeviceFeedbackService.instance.light();
     setState(() {
       _respostaRevelada = true;
     });
@@ -926,7 +933,10 @@ class _QuizScreenState extends State<QuizScreen> {
           child: InkWell(
             onTap: (_confirmada || jaErrouEstaOpcao)
                 ? null
-                : () => setState(() => _selecionada = indice),
+                : () {
+                    DeviceFeedbackService.instance.selection();
+                    setState(() => _selecionada = indice);
+                  },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               child: Row(

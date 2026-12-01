@@ -31,7 +31,7 @@ class ProgressEvolutionTab extends StatelessWidget {
           trailing: evolucao == null
               ? null
               : PillLabel(
-                  text: formatarEvolucao(evolucao),
+                  text: '${formatarEvolucao(evolucao)} evolução',
                   color: evolucao < 0
                       ? ProgressStyle.orange
                       : ProgressStyle.green,
