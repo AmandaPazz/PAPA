@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../components/dev_login_button.dart';
 import '../services/auth_service.dart';
 import 'main_screen.dart';
 import 'signup_screen.dart';
@@ -174,6 +176,13 @@ class _LoginScreenState extends State<LoginScreen>
         setState(() => _isSubmitting = false);
       }
     }
+  }
+
+  /// Preenche o formulário com a conta de teste e envia (só em debug).
+  void _entrarComContaDeTeste(String email, String password) {
+    _emailController.text = email;
+    _passwordController.text = password;
+    _handleSubmit();
   }
 
   void _navigateToHome() {
@@ -379,6 +388,16 @@ class _LoginScreenState extends State<LoginScreen>
                               const SizedBox(height: 18),
                               _buildPrimaryButton(),
                               const Spacer(),
+                              // Só em debug (em release o kDebugMode é falso e o
+                              // botão sai do app): embaixo, longe do "Entrar"
+                              if (kDebugMode)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 28),
+                                  child: DevLoginButton(
+                                    enabled: !_isSubmitting,
+                                    onLogin: _entrarComContaDeTeste,
+                                  ),
+                                ),
                               const SizedBox(height: 28),
                               _buildSignUpFooter(),
                               const SizedBox(height: 8),

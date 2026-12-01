@@ -66,7 +66,12 @@ class _ProgressScreenState extends State<ProgressScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text('Meu Progresso', style: ProgressStyle.title(20)),
+                    Flexible(
+                      child: Text(
+                        'Meu Progresso',
+                        style: ProgressStyle.title(20),
+                      ),
+                    ),
                   ],
                 ),
               ),

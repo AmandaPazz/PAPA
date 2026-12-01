@@ -206,8 +206,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         setState(() => _obscureConfirm = !_obscureConfirm),
                   ),
                   validator: (value) {
-                    if ((value ?? '').isEmpty)
+                    if ((value ?? '').isEmpty) {
                       return 'Confirme sua nova senha.';
+                    }
                     if (value != _passwordController.text) {
                       return 'As senhas não coincidem.';
                     }

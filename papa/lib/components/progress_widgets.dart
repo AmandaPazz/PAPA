@@ -92,7 +92,16 @@ class ProgressCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  ?trailing,
+                  if (trailing != null)
+                    // Só encolhe em tela estreita ou texto grande
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: trailing,
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 14),

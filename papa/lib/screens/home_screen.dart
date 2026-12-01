@@ -5,11 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../components/header_widget.dart';
+import '../components/home_loading_view.dart';
 import '../components/problem_card_widget.dart';
 import '../components/progress_card_widget.dart';
 import '../components/section_title_widget.dart';
+import '../components/trail_cards.dart';
 import '../components/welcome_card_widget.dart';
 import '../controllers/progress_controller.dart';
+import '../controllers/trail_progress.dart';
 import '../models/problem_progress.dart';
 import '../services/auth_service.dart';
 import 'login_screen.dart';
@@ -33,12 +36,36 @@ class _HomeScreenState extends State<HomeScreen> {
   late Future<List<dynamic>> _problemasFuture;
   String _userName = 'Estudante';
 
+  // A tela inteira mostra o carregamento até a lista, o perfil, o progresso e
+  // as trilhas chegarem (com sucesso ou erro): "Estudante" não pisca
+  bool _perfilPronto = false;
+  bool _problemasProntos = false;
+
+  bool get _inicioPronto {
+    bool pronto(ProgressController c) =>
+        c.profile != null || c.errorMessage != null;
+    return _perfilPronto &&
+        _problemasProntos &&
+        pronto(_progressController) &&
+        pronto(trailProgress);
+  }
+
   @override
   void initState() {
     super.initState();
     _carregarProblemas();
+    _problemasFuture.then<void>((_) {}, onError: (Object _) {}).whenComplete(
+      () {
+        if (mounted) {
+          setState(() {
+            _problemasProntos = true;
+          });
+        }
+      },
+    );
     _carregarPerfil();
     _progressController.load();
+    trailProgress.load();
   }
 
   @override
@@ -65,11 +92,17 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _carregarPerfil() async {
-    final profile = await _authService.getCurrentUserProfile();
-    if (!mounted || profile == null) return;
-    setState(() {
-      _userName = profile.displayUsername;
-    });
+    UserProfile? profile;
+    try {
+      profile = await _authService.getCurrentUserProfile();
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (profile != null) _userName = profile.displayUsername;
+          _perfilPronto = true;
+        });
+      }
+    }
   }
 
   Future<void> _confirmarLogout() async {
@@ -215,8 +248,9 @@ class _HomeScreenState extends State<HomeScreen> {
             16 + MediaQuery.paddingOf(context).bottom,
           ),
           child: ListenableBuilder(
-            listenable: _progressController,
+            listenable: Listenable.merge([_progressController, trailProgress]),
             builder: (context, _) {
+              if (!_inicioPronto) return const HomeLoadingView();
               final summary = _progressController.summary;
               final profileUsername =
                   _progressController.profile?.username.trim() ?? '';
@@ -265,8 +299,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   WelcomeCardWidget(
                     userName: greetingName,
                     userSubtitle: 'Vamos destravar\nmais um raciocínio hoje?',
-                    buttonText: 'USACO Bronze',
+                    buttonText: 'PAPA Bronze',
                   ),
+                  const SizedBox(height: 24),
+
+                  // Trilhas (lib/components/trail_cards.dart)
+                  const TrailHomeCard(),
                   const SizedBox(height: 24),
 
                   // 3. Seção de Progresso (conectada ao ProgressController + clicável)

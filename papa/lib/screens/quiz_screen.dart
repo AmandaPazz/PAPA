@@ -8,6 +8,7 @@ import '../models/question.dart';
 import '../services/device_feedback_service.dart';
 import '../services/quiz_service.dart';
 import 'problem_detail_screen.dart';
+import 'trail_screen.dart' show voltarParaTrilhaOuInicio;
 
 /// Tela do quiz de um problema: uma pergunta por vez e, no fim, o resultado,
 /// seguindo fielmente o protótipo do Figma com gamificação de vidas e robô animado.
@@ -1475,7 +1476,7 @@ class _QuizScreenState extends State<QuizScreen> {
                   ),
                 ),
                 onPressed: () =>
-                    Navigator.of(context).popUntil((route) => route.isFirst),
+                    Navigator.of(context).popUntil(voltarParaTrilhaOuInicio),
                 child: Text(
                   'Voltar para o início',
                   style: GoogleFonts.poppins(
@@ -1543,7 +1544,7 @@ class _QuizScreenState extends State<QuizScreen> {
                   ),
                 ),
                 onPressed: () =>
-                    Navigator.of(context).popUntil((route) => route.isFirst),
+                    Navigator.of(context).popUntil(voltarParaTrilhaOuInicio),
                 child: Text(
                   'Voltar para o início',
                   style: GoogleFonts.poppins(

@@ -214,9 +214,11 @@ class ProgressOverviewTab extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              '${d.label} (${d.completed}/${d.total})',
-              style: ProgressStyle.strong(13, cor),
+            Flexible(
+              child: Text(
+                '${d.label} (${d.completed}/${d.total})',
+                style: ProgressStyle.strong(13, cor),
+              ),
             ),
             Text(
               temNotas ? 'Média ${formatarNota(d.averageScore)}' : 'Sem notas',

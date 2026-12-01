@@ -139,6 +139,14 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
     );
   }
 
+  /// Mostra [filho] no tamanho natural; só encolhe (escala) se passar de
+  /// [maxWidth], em tela estreita ou texto grande, em vez de estourar a linha.
+  static Widget _encolhe(Widget filho, {double maxWidth = 110}) =>
+      ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: FittedBox(fit: BoxFit.scaleDown, child: filho),
+      );
+
   Widget _resumo(bool semAnimacao) {
     final p = _problema;
     final corNivel = ProgressStyle.level(p.level);
@@ -149,9 +157,11 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
         // Linha superior: Dificuldade + Tópico à esquerda, Selo Sólido à direita
         Row(
           children: [
-            PillLabel(
-              text: p.difficultyLabel,
-              color: ProgressStyle.difficulty(p.difficulty),
+            _encolhe(
+              PillLabel(
+                text: p.difficultyLabel,
+                color: ProgressStyle.difficulty(p.difficulty),
+              ),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -163,7 +173,8 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
               ),
             ),
             if (p.level != ProgressLevel.none)
-              Container(
+              _encolhe(
+                Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 4,
@@ -172,9 +183,10 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
                   color: corNivel,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(
-                  p.level.label,
-                  style: ProgressStyle.strong(11, Colors.white),
+                  child: Text(
+                    p.level.label,
+                    style: ProgressStyle.strong(11, Colors.white),
+                  ),
                 ),
               ),
           ],
@@ -200,7 +212,10 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
         Row(
           children: [
             if (p.lastAttemptResults.isNotEmpty) ...[
-              Text('Última:', style: ProgressStyle.strong(12)),
+              _encolhe(
+                maxWidth: 80,
+                Text('Última:', style: ProgressStyle.strong(12)),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Semantics(
@@ -225,24 +240,27 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
               ),
             ] else
               const Spacer(),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _aberto ? 'Ocultar' : 'Ver histórico',
-                  style: ProgressStyle.strong(12, ProgressStyle.blue),
-                ),
-                const SizedBox(width: 2),
-                AnimatedRotation(
-                  turns: _aberto ? 0.25 : 0,
-                  duration: Duration(milliseconds: semAnimacao ? 0 : 250),
-                  child: const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: ProgressStyle.blue,
+            _encolhe(
+              maxWidth: 140,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _aberto ? 'Ocultar' : 'Ver histórico',
+                    style: ProgressStyle.strong(12, ProgressStyle.blue),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 2),
+                  AnimatedRotation(
+                    turns: _aberto ? 0.25 : 0,
+                    duration: Duration(milliseconds: semAnimacao ? 0 : 250),
+                    child: const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: ProgressStyle.blue,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -269,7 +287,12 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
           children: [
             if (detalhe == null)
               TextButton(
-                onPressed: () => setState(() => _detalhe = _buscar()),
+                onPressed: () {
+                  final detalhe = _buscar();
+                  setState(() {
+                    _detalhe = detalhe;
+                  });
+                },
                 child: const Text(
                   'Não foi possível carregar o histórico. Tentar novamente',
                   textAlign: TextAlign.center,
@@ -329,11 +352,13 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            'Refazer problema agora',
-                            style: ProgressStyle.title(
-                              12.5,
-                              ProgressStyle.blue,
+                          Flexible(
+                            child: Text(
+                              'Refazer problema agora',
+                              style: ProgressStyle.title(
+                                12.5,
+                                ProgressStyle.blue,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),
@@ -372,7 +397,7 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
         text: TextSpan(
           style: ProgressStyle.text(11.5, ProgressStyle.muted),
           children: [
-            TextSpan(text: '${numero}ª: '),
+            TextSpan(text: '$numeroª: '),
             TextSpan(
               text: formatarNota(nota),
               style: ProgressStyle.strong(11.5, cor),
