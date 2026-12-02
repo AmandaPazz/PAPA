@@ -5,8 +5,8 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Conteúdo de um [VariablesBlock]: cada variável com nome e valor
-/// editáveis, botões − e + e remover. O valor que muda pisca de leve.
+/// Contents of a [VariablesBlock]: each variable has an editable name and
+/// integer value, − / + buttons, and a remove button. Changed values pop briefly.
 class LabVariablesView extends StatelessWidget {
   final VariablesBlock block;
   final VoidCallback onChanged;
@@ -19,23 +19,23 @@ class LabVariablesView extends StatelessWidget {
     this.readOnly = false,
   });
 
-  Future<void> _renomear(BuildContext context, LabVariable v) async {
-    final novo = await pedirTexto(context, titulo: 'Nome', inicial: v.name);
-    if (novo == null || novo.trim().isEmpty) return;
-    v.name = novo.trim();
+  Future<void> _renameVariable(BuildContext context, LabVariable v) async {
+    final nextName = await promptText(context, title: 'Nome', initial: v.name);
+    if (nextName == null || nextName.trim().isEmpty) return;
+    v.name = nextName.trim();
     onChanged();
   }
 
-  Future<void> _editarValor(BuildContext context, LabVariable v) async {
-    final novo = await pedirTexto(
+  Future<void> _editValue(BuildContext context, LabVariable v) async {
+    final nextValue = await promptText(
       context,
-      titulo: 'Valor de ${v.name}',
-      inicial: '${v.value}',
-      numero: true,
+      title: 'Valor de ${v.name}',
+      initial: '${v.value}',
+      numeric: true,
     );
-    final numero = int.tryParse(novo?.trim() ?? '');
-    if (numero == null) return;
-    v.value = numero;
+    final parsed = int.tryParse(nextValue?.trim() ?? '');
+    if (parsed == null) return;
+    v.value = parsed;
     onChanged();
   }
 
@@ -52,7 +52,7 @@ class LabVariablesView extends StatelessWidget {
                 Expanded(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    onTap: readOnly ? null : () => _renomear(context, v),
+                    onTap: readOnly ? null : () => _renameVariable(context, v),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
@@ -74,9 +74,9 @@ class LabVariablesView extends StatelessWidget {
                       onChanged();
                     },
                   ),
-                _Valor(
-                  valor: v.value,
-                  onTap: readOnly ? null : () => _editarValor(context, v),
+                _VariableValueBadge(
+                  value: v.value,
+                  onTap: readOnly ? null : () => _editValue(context, v),
                 ),
                 if (!readOnly) ...[
                   LabIconButton(
@@ -116,18 +116,18 @@ class LabVariablesView extends StatelessWidget {
   }
 }
 
-/// Valor da variável; quando muda, cresce e volta.
-class _Valor extends StatelessWidget {
-  final int valor;
+/// Variable value badge; scales up briefly when the value changes.
+class _VariableValueBadge extends StatelessWidget {
+  final int value;
   final VoidCallback? onTap;
 
-  const _Valor({required this.valor, required this.onTap});
+  const _VariableValueBadge({required this.value, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       container: true,
-      label: 'Valor $valor',
+      label: 'Valor $value',
       button: onTap != null,
       excludeSemantics: true,
       child: GestureDetector(
@@ -142,13 +142,13 @@ class _Valor extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: TweenAnimationBuilder<double>(
-            key: ValueKey(valor),
+            key: ValueKey(value),
             tween: Tween(begin: 1.25, end: 1),
             duration: labDuration(context, 280),
             curve: Curves.easeOutBack,
-            builder: (_, escala, filho) =>
-                Transform.scale(scale: escala, child: filho),
-            child: Text('$valor', style: ProgressStyle.title(17)),
+            builder: (_, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Text('$value', style: ProgressStyle.title(17)),
           ),
         ),
       ),

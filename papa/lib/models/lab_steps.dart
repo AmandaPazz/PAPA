@@ -1,33 +1,34 @@
 import 'dart:math' as math;
 
-/// Passos da coluna logic: uma linha por passo, sem a numeração ("1. ",
-/// "2) "). Aceita também o "\n" literal de dados antigos.
-List<String> passosDaLogica(String? logic) => [
-  for (final linha in (logic ?? '').replaceAll(r'\n', '\n').split('\n'))
-    if (linha.trim().isNotEmpty)
-      linha.trim().replaceFirst(RegExp(r'^\d+\s*[\.\)\-]\s*'), ''),
+/// Extracts steps from the logic column: one line per step, stripping leading
+/// numbering ("1. ", "2) "). Also normalizes literal "\n" from legacy data.
+List<String> extractLogicSteps(String? logic) => [
+  for (final line in (logic ?? '').replaceAll(r'\n', '\n').split('\n'))
+    if (line.trim().isNotEmpty)
+      line.trim().replaceFirst(RegExp(r'^\d+\s*[\.\)\-]\s*'), ''),
 ];
 
-/// Ordem embaralhada de 0..[n]-1 que nunca é a ordem certa (com 2 ou mais).
-List<int> embaralharPassos(int n, [math.Random? sorte]) {
-  final ordem = List.generate(n, (i) => i);
-  if (n < 2) return ordem;
-  final r = sorte ?? math.Random();
+/// Returns a shuffled permutation of `0..n-1` that is never already sorted
+/// when `n >= 2`.
+List<int> shuffleSteps(int n, [math.Random? random]) {
+  final order = List.generate(n, (i) => i);
+  if (n < 2) return order;
+  final rng = random ?? math.Random();
   do {
-    ordem.shuffle(r);
-  } while (_emOrdem(ordem));
-  return ordem;
+    order.shuffle(rng);
+  } while (_isSorted(order));
+  return order;
 }
 
-bool _emOrdem(List<int> ordem) {
-  for (var i = 0; i < ordem.length; i++) {
-    if (ordem[i] != i) return false;
+bool _isSorted(List<int> order) {
+  for (var i = 0; i < order.length; i++) {
+    if (order[i] != i) return false;
   }
   return true;
 }
 
-/// Resultado de uma verificação: posições que ficaram certas agora e as
-/// que estão erradas.
+/// Result of a step-order verification: positions newly locked and positions
+/// that are still wrong.
 class StepsCheck {
   final Set<int> newlyLocked;
   final Set<int> wrong;
@@ -35,8 +36,8 @@ class StepsCheck {
   const StepsCheck(this.newlyLocked, this.wrong);
 }
 
-/// Exercício "Monte os passos": [order] diz qual passo está em cada posição;
-/// posições travadas já estão certas e não mudam mais.
+/// "Assemble the steps" exercise: [order] maps each slot to its step index;
+/// locked slots are already correct and cannot move.
 class StepsExercise {
   final List<int> order;
   final Set<int> locked = {};
@@ -45,65 +46,65 @@ class StepsExercise {
 
   StepsExercise(this.order);
 
-  /// Exercício novo com os [n] passos embaralhados.
-  factory StepsExercise.shuffled(int n, [math.Random? sorte]) =>
-      StepsExercise(embaralharPassos(n, sorte));
+  /// Creates a new exercise with [n] shuffled steps.
+  factory StepsExercise.shuffled(int n, [math.Random? random]) =>
+      StepsExercise(shuffleSteps(n, random));
 
   int get length => order.length;
   bool get solved => locked.length == order.length;
 
-  /// Arrasta o bloco de [de] para [para] (índice final). Blocos travados
-  /// ficam onde estão; os soltos se reorganizam em volta deles.
-  void move(int de, int para) {
-    if (locked.contains(de) || de == para) return;
-    final soltas = [
+  /// Moves the block from [from] to [to] (final index). Locked blocks stay in
+  /// place while unlocked blocks shift around them.
+  void move(int from, int to) {
+    if (locked.contains(from) || from == to) return;
+    final unlocked = [
       for (var i = 0; i < order.length; i++)
         if (!locked.contains(i)) i,
     ];
-    final itens = [for (final i in soltas) order[i]];
-    final origem = soltas.indexOf(de);
-    // Destino: quantas posições soltas ficam antes de [para]
-    var destino = soltas.where((i) => i < para).length;
-    if (para > de) destino = soltas.where((i) => i <= para).length - 1;
-    final item = itens.removeAt(origem);
-    itens.insert(destino.clamp(0, itens.length), item);
-    for (final (k, i) in soltas.indexed) {
-      order[i] = itens[k];
+    final items = [for (final i in unlocked) order[i]];
+    final sourcePos = unlocked.indexOf(from);
+    // Target: how many unlocked slots appear before [to].
+    var targetPos = unlocked.where((i) => i < to).length;
+    if (to > from) targetPos = unlocked.where((i) => i <= to).length - 1;
+    final item = items.removeAt(sourcePos);
+    items.insert(targetPos.clamp(0, items.length), item);
+    for (final (k, i) in unlocked.indexed) {
+      order[i] = items[k];
     }
   }
 
-  /// Troca dois blocos soltos (toque em um, toque no outro).
+  /// Swaps two unlocked blocks (tap one, then tap the other).
   void swap(int a, int b) {
     if (a == b || locked.contains(a) || locked.contains(b)) return;
-    final t = order[a];
+    final temp = order[a];
     order[a] = order[b];
-    order[b] = t;
+    order[b] = temp;
   }
 
-  /// Trava as posições certas e devolve as erradas.
+  /// Locks all currently correct positions and returns the check summary.
   StepsCheck verify() {
     checks++;
-    final novas = <int>{};
-    final erradas = <int>{};
+    final newlyLocked = <int>{};
+    final wrong = <int>{};
     for (var i = 0; i < order.length; i++) {
       if (locked.contains(i)) continue;
       if (order[i] == i) {
         locked.add(i);
-        novas.add(i);
+        newlyLocked.add(i);
       } else {
-        erradas.add(i);
+        wrong.add(i);
       }
     }
-    return StepsCheck(novas, erradas);
+    return StepsCheck(newlyLocked, wrong);
   }
 
-  /// Coloca o passo certo na primeira posição ainda solta e a trava.
-  /// Devolve a posição, ou nulo se já está tudo certo.
+  /// Places the correct step into the first unlocked slot and locks it.
+  /// Returns the locked slot index, or null if all slots are already locked.
   int? hint() {
     for (var p = 0; p < order.length; p++) {
       if (locked.contains(p)) continue;
-      final onde = order.indexOf(p);
-      order[onde] = order[p];
+      final currentPos = order.indexOf(p);
+      order[currentPos] = order[p];
       order[p] = p;
       locked.add(p);
       hints++;

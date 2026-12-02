@@ -6,120 +6,119 @@ import '../models/progress_summary.dart';
 import '../services/progress_calculator.dart';
 import '../services/progress_service.dart';
 import '../services/progress_signal.dart';
-import '../services/quiz_service.dart' show SemUsuarioException;
+import '../services/quiz_service.dart' show UnauthenticatedUserException;
 
-/// Estado das telas de perfil e progresso. Recarrega sozinho quando o quiz
-/// salva uma tentativa ([progressSignal]). Chame dispose() ao fechar a tela.
+/// State controller for profile and progress screens. Automatically reloads when
+/// the quiz saves an attempt ([progressSignal]). Call [dispose] when closed.
 class ProgressController extends ChangeNotifier {
   final ProgressService _service;
 
   ProfileData? _profile;
   bool _isLoading = false;
   String? _errorMessage;
-  int _pedidoAtual = 0;
-  bool _descartado = false;
+  int _currentRequest = 0;
+  bool _disposed = false;
   bool _isSignedOut = false;
-  int? _metaDaSessao;
+  int? _sessionGoal;
 
   ProgressController({ProgressService? service})
     : _service = service ?? ProgressService() {
     progressSignal.addListener(refresh);
   }
 
-  /// Dados da tela; nulo até a primeira carga terminar. Numa atualização, os
-  /// dados antigos continuam aqui até os novos chegarem (bom para animar).
+  /// Loaded profile data; null until the first fetch finishes. During refresh,
+  /// previous data stays available so charts can animate smoothly.
   ProfileData? get profile => _profile;
 
-  /// Atalho para o resumo do progresso.
+  /// Shortcut to the progress summary.
   ProgressSummary? get summary => _profile?.summary;
 
-  /// Há uma busca em andamento. Com profile nulo, é a primeira carga.
+  /// Whether a fetch is currently in flight.
   bool get isLoading => _isLoading;
 
-  /// Mensagem de erro pronta para a tela; nula se deu certo.
+  /// User-ready error message; null on success.
   String? get errorMessage => _errorMessage;
 
-  /// Não há aluno logado.
+  /// Whether no student is currently authenticated.
   bool get isSignedOut => _isSignedOut;
 
-  /// Meta diária em minutos. A escolha feita agora vale na hora, mesmo que o
-  /// salvamento ainda não tenha terminado ou tenha falhado.
+  /// Daily goal in minutes. Updates immediately on selection even before
+  /// persistence completes.
   int get dailyGoalMinutes =>
-      _metaDaSessao ??
+      _sessionGoal ??
       _profile?.dailyGoalMinutes ??
-      ProgressCalculator.metaDiariaPadrao;
+      ProgressCalculator.defaultDailyGoal;
 
-  /// Muda a meta diária. Devolve false se não deu para salvar na conta; nesse
-  /// caso a escolha vale só até fechar o app.
+  /// Updates the daily goal. Returns `false` if remote persistence failed (in
+  /// which case the choice lasts only for the current session).
   Future<bool> setDailyGoal(int minutes) async {
-    _metaDaSessao = minutes;
+    _sessionGoal = minutes;
     notifyListeners();
     try {
-      await _service.salvarMetaDiaria(minutes);
+      await _service.saveDailyGoal(minutes);
       return true;
     } catch (e) {
-      debugPrint('Erro ao salvar meta diária: $e');
+      debugPrint('Failed to save daily goal: $e');
       return false;
     }
   }
 
-  /// Sai da conta e atualiza o estado ([isSignedOut]).
+  /// Signs out of the account and refreshes state ([isSignedOut]).
   Future<void> signOut() async {
     try {
-      await _service.sair();
+      await _service.signOut();
     } catch (e) {
-      // Sem internet a sessão local é removida mesmo assim; o refresh confirma
-      debugPrint('Erro ao sair da conta: $e');
+      // Offline sign-out still clears local session; refresh confirms state
+      debugPrint('Error signing out: $e');
     }
-    if (!_descartado) await refresh();
+    if (!_disposed) await refresh();
   }
 
-  /// Carrega só se ainda não houver dados (para o initState).
+  /// Loads data only if not already fetched (for `initState`).
   Future<void> load() async {
     if (_profile != null || _isLoading) return;
     await refresh();
   }
 
-  /// Busca tudo de novo (puxar para atualizar, "tentar novamente").
+  /// Re-fetches all profile and progress data (pull-to-refresh or retry).
   Future<void> refresh() async {
-    final pedido = ++_pedidoAtual;
+    final requestId = ++_currentRequest;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
-    ProfileData? perfil;
-    String? erro;
-    var saiu = false;
+    ProfileData? fetchedProfile;
+    String? error;
+    var signedOut = false;
     try {
-      perfil = await _service.buscarPerfil();
-    } on SemUsuarioException {
-      // Sem aluno logado não pode sobrar o perfil de quem saiu
-      saiu = true;
-      erro = 'Entre na sua conta para ver seu progresso.';
+      fetchedProfile = await _service.fetchProfile();
+    } on UnauthenticatedUserException {
+      // Clear stale profile when no student is signed in
+      signedOut = true;
+      error = 'Entre na sua conta para ver seu progresso.';
     } catch (e) {
-      debugPrint('Erro ao carregar progresso: $e');
-      erro = 'Não foi possível carregar seu progresso.';
-      perfil = _profile;
+      debugPrint('Failed to load progress: $e');
+      error = 'Não foi possível carregar seu progresso.';
+      fetchedProfile = _profile;
     }
 
-    // Tela fechada ou resposta de um pedido antigo: ignora
-    if (_descartado || pedido != _pedidoAtual) return;
-    _profile = perfil;
-    _isSignedOut = saiu;
-    if (saiu) _metaDaSessao = null;
-    _errorMessage = erro;
+    // Ignore stale responses if disposed or superseded by a newer request
+    if (_disposed || requestId != _currentRequest) return;
+    _profile = fetchedProfile;
+    _isSignedOut = signedOut;
+    if (signedOut) _sessionGoal = null;
+    _errorMessage = error;
     _isLoading = false;
     notifyListeners();
   }
 
-  /// Busca o detalhe de um problema (para um FutureBuilder). Lança erro se
-  /// falhar.
+  /// Fetches detailed attempt history for [problemId]. Rethrows on failure.
   Future<ProblemProgressDetail> loadDetail(int problemId) =>
-      _service.buscarDetalhe(problemId);
+      _service.fetchDetail(problemId);
 
   @override
   void dispose() {
-    _descartado = true;
+    _disposed = true;
     progressSignal.removeListener(refresh);
     super.dispose();
   }

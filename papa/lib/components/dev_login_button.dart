@@ -2,38 +2,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Atalho de desenvolvimento: entra com a conta de teste do `.env`
-/// (TEST_EMAIL e TEST_PASSWORD). A tela de login só o usa dentro de
-/// `if (kDebugMode)`, então ele não existe no app de release. Sem as duas
-/// chaves no `.env`, não aparece.
+/// Development shortcut: signs in using the `.env` test account
+/// (`TEST_EMAIL` and `TEST_PASSWORD`). Only rendered inside `if (kDebugMode)`
+/// on the login screen, so it is omitted from release builds and hidden when
+/// either key is missing.
 ///
-/// Contornado em cinza e com a etiqueta "DEV", para não ser confundido com o
-/// botão azul "Entrar".
+/// Outlined in gray with a "DEV" badge so it is never confused with the
+/// primary blue "Entrar" button.
 class DevLoginButton extends StatelessWidget {
-  /// Recebe o e-mail e a senha lidos do `.env`.
+  /// Invoked with the email and password read from `.env`.
   final void Function(String email, String password) onLogin;
 
-  /// Desliga o botão enquanto um login está em andamento.
+  /// Disables the button while a sign-in request is in progress.
   final bool enabled;
 
   const DevLoginButton({super.key, required this.onLogin, this.enabled = true});
 
-  static const _cinza = Color(0xFF64748B);
+  static const _mutedGray = Color(0xFF64748B);
 
   @override
   Widget build(BuildContext context) {
     final email = dotenv.isInitialized ? dotenv.maybeGet('TEST_EMAIL') : null;
-    final senha = dotenv.isInitialized
+    final password = dotenv.isInitialized
         ? dotenv.maybeGet('TEST_PASSWORD')
         : null;
-    if (email == null || email.isEmpty || senha == null || senha.isEmpty) {
+    if (email == null ||
+        email.isEmpty ||
+        password == null ||
+        password.isEmpty) {
       return const SizedBox.shrink();
     }
 
     return OutlinedButton(
-      onPressed: enabled ? () => onLogin(email, senha) : null,
+      onPressed: enabled ? () => onLogin(email, password) : null,
       style: OutlinedButton.styleFrom(
-        foregroundColor: _cinza,
+        foregroundColor: _mutedGray,
         minimumSize: const Size.fromHeight(52),
         side: const BorderSide(color: Color(0xFFCBD5E1), width: 1.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -65,7 +68,7 @@ class DevLoginButton extends StatelessWidget {
               style: GoogleFonts.poppins(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: _cinza,
+                color: _mutedGray,
               ),
             ),
           ),

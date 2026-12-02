@@ -2,17 +2,18 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-/// Anima de 0 a 1 quando aparece na tela pela primeira vez e de novo sempre que
-/// [trigger] muda (ex.: um novo resumo depois do quiz).
+/// Animates from 0 to 1 when first appearing on screen and replays whenever
+/// [trigger] changes (e.g., a new summary after finishing a quiz).
 ///
-/// Espera até ser realmente visto: não anima numa aba escondida, atrás de outra
-/// tela nem abaixo da dobra. Com animações reduzidas, já mostra o final.
+/// Waits until actually visible: skips animation inside hidden tabs, off-route
+/// screens, or below the viewport fold. Jumps straight to 1 when reduced motion
+/// is enabled.
 class Reveal extends StatefulWidget {
-  /// Valor que reinicia a animação quando muda.
+  /// Value whose change restarts the reveal animation.
   final Object? trigger;
 
-  /// Espera entrar na área visível da rolagem. Desligue quando o conteúdo no
-  /// estado 0 fica invisível e a lista pode encolher sem rolar.
+  /// Whether to wait until entering the visible scroll viewport. Disable when
+  /// content at progress 0 has zero size and a shrinking list stops scrolling.
   final bool waitUntilSeen;
   final Duration duration;
   final Curve curve;
@@ -32,85 +33,88 @@ class Reveal extends StatefulWidget {
 }
 
 class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
-  // Folga abaixo da tela: um cartão que encolhe pode puxar outros para cima
-  // sem rolagem, e eles não podem ficar parados no zero
-  static const _folga = 160.0;
+  // Buffer below viewport: a shrinking card above can pull cards upward
+  // without scrolling, so they should not stay stuck at zero.
+  static const _viewportBuffer = 160.0;
 
-  late final _controle = AnimationController(
+  late final _controller = AnimationController(
     vsync: this,
     duration: widget.duration,
   );
-  late var _animacao = CurvedAnimation(parent: _controle, curve: widget.curve);
-  ScrollPosition? _rolagem;
-  bool _pendente = true;
-  bool _visivel = true;
+  late var _animation = CurvedAnimation(
+    parent: _controller,
+    curve: widget.curve,
+  );
+  ScrollPosition? _scrollPosition;
+  bool _pending = true;
+  bool _visible = true;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _visivel = TickerMode.valuesOf(context).enabled;
-    final rolagem = Scrollable.maybeOf(context)?.position;
-    if (rolagem != _rolagem) {
-      _rolagem?.removeListener(_tentar);
-      _rolagem = rolagem?..addListener(_tentar);
+    _visible = TickerMode.valuesOf(context).enabled;
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position != _scrollPosition) {
+      _scrollPosition?.removeListener(_tryStart);
+      _scrollPosition = position?..addListener(_tryStart);
     }
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pendente = false;
-      _controle.value = 1;
+      _pending = false;
+      _controller.value = 1;
     }
-    _agendar();
+    _scheduleCheck();
   }
 
   @override
-  void didUpdateWidget(Reveal antigo) {
-    super.didUpdateWidget(antigo);
-    _controle.duration = widget.duration;
-    if (widget.curve != antigo.curve) {
-      _animacao.dispose();
-      _animacao = CurvedAnimation(parent: _controle, curve: widget.curve);
+  void didUpdateWidget(Reveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _controller.duration = widget.duration;
+    if (widget.curve != oldWidget.curve) {
+      _animation.dispose();
+      _animation = CurvedAnimation(parent: _controller, curve: widget.curve);
     }
-    if (widget.trigger != antigo.trigger &&
+    if (widget.trigger != oldWidget.trigger &&
         !MediaQuery.disableAnimationsOf(context)) {
-      _pendente = true;
-      _controle.value = 0;
+      _pending = true;
+      _controller.value = 0;
     }
-    _agendar();
+    _scheduleCheck();
   }
 
-  void _agendar() {
-    if (!_pendente) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _tentar());
+  void _scheduleCheck() {
+    if (!_pending) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tryStart());
   }
 
-  void _tentar() {
-    if (!mounted || !_pendente || !_visivel) return;
-    final caixa = context.findRenderObject();
-    if (caixa is! RenderBox || !caixa.hasSize) return;
-    final topo = caixa.localToGlobal(Offset.zero).dy;
+  void _tryStart() {
+    if (!mounted || !_pending || !_visible) return;
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return;
+    final top = renderObject.localToGlobal(Offset.zero).dy;
     if (widget.waitUntilSeen &&
-        topo > MediaQuery.sizeOf(context).height + _folga) {
+        top > MediaQuery.sizeOf(context).height + _viewportBuffer) {
       return;
     }
-    _pendente = false;
-    _controle.forward(from: 0);
+    _pending = false;
+    _controller.forward(from: 0);
   }
 
   @override
   void dispose() {
-    _rolagem?.removeListener(_tentar);
-    _animacao.dispose();
-    _controle.dispose();
+    _scrollPosition?.removeListener(_tryStart);
+    _animation.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _animacao,
-    builder: (context, _) => widget.builder(context, _animacao.value),
+    animation: _animation,
+    builder: (context, _) => widget.builder(context, _animation.value),
   );
 }
 
-/// Cartão que surge subindo e clareando; [index] atrasa em cascata.
+/// Card that fades in and slides up with staggered delay based on [index].
 class RevealCard extends StatelessWidget {
   final int index;
   final Widget child;
@@ -119,12 +123,12 @@ class RevealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final atraso = min(index, 6) * 70;
-    final total = 350 + atraso;
+    final delayMs = min(index, 6) * 70;
+    final totalMs = 350 + delayMs;
     return Reveal(
       waitUntilSeen: false,
-      duration: Duration(milliseconds: total),
-      curve: Interval(atraso / total, 1, curve: Curves.easeOutCubic),
+      duration: Duration(milliseconds: totalMs),
+      curve: Interval(delayMs / totalMs, 1, curve: Curves.easeOutCubic),
       builder: (_, t) => Opacity(
         opacity: t,
         child: Transform.translate(
@@ -136,7 +140,7 @@ class RevealCard extends StatelessWidget {
   }
 }
 
-/// Número que conta de 0 até [value]. [format] transforma o valor em texto.
+/// Animated counter from 0 to [value]; [format] turns the value into text.
 class CountUp extends StatelessWidget {
   final double value;
   final Object? trigger;
@@ -153,7 +157,7 @@ class CountUp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // O leitor de tela lê só o valor final
+    // Screen readers announce only the final value
     return Semantics(
       label: format(value),
       excludeSemantics: true,

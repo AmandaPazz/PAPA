@@ -10,7 +10,7 @@ import 'package:papa/components/trail_toast.dart';
 import 'package:papa/models/problem_progress.dart';
 import 'package:papa/models/trail.dart';
 
-const _problema = ProblemProgress(
+const _sampleProblem = ProblemProgress(
   problemId: 1,
   title: 'P1',
   description: '',
@@ -29,54 +29,60 @@ const _problema = ProblemProgress(
 void main() {
   setUp(() => GoogleFonts.config.allowRuntimeFetching = false);
 
-  Future<void> abrir(
+  Future<void> openWidget(
     WidgetTester tester,
-    Widget Function(BuildContext context) corpo, {
-    bool semAnimacao = false,
+    Widget Function(BuildContext context) body, {
+    bool disableAnimations = false,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: semAnimacao),
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: disableAnimations,
+          ),
           child: child!,
         ),
-        home: Scaffold(body: Builder(builder: corpo)),
+        home: Scaffold(body: Builder(builder: body)),
       ),
     );
   }
 
-  group('cores das trilhas', () {
-    test('nenhuma trilha usa o verde, que marca trilha concluída', () {
-      for (final t in trilhas) {
+  group('trail colors', () {
+    test('no trail uses green, which marks completed trails', () {
+      for (final t in trails) {
         expect(t.color, isNot(ProgressStyle.green), reason: t.name);
       }
     });
 
-    test('trilha concluída fica verde; incompleta ou vazia, na sua cor', () {
-      final trilha = trilhas[1];
-      TrailProgress com(List<TrailNodeState> estados) => TrailProgress(trilha, [
-        for (final e in estados) TrailNode(_problema, e),
-      ], locked: false);
+    test('completed trail turns green; incomplete or empty uses own color', () {
+      final trail = trails[1];
+      TrailProgress withStates(List<TrailNodeState> states) => TrailProgress(
+        trail,
+        [for (final s in states) TrailNode(_sampleProblem, s)],
+        locked: false,
+      );
       expect(
-        TrailStyle.of(com(List.filled(3, TrailNodeState.completed))),
+        TrailStyle.of(withStates(List.filled(3, TrailNodeState.completed))),
         ProgressStyle.green,
       );
       expect(
-        TrailStyle.of(com([TrailNodeState.completed, TrailNodeState.current])),
-        trilha.color,
+        TrailStyle.of(
+          withStates([TrailNodeState.completed, TrailNodeState.current]),
+        ),
+        trail.color,
       );
-      expect(TrailStyle.of(com(const [])), trilha.color);
+      expect(TrailStyle.of(withStates(const [])), trail.color);
     });
   });
 
-  testWidgets('emblemas desenham as quatro trilhas, abertas e fechadas', (
+  testWidgets('emblems render all four trails, unlocked and locked', (
     tester,
   ) async {
-    await abrir(
+    await openWidget(
       tester,
       (_) => Wrap(
         children: [
-          for (final t in trilhas) ...[
+          for (final t in trails) ...[
             TrailEmblem(trail: t, size: 48),
             TrailEmblem(trail: t, size: 48, locked: true),
           ],
@@ -84,15 +90,15 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
-    expect(find.byIcon(Icons.lock_rounded), findsNWidgets(trilhas.length));
+    expect(find.byIcon(Icons.lock_rounded), findsNWidgets(trails.length));
     expect(tester.getSize(find.byType(TrailEmblem).first), const Size(48, 48));
   });
 
-  group('aviso', () {
-    testWidgets('aparece, some sozinho e o novo substitui o anterior', (
+  group('toast', () {
+    testWidgets('appears, auto-dismisses, and new toast replaces previous', (
       tester,
     ) async {
-      await abrir(
+      await openWidget(
         tester,
         (context) => Column(
           children: [
@@ -123,14 +129,16 @@ void main() {
       expect(find.byType(TrailToast), findsNothing);
     });
 
-    testWidgets('com animações reduzidas aparece parado', (tester) async {
-      await abrir(
+    testWidgets('with reduced motion appears without fade animation', (
+      tester,
+    ) async {
+      await openWidget(
         tester,
         (context) => TextButton(
           onPressed: () => showTrailToast(context, 'Parado'),
           child: const Text('a'),
         ),
-        semAnimacao: true,
+        disableAnimations: true,
       );
       await tester.tap(find.text('a'));
       await tester.pump();
@@ -146,18 +154,18 @@ void main() {
     });
   });
 
-  group('filtro', () {
-    Widget filtro(String? valor, ValueChanged<String?> aoMudar) =>
+  group('filter', () {
+    Widget buildFilter(String? value, ValueChanged<String?> onChanged) =>
         TrailFilterChip(
           name: 'Dificuldade',
-          value: valor,
+          value: value,
           options: const {'easy': 'Fácil', 'hard': 'Difícil'},
-          onChanged: aoMudar,
+          onChanged: onChanged,
         );
 
-    testWidgets('abre a folha, escolhe e fecha', (tester) async {
-      String? escolhido = 'x';
-      await abrir(tester, (_) => filtro(null, (v) => escolhido = v));
+    testWidgets('opens sheet, selects option, and closes', (tester) async {
+      String? selected = 'x';
+      await openWidget(tester, (_) => buildFilter(null, (v) => selected = v));
       expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsOneWidget);
 
       await tester.tap(find.text('Dificuldade'));
@@ -168,17 +176,17 @@ void main() {
 
       await tester.tap(find.text('Difícil'));
       await tester.pumpAndSettle();
-      expect(escolhido, 'hard');
+      expect(selected, 'hard');
       expect(find.byType(BottomSheet), findsNothing);
     });
 
-    testWidgets('escolhido: mostra o valor, marca na folha e limpa no x', (
+    testWidgets('selected: shows label, checks option in sheet, clears on x', (
       tester,
     ) async {
-      String? escolhido = 'hard';
-      await abrir(tester, (_) => filtro('hard', (v) => escolhido = v));
+      String? selected = 'hard';
+      await openWidget(tester, (_) => buildFilter('hard', (v) => selected = v));
       expect(find.text('Dificuldade: Difícil'), findsOneWidget);
-      final semantica = tester.widget<Semantics>(
+      final semantics = tester.widget<Semantics>(
         find
             .descendant(
               of: find.byType(TrailFilterChip),
@@ -186,27 +194,27 @@ void main() {
             )
             .first,
       );
-      expect(semantica.properties.selected, isTrue);
-      expect(semantica.properties.button, isTrue);
+      expect(semantics.properties.selected, isTrue);
+      expect(semantics.properties.button, isTrue);
 
       await tester.tap(find.byTooltip('Remover filtro'));
-      expect(escolhido, isNull);
+      expect(selected, isNull);
 
       await tester.tap(find.text('Dificuldade: Difícil'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Todos'));
       await tester.pumpAndSettle();
-      expect(escolhido, isNull);
+      expect(selected, isNull);
     });
   });
 
-  testWidgets('trilha concluída: robô comemorando e botão laranja', (
+  testWidgets('completed trail: celebrating robot and orange button', (
     tester,
   ) async {
-    await abrir(
+    await openWidget(
       tester,
       (context) => TextButton(
-        onPressed: () => mostrarTrilhaConcluida(context, trilhas.last),
+        onPressed: () => showCompletedTrailDialog(context, trails.last),
         child: const Text('a'),
       ),
     );
@@ -214,10 +222,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Trilha concluída!'), findsOneWidget);
-    expect(find.text(trilhas.last.name), findsOneWidget);
-    final robo = tester.widget<Image>(find.byType(Image));
+    expect(find.text(trails.last.name), findsOneWidget);
+    final robot = tester.widget<Image>(find.byType(Image));
     expect(
-      (robo.image as AssetImage).assetName,
+      (robot.image as AssetImage).assetName,
       'assets/images/papa_comemorando.png',
     );
     await tester.tap(find.text('Vamos lá!'));
@@ -225,7 +233,7 @@ void main() {
     expect(find.text('Trilha concluída!'), findsNothing);
   });
 
-  group('confete', () {
+  group('confetti', () {
     const presets = {
       'node': ConfettiPreset.node,
       'cannons': ConfettiPreset.cannons,
@@ -234,19 +242,19 @@ void main() {
       'sprinkle': ConfettiPreset.sprinkle,
     };
 
-    test('número de pedaços limitado', () {
+    test('piece count stays bounded', () {
       for (final p in presets.values) {
         expect(p.count * p.emitters.length, lessThanOrEqualTo(120));
       }
     });
 
-    for (final MapEntry(key: nome, value: preset) in presets.entries) {
-      testWidgets('$nome termina limpo e avisa uma vez', (tester) async {
-        var fins = 0;
-        await abrir(
+    for (final MapEntry(key: name, value: preset) in presets.entries) {
+      testWidgets('$name finishes cleanly and notifies once', (tester) async {
+        var endCount = 0;
+        await openWidget(
           tester,
           (_) => SizedBox.expand(
-            child: ConfettiBurst(preset: preset, onEnd: () => fins++),
+            child: ConfettiBurst(preset: preset, onEnd: () => endCount++),
           ),
         );
         await tester.pump(preset.duration ~/ 2);
@@ -254,38 +262,40 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pump(preset.duration);
         await tester.pump();
-        expect(fins, 1);
+        expect(endCount, 1);
         expect(tester.binding.transientCallbackCount, 0);
       });
     }
 
-    testWidgets('animações reduzidas: não toca, mas avisa o fim', (
+    testWidgets('reduced motion: skips animation and still invokes onEnd', (
       tester,
     ) async {
-      var fins = 0;
-      await abrir(
+      var endCount = 0;
+      await openWidget(
         tester,
         (_) => SizedBox.expand(
           child: ConfettiBurst(
             preset: ConfettiPreset.cannons,
-            onEnd: () => fins++,
+            onEnd: () => endCount++,
           ),
         ),
-        semAnimacao: true,
+        disableAnimations: true,
       );
       await tester.pump();
-      expect(fins, 1);
+      expect(endCount, 1);
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    testWidgets('sair da tela no meio para tudo sem erro', (tester) async {
-      var fins = 0;
-      await abrir(
+    testWidgets('disposing mid-animation stops cleanly without errors', (
+      tester,
+    ) async {
+      var endCount = 0;
+      await openWidget(
         tester,
         (_) => SizedBox.expand(
           child: ConfettiBurst(
             preset: ConfettiPreset.rain,
-            onEnd: () => fins++,
+            onEnd: () => endCount++,
           ),
         ),
       );
@@ -293,26 +303,26 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 3));
       expect(tester.takeException(), isNull);
-      expect(fins, 0);
+      expect(endCount, 0);
       expect(tester.binding.transientCallbackCount, 0);
     });
   });
 
-  group('trilhas liberadas', () {
-    final novas = trilhas.skip(1).toList();
+  group('unlocked trails', () {
+    final unlocked = trails.skip(1).toList();
 
-    testWidgets('libera um por um e no fim não sobra nada animando', (
+    testWidgets('unlocks one by one and leaves no running animations', (
       tester,
     ) async {
-      await abrir(
+      await openWidget(
         tester,
-        (_) => Center(child: EmblemsUnlocking(trails: novas)),
+        (_) => Center(child: EmblemsUnlocking(trails: unlocked)),
       );
       await tester.pump();
-      // Todos fechados no começo
+      // All locked at start.
       expect(find.byIcon(Icons.lock_rounded), findsNWidgets(3));
 
-      // Primeiro liberado, com estouro só dele
+      // First unlocked with its own small burst.
       await tester.pump(const Duration(milliseconds: 800));
       expect(find.byIcon(Icons.lock_rounded), findsNWidgets(2));
       expect(find.byType(ConfettiBurst), findsOneWidget);
@@ -323,11 +333,11 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    testWidgets('animações reduzidas: já aparecem liberados', (tester) async {
-      await abrir(
+    testWidgets('reduced motion: appears already unlocked', (tester) async {
+      await openWidget(
         tester,
-        (_) => Center(child: EmblemsUnlocking(trails: novas)),
-        semAnimacao: true,
+        (_) => Center(child: EmblemsUnlocking(trails: unlocked)),
+        disableAnimations: true,
       );
       await tester.pump();
       expect(find.byIcon(Icons.lock_rounded), findsNothing);
@@ -336,37 +346,37 @@ void main() {
     });
   });
 
-  testWidgets('diálogo com animações reduzidas: aparece parado', (
+  testWidgets('unlocked dialog with reduced motion: renders statically', (
     tester,
   ) async {
-    await abrir(
+    await openWidget(
       tester,
       (context) => TextButton(
-        onPressed: () => mostrarTrilhasLiberadas(context),
+        onPressed: () => showUnlockedTrailsDialog(context),
         child: const Text('a'),
       ),
-      semAnimacao: true,
+      disableAnimations: true,
     );
     await tester.tap(find.text('a'));
     await tester.pump();
     await tester.pump();
     expect(find.text('Novas trilhas liberadas!'), findsOneWidget);
     expect(find.byType(ConfettiBurst), findsNothing);
-    // Emblemas já liberados, sem cadeado
+    // Emblems already unlocked, no padlock.
     expect(find.byIcon(Icons.lock_rounded), findsNothing);
-    // Só a onda de toque do botão (do Material) ainda corre; depois, nada
+    // Only button ripple runs briefly; afterwards zero active tickers.
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Novas trilhas liberadas!'), findsOneWidget);
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  testWidgets('diálogo de trilha concluída: chuva termina e sai da árvore', (
+  testWidgets('completed trail dialog: rain finishes and exits tree', (
     tester,
   ) async {
-    await abrir(
+    await openWidget(
       tester,
       (context) => TextButton(
-        onPressed: () => mostrarTrilhaConcluida(context, trilhas.last),
+        onPressed: () => showCompletedTrailDialog(context, trails.last),
         child: const Text('a'),
       ),
     );

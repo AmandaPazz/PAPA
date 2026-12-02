@@ -9,7 +9,7 @@ import '../services/lab_service.dart';
 import '../services/lab_storage.dart';
 import 'lab_screen.dart';
 
-/// Situação de um desafio preparado mostrada na lista.
+/// Display status of a prepared Logic Lab challenge in the list.
 enum LabChallengeStatus {
   fresh('Novo', ProgressStyle.blue),
   started('Em andamento', TrailStyle.accent),
@@ -26,15 +26,15 @@ enum LabChallengeStatus {
       : fresh;
 }
 
-/// Início do Laboratório: todos os problemas, com os três desafios
-/// preparados primeiro.
+/// Logic Lab home screen: lists all problems, with prepared challenges shown
+/// first.
 class LabHomeScreen extends StatefulWidget {
   final LabProblemsLoader loadProblems;
   final LabStorage storage;
 
   const LabHomeScreen({
     super.key,
-    this.loadProblems = buscarProblemasDoLab,
+    this.loadProblems = fetchLabProblems,
     this.storage = const LabStorage(),
   });
 
@@ -43,15 +43,15 @@ class LabHomeScreen extends StatefulWidget {
 }
 
 class _LabHomeScreenState extends State<LabHomeScreen> {
-  late Future<List<LabProblem>> _problemas = widget.loadProblems();
-  late Future<Map<int, LabChallengeStats>> _situacoes = _lerSituacoes();
+  late Future<List<LabProblem>> _problems = widget.loadProblems();
+  late Future<Map<int, LabChallengeStats>> _statuses = _loadStatuses();
 
-  Future<Map<int, LabChallengeStats>> _lerSituacoes() async => {
+  Future<Map<int, LabChallengeStats>> _loadStatuses() async => {
     for (final id in labChallengeIds)
       id: await widget.storage.loadChallenge(id),
   };
 
-  Future<void> _abrir(LabProblem p) async {
+  Future<void> _openProblem(LabProblem p) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -59,12 +59,11 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
             LabScreen(problemId: p.id, problem: p, storage: widget.storage),
       ),
     );
-    // Volta com a situação dos desafios atualizada: lê primeiro e só depois
-    // troca, sem devolver um Future ao setState
-    final situacoes = await _lerSituacoes();
+    // Refresh challenge statuses upon return without passing a Future to setState.
+    final statuses = await _loadStatuses();
     if (!mounted) return;
     setState(() {
-      _situacoes = Future.value(situacoes);
+      _statuses = Future.value(statuses);
     });
   }
 
@@ -78,7 +77,7 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
         title: const BetaTitle('Oficina'),
       ),
       body: FutureBuilder<List<LabProblem>>(
-        future: _problemas,
+        future: _problems,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return ProgressMessage(
@@ -86,19 +85,22 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
               title: 'Não foi possível carregar os problemas.',
               buttonLabel: 'Tentar novamente',
               onPressed: () {
-                final problemas = widget.loadProblems();
+                final problems = widget.loadProblems();
                 setState(() {
-                  _problemas = problemas;
+                  _problems = problems;
                 });
               },
             );
           }
-          final todos = snapshot.data;
-          if (todos == null) return const ProgressSkeleton();
-          final desafios = [
-            for (final id in labChallengeIds) ...todos.where((p) => p.id == id),
+          final allProblems = snapshot.data;
+          if (allProblems == null) return const ProgressSkeleton();
+          final challenges = [
+            for (final id in labChallengeIds)
+              ...allProblems.where((p) => p.id == id),
           ];
-          final outros = todos.where((p) => !labChallengeIds.contains(p.id));
+          final others = allProblems.where(
+            (p) => !labChallengeIds.contains(p.id),
+          );
           return ListView(
             padding: EdgeInsets.fromLTRB(
               20,
@@ -120,27 +122,30 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
               const SizedBox(height: 18),
               Text('Desafios na Oficina', style: ProgressStyle.title(17)),
               const SizedBox(height: 10),
-              for (final p in desafios)
+              for (final p in challenges)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: FutureBuilder<Map<int, LabChallengeStats>>(
-                    future: _situacoes,
-                    builder: (_, s) => _Linha(
-                      problema: p,
+                    future: _statuses,
+                    builder: (_, s) => _ProblemRow(
+                      problem: p,
                       status: LabChallengeStatus.of(
                         s.data?[p.id] ?? const LabChallengeStats(),
                       ),
-                      onTap: () => _abrir(p),
+                      onTap: () => _openProblem(p),
                     ),
                   ),
                 ),
               const SizedBox(height: 10),
               Text('Oficina livre', style: ProgressStyle.title(17)),
               const SizedBox(height: 10),
-              for (final p in outros)
+              for (final p in others)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: _Linha(problema: p, onTap: () => _abrir(p)),
+                  child: _ProblemRow(
+                    problem: p,
+                    onTap: () => _openProblem(p),
+                  ),
                 ),
             ],
           );
@@ -150,19 +155,19 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
   }
 }
 
-/// Um problema na lista; os desafios mostram a etiqueta e a situação.
-class _Linha extends StatelessWidget {
-  final LabProblem problema;
+/// A problem item in the list; challenges display a badge and status tag.
+class _ProblemRow extends StatelessWidget {
+  final LabProblem problem;
 
-  /// Situação do desafio; nula nos problemas sem desafio preparado.
+  /// Challenge status; null for problems without a prepared challenge.
   final LabChallengeStatus? status;
   final VoidCallback onTap;
 
-  const _Linha({required this.problema, required this.onTap, this.status});
+  const _ProblemRow({required this.problem, required this.onTap, this.status});
 
   @override
   Widget build(BuildContext context) {
-    final desafio = status != null;
+    final isChallenge = status != null;
     return LabCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
@@ -173,14 +178,14 @@ class _Linha extends StatelessWidget {
             height: 42,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: desafio
+              color: isChallenge
                   ? TrailStyle.tint(TrailStyle.accent)
                   : ProgressStyle.softBlue,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
-              desafio ? Icons.handyman_rounded : Icons.handyman_outlined,
-              color: desafio ? TrailStyle.accent : ProgressStyle.blue,
+              isChallenge ? Icons.handyman_rounded : Icons.handyman_outlined,
+              color: isChallenge ? TrailStyle.accent : ProgressStyle.blue,
             ),
           ),
           const SizedBox(width: 12),
@@ -188,7 +193,7 @@ class _Linha extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (desafio) ...[
+                if (isChallenge) ...[
                   Wrap(
                     spacing: 6,
                     runSpacing: 4,
@@ -203,7 +208,7 @@ class _Linha extends StatelessWidget {
                   const SizedBox(height: 6),
                 ],
                 Text(
-                  '${problema.id}. ${problema.title}',
+                  '${problem.id}. ${problem.title}',
                   style: ProgressStyle.strong(14.5),
                 ),
               ],

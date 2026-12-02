@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Duração de [ms] milissegundos, ou zero com animações reduzidas.
+/// Returns [ms] milliseconds, or zero when animations are disabled.
 Duration labDuration(BuildContext context, int ms) =>
     MediaQuery.disableAnimationsOf(context)
     ? Duration.zero
     : Duration(milliseconds: ms);
 
-/// Cartão branco "flutuando" (mesmo estilo dos cartões de trilha).
+/// Floating white card (matching the trail card style).
 class LabCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -26,11 +26,11 @@ class LabCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final raio = BorderRadius.circular(20);
+    final radius = BorderRadius.circular(20);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: raio,
+        borderRadius: radius,
         boxShadow: TrailStyle.floatingShadow,
         border: borderColor == null
             ? null
@@ -40,7 +40,7 @@ class LabCard extends StatelessWidget {
           ? Padding(padding: padding, child: child)
           : Material(
               color: Colors.transparent,
-              borderRadius: raio,
+              borderRadius: radius,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: onTap,
@@ -51,7 +51,7 @@ class LabCard extends StatelessWidget {
   }
 }
 
-/// Botão pequeno quadrado e arredondado com ícone, azul-claro.
+/// Small rounded square icon button with a light tinted background.
 class LabIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
@@ -92,7 +92,7 @@ class LabIconButton extends StatelessWidget {
   }
 }
 
-/// Botão de texto pequeno em pílula (ações dentro dos blocos).
+/// Small pill text button (used for actions inside workspace blocks).
 class LabPillButton extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -111,7 +111,7 @@ class LabPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final frente = selected ? Colors.white : color;
+    final foreground = selected ? Colors.white : color;
     return Material(
       color: selected ? color : color.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(20),
@@ -126,14 +126,14 @@ class LabPillButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 16, color: frente),
+                  Icon(icon, size: 16, color: foreground),
                   const SizedBox(width: 4),
                 ],
                 Flexible(
                   child: Text(
                     label,
                     overflow: TextOverflow.ellipsis,
-                    style: ProgressStyle.strong(12.5, frente),
+                    style: ProgressStyle.strong(12.5, foreground),
                   ),
                 ),
               ],
@@ -145,59 +145,59 @@ class LabPillButton extends StatelessWidget {
   }
 }
 
-/// Pede um texto numa caixa de diálogo; nulo se cancelar.
-Future<String?> pedirTexto(
+/// Prompts the user for text in a modal dialog; returns null if canceled.
+Future<String?> promptText(
   BuildContext context, {
-  required String titulo,
-  String inicial = '',
-  bool numero = false,
-  String? dica,
-  String? Function(String texto)? validar,
+  required String title,
+  String initial = '',
+  bool numeric = false,
+  String? hint,
+  String? Function(String text)? validate,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => _DialogoTexto(
-    titulo: titulo,
-    inicial: inicial,
-    numero: numero,
-    dica: dica,
-    validar: validar,
+  builder: (_) => _TextPromptDialog(
+    title: title,
+    initial: initial,
+    numeric: numeric,
+    hint: hint,
+    validate: validate,
   ),
 );
 
-class _DialogoTexto extends StatefulWidget {
-  final String titulo;
-  final String inicial;
-  final bool numero;
-  final String? dica;
+class _TextPromptDialog extends StatefulWidget {
+  final String title;
+  final String initial;
+  final bool numeric;
+  final String? hint;
 
-  /// Motivo para recusar o texto (mostrado embaixo); nulo se pode salvar.
-  final String? Function(String texto)? validar;
+  /// Validation error shown below the input; null if valid to save.
+  final String? Function(String text)? validate;
 
-  const _DialogoTexto({
-    required this.titulo,
-    required this.inicial,
-    required this.numero,
-    required this.dica,
-    this.validar,
+  const _TextPromptDialog({
+    required this.title,
+    required this.initial,
+    required this.numeric,
+    required this.hint,
+    this.validate,
   });
 
   @override
-  State<_DialogoTexto> createState() => _DialogoTextoState();
+  State<_TextPromptDialog> createState() => _TextPromptDialogState();
 }
 
-class _DialogoTextoState extends State<_DialogoTexto> {
-  late final _campo = TextEditingController(text: widget.inicial);
-  String? _erro;
+class _TextPromptDialogState extends State<_TextPromptDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+  String? _error;
 
-  void _salvar() {
-    final erro = widget.validar?.call(_campo.text.trim());
-    if (erro != null) return setState(() => _erro = erro);
-    Navigator.of(context).pop(_campo.text);
+  void _save() {
+    final error = widget.validate?.call(_controller.text.trim());
+    if (error != null) return setState(() => _error = error);
+    Navigator.of(context).pop(_controller.text);
   }
 
   @override
   void dispose() {
-    _campo.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -207,16 +207,16 @@ class _DialogoTextoState extends State<_DialogoTexto> {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text(widget.titulo, style: ProgressStyle.title(17)),
+      title: Text(widget.title, style: ProgressStyle.title(17)),
       content: TextField(
-        controller: _campo,
+        controller: _controller,
         autofocus: true,
-        keyboardType: widget.numero
+        keyboardType: widget.numeric
             ? const TextInputType.numberWithOptions(signed: true)
             : TextInputType.text,
         decoration: InputDecoration(
-          hintText: widget.dica,
-          errorText: _erro,
+          hintText: widget.hint,
+          errorText: _error,
           errorMaxLines: 2,
           filled: true,
           fillColor: ProgressStyle.neutral,
@@ -226,9 +226,9 @@ class _DialogoTextoState extends State<_DialogoTexto> {
           ),
         ),
         onChanged: (_) {
-          if (_erro != null) setState(() => _erro = null);
+          if (_error != null) setState(() => _error = null);
         },
-        onSubmitted: (_) => _salvar(),
+        onSubmitted: (_) => _save(),
       ),
       actions: [
         TextButton(
@@ -237,7 +237,7 @@ class _DialogoTextoState extends State<_DialogoTexto> {
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: ProgressStyle.blue),
-          onPressed: _salvar,
+          onPressed: _save,
           child: const Text('Salvar'),
         ),
       ],
@@ -245,8 +245,8 @@ class _DialogoTextoState extends State<_DialogoTexto> {
   }
 }
 
-/// Anima a mudança de tamanho de [child]; com animações reduzidas, muda na
-/// hora (AnimatedSize não aceita duração zero).
+/// Animates size changes of [child]; with reduced motion, snaps immediately
+/// because `AnimatedSize` does not support zero duration.
 class LabAnimatedSize extends StatelessWidget {
   final Widget child;
 

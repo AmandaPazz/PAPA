@@ -5,53 +5,53 @@ import '../controllers/trail_progress.dart';
 import '../models/trail.dart';
 import '../services/progress_calculator.dart';
 import 'progress_style.dart';
-import 'trail_style.dart';
 import 'reveal.dart';
 import 'trail_cards.dart';
 import 'trail_filter.dart';
+import 'trail_style.dart';
 
-/// Texto sem acentos e em minúsculas, para a busca.
-String semAcento(String texto) {
-  const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
-  const para = 'aaaaaeeeeiiiiooooouuuuc';
-  final minusculo = texto.toLowerCase();
-  final saida = StringBuffer();
-  for (final letra in minusculo.split('')) {
-    final i = de.indexOf(letra);
-    saida.write(i < 0 ? letra : para[i]);
+/// Lowercase, accent-stripped version of [text] for diacritic-insensitive search.
+String stripDiacritics(String text) {
+  const fromChars = 'áàâãäéèêëíìîïóòôõöúùûüç';
+  const toChars = 'aaaaaeeeeiiiiooooouuuuc';
+  final lower = text.toLowerCase();
+  final buffer = StringBuffer();
+  for (final ch in lower.split('')) {
+    final idx = fromChars.indexOf(ch);
+    buffer.write(idx < 0 ? ch : toChars[idx]);
   }
-  return saida.toString();
+  return buffer.toString();
 }
 
-/// Problemas cujo título contém [busca] (sem ligar para acentos) e que batem
-/// com o tópico e a dificuldade escolhidos (nulo = todos).
-List<Map<String, dynamic>> filtrarProblemas(
-  List<Map<String, dynamic>> problemas, {
-  String busca = '',
-  String? topico,
-  String? dificuldade,
+/// Filters [problems] whose title matches [query] (ignoring accents) and whose
+/// [topic] / [difficulty] match when provided (null = all).
+List<Map<String, dynamic>> filterProblems(
+  List<Map<String, dynamic>> problems, {
+  String query = '',
+  String? topic,
+  String? difficulty,
 }) {
-  final termo = semAcento(busca.trim());
+  final term = stripDiacritics(query.trim());
   return [
-    for (final p in problemas)
-      if (semAcento(p['title']?.toString() ?? '').contains(termo) &&
-          (topico == null || p['topic'] == topico) &&
-          (dificuldade == null || p['difficulty'] == dificuldade))
+    for (final p in problems)
+      if (stripDiacritics(p['title']?.toString() ?? '').contains(term) &&
+          (topic == null || p['topic'] == topic) &&
+          (difficulty == null || p['difficulty'] == difficulty))
         p,
   ];
 }
 
-/// Corpo da aba Problemas: trilhas no topo e, embaixo, a lista completa com
-/// busca e filtros (tudo no próprio aparelho).
+/// Body of the Problems tab: learning trails carousel on top followed by the
+/// searchable, filterable full problem list (all computed on-device).
 class TrailProblemsView extends StatefulWidget {
   final List<Map<String, dynamic>> problems;
   final Future<void> Function() onRefresh;
-  final Widget Function(Map<String, dynamic> problema) cardBuilder;
+  final Widget Function(Map<String, dynamic> problem) cardBuilder;
 
-  /// Por padrão, o progresso compartilhado das trilhas.
+  /// Defaults to the shared trail progress controller.
   final ProgressController? controller;
 
-  /// Conteúdo logo abaixo das trilhas (ex.: o cartão do Laboratório).
+  /// Optional widget placed directly below the trails carousel (e.g., Logic Lab card).
   final Widget? belowTrails;
 
   const TrailProblemsView({
@@ -68,54 +68,54 @@ class TrailProblemsView extends StatefulWidget {
 }
 
 class _TrailProblemsViewState extends State<TrailProblemsView> {
-  late final _progresso = widget.controller ?? trailProgress;
-  final _busca = TextEditingController();
-  final _rolagemTrilhas = ScrollController();
+  late final _progressController = widget.controller ?? trailProgress;
+  final _searchController = TextEditingController();
+  final _trailsScrollController = ScrollController();
 
-  // Trilha que a lista horizontal já centralizou
-  String? _centrada;
+  // Trail ID already centered in the horizontal carousel
+  String? _centeredTrailId;
 
-  static const _larguraCartao = 230.0;
-  static const _espaco = 12.0;
-  static const _margem = 20.0;
-  String? _topico;
-  String? _dificuldade;
+  static const _cardWidth = 230.0;
+  static const _cardGap = 12.0;
+  static const _horizontalPadding = 20.0;
+  String? _selectedTopic;
+  String? _selectedDifficulty;
 
   @override
   void dispose() {
-    _busca.dispose();
-    _rolagemTrilhas.dispose();
+    _searchController.dispose();
+    _trailsScrollController.dispose();
     super.dispose();
   }
 
-  /// Centraliza a trilha em foco na lista horizontal quando ela muda, só com
-  /// a aba visível. Anima, a não ser com animações reduzidas.
-  void _centralizarFoco(
-    BuildContext local,
-    List<TrailProgress> lista,
-    TrailProgress? foco,
+  /// Centers [focused] in the horizontal trail carousel when it changes and
+  /// the tab is visible. Animates unless reduced motion is enabled.
+  void _centerFocusedTrail(
+    BuildContext localContext,
+    List<TrailProgress> trailList,
+    TrailProgress? focused,
   ) {
-    if (foco == null ||
-        foco.trail.id == _centrada ||
-        !TickerMode.valuesOf(local).enabled) {
+    if (focused == null ||
+        focused.trail.id == _centeredTrailId ||
+        !TickerMode.valuesOf(localContext).enabled) {
       return;
     }
-    _centrada = foco.trail.id;
-    final indice = lista.indexOf(foco);
+    _centeredTrailId = focused.trail.id;
+    final index = trailList.indexOf(focused);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_rolagemTrilhas.hasClients) return;
-      final posicao = _rolagemTrilhas.position;
-      final alvo =
-          (_margem +
-                  indice * (_larguraCartao + _espaco) +
-                  _larguraCartao / 2 -
-                  posicao.viewportDimension / 2)
-              .clamp(posicao.minScrollExtent, posicao.maxScrollExtent);
+      if (!mounted || !_trailsScrollController.hasClients) return;
+      final position = _trailsScrollController.position;
+      final target =
+          (_horizontalPadding +
+                  index * (_cardWidth + _cardGap) +
+                  _cardWidth / 2 -
+                  position.viewportDimension / 2)
+              .clamp(position.minScrollExtent, position.maxScrollExtent);
       if (MediaQuery.disableAnimationsOf(context)) {
-        _rolagemTrilhas.jumpTo(alvo);
+        _trailsScrollController.jumpTo(target);
       } else {
-        _rolagemTrilhas.animateTo(
-          alvo,
+        _trailsScrollController.animateTo(
+          target,
           duration: const Duration(milliseconds: 700),
           curve: Curves.easeInOutCubic,
         );
@@ -123,40 +123,40 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
     });
   }
 
-  void _limpar() => setState(() {
-    _busca.clear();
-    _topico = null;
-    _dificuldade = null;
+  void _clearFilters() => setState(() {
+    _searchController.clear();
+    _selectedTopic = null;
+    _selectedDifficulty = null;
   });
 
   @override
   Widget build(BuildContext context) {
-    final lista = filtrarProblemas(
+    final filtered = filterProblems(
       widget.problems,
-      busca: _busca.text,
-      topico: _topico,
-      dificuldade: _dificuldade,
+      query: _searchController.text,
+      topic: _selectedTopic,
+      difficulty: _selectedDifficulty,
     );
-    final topicos = {
+    final topics = {
       for (final p in widget.problems)
         if (p['topic'] != null) p['topic'].toString(),
     };
-    final dificuldades = [
+    final difficulties = [
       for (final d in const ['easy', 'medium', 'hard'])
         if (widget.problems.any((p) => p['difficulty'] == d)) d,
     ];
 
     return RefreshIndicator(
       onRefresh: () async {
-        await Future.wait([widget.onRefresh(), _progresso.refresh()]);
+        await Future.wait([widget.onRefresh(), _progressController.refresh()]);
       },
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverToBoxAdapter(
+          const SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: const Align(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Align(
                 alignment: Alignment.centerLeft,
                 child: BetaTitle('Trilhas'),
               ),
@@ -164,33 +164,38 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
           ),
           SliverToBoxAdapter(
             child: TrailsLoader(
-              controller: _progresso,
+              controller: _progressController,
               placeholderHeight: 230,
-              builder: (context, trilhas, c) {
-                final foco = trilhaEmFoco(trilhas);
-                _centralizarFoco(context, trilhas, foco);
+              builder: (context, trailList, controller) {
+                final focused = focusedTrail(trailList);
+                _centerFocusedTrail(context, trailList, focused);
                 return SingleChildScrollView(
-                  controller: _rolagemTrilhas,
+                  controller: _trailsScrollController,
                   scrollDirection: Axis.horizontal,
-                  // Folga em cima e embaixo: a sombra dos cartões não é cortada
-                  padding: const EdgeInsets.fromLTRB(_margem, 12, _margem, 28),
+                  // Extra top/bottom padding prevents clipping card shadows
+                  padding: const EdgeInsets.fromLTRB(
+                    _horizontalPadding,
+                    12,
+                    _horizontalPadding,
+                    28,
+                  ),
                   child: IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final (i, t) in trilhas.indexed)
+                        for (final (i, t) in trailList.indexed)
                           Padding(
-                            padding: const EdgeInsets.only(right: _espaco),
+                            padding: const EdgeInsets.only(right: _cardGap),
                             child: SizedBox(
-                              width: _larguraCartao,
+                              width: _cardWidth,
                               child: RevealCard(
                                 index: i,
                                 child: TrailCard(
                                   progress: t,
                                   heroTag: ('lista', t.trail.id),
-                                  trigger: c.summary,
-                                  focused: t == foco,
-                                  onTap: () => abrirTrilha(context, t, c, (
+                                  trigger: controller.summary,
+                                  focused: t == focused,
+                                  onTap: () => openTrail(context, t, controller, (
                                     'lista',
                                     t.trail.id,
                                   )),
@@ -205,8 +210,8 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
               },
             ),
           ),
-          if (widget.belowTrails case final abaixo?)
-            SliverToBoxAdapter(child: abaixo),
+          if (widget.belowTrails case final below?)
+            SliverToBoxAdapter(child: below),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             sliver: SliverToBoxAdapter(
@@ -216,18 +221,19 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
                   Text('Todos os problemas', style: ProgressStyle.title(18)),
                   const SizedBox(height: 12),
                   TextField(
-                    controller: _busca,
+                    controller: _searchController,
                     onChanged: (_) => setState(() {}),
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
                       hintText: 'Buscar pelo título',
                       prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _busca.text.isEmpty
+                      suffixIcon: _searchController.text.isEmpty
                           ? null
                           : IconButton(
                               tooltip: 'Limpar busca',
                               icon: const Icon(Icons.close_rounded),
-                              onPressed: () => setState(_busca.clear),
+                              onPressed: () =>
+                                  setState(_searchController.clear),
                             ),
                       filled: true,
                       fillColor: ProgressStyle.neutral,
@@ -244,29 +250,30 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
                     children: [
                       TrailFilterChip(
                         name: 'Dificuldade',
-                        value: _dificuldade,
+                        value: _selectedDifficulty,
                         options: {
-                          for (final d in dificuldades)
-                            d: ProgressCalculator.rotuloDificuldade(d),
+                          for (final d in difficulties)
+                            d: ProgressCalculator.difficultyLabel(d),
                         },
-                        onChanged: (v) => setState(() => _dificuldade = v),
+                        onChanged: (v) =>
+                            setState(() => _selectedDifficulty = v),
                       ),
                       TrailFilterChip(
                         name: 'Tópico',
-                        value: _topico,
+                        value: _selectedTopic,
                         options: {
-                          for (final t in topicos)
-                            t: ProgressCalculator.rotuloTopico(t),
+                          for (final t in topics)
+                            t: ProgressCalculator.topicLabel(t),
                         },
-                        onChanged: (v) => setState(() => _topico = v),
+                        onChanged: (v) => setState(() => _selectedTopic = v),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    lista.length == widget.problems.length
-                        ? '${lista.length} problemas'
-                        : '${lista.length} de ${widget.problems.length} '
+                    filtered.length == widget.problems.length
+                        ? '${filtered.length} problemas'
+                        : '${filtered.length} de ${widget.problems.length} '
                               'problemas',
                     style: ProgressStyle.text(12.5),
                   ),
@@ -274,7 +281,7 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
               ),
             ),
           ),
-          if (lista.isEmpty)
+          if (filtered.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -285,7 +292,7 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
                       style: ProgressStyle.strong(14),
                     ),
                     TextButton(
-                      onPressed: _limpar,
+                      onPressed: _clearFilters,
                       child: const Text('Limpar filtros'),
                     ),
                   ],
@@ -300,11 +307,11 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
               24 + MediaQuery.paddingOf(context).bottom,
             ),
             sliver: SliverList.builder(
-              itemCount: lista.length,
+              itemCount: filtered.length,
               itemBuilder: (_, i) => Padding(
-                key: ValueKey(lista[i]['id']),
+                key: ValueKey(filtered[i]['id']),
                 padding: const EdgeInsets.only(bottom: 12),
-                child: widget.cardBuilder(lista[i]),
+                child: widget.cardBuilder(filtered[i]),
               ),
             ),
           ),

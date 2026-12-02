@@ -4,7 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/activity.dart';
 import '../models/problem_progress.dart';
 
-/// Cores e textos das telas de perfil e progresso (identidade oficial PAPA).
+/// Official PAPA color tokens, typography helpers, and localized formatters
+/// shared across profile and progress screens.
 abstract final class ProgressStyle {
   static const blue = Color(0xFF0047F7);
   static const softBlue = Color(0xFFEAF0FF);
@@ -20,10 +21,10 @@ abstract final class ProgressStyle {
   static const orange = Color(0xFFFA4802);
   static const softOrange = Color(0xFFFFF1EB);
 
-  /// Grade do radar suave para destacar a malha azul do aluno.
+  /// Soft radar grid color highlighting the student's blue polygon.
   static const grid = Color(0xFFDCE5FF);
 
-  /// Paleta harmônica dentro da identidade do PAPA (sem cores aleatórias).
+  /// Harmonious palette within PAPA's visual identity.
   static const areaColors = {
     'implementation': blue,
     'brute_force': Color(0xFF2563EB),
@@ -32,7 +33,7 @@ abstract final class ProgressStyle {
     'reasoning': green,
   };
 
-  /// Rótulos pedagógicos focados em raciocínio lógico (sem jargão de código).
+  /// Pedagogical area labels focused on logical reasoning (no coding jargon).
   static const areaLabels = {
     'implementation': 'Passo a Passo',
     'brute_force': 'Análise de Casos',
@@ -55,7 +56,7 @@ abstract final class ProgressStyle {
     };
   }
 
-  /// Cores do calendário de estudo (estilo GitHub), do nível 0 ao 4.
+  /// Study calendar heatmap colors (GitHub style), levels 0 through 4.
   static const heat = [
     softBlue,
     Color(0xFFBFDBFE),
@@ -96,40 +97,40 @@ abstract final class ProgressStyle {
   };
 }
 
-String formatarNota(double nota) =>
-    (nota / 10).toStringAsFixed(1).replaceAll('.', ',');
+String formatScore(double score) =>
+    (score / 10).toStringAsFixed(1).replaceAll('.', ',');
 
-String formatarEvolucao(double diferenca) {
-  final texto = formatarNota(diferenca);
-  if (texto == '-0,0') return '0,0';
-  return diferenca > 0 ? '+$texto' : texto;
+String formatEvolution(double delta) {
+  final formatted = formatScore(delta);
+  if (formatted == '-0,0') return '0,0';
+  return delta > 0 ? '+$formatted' : formatted;
 }
 
-String formatarPorcentagem(double fracao) => '${(fracao * 100).round()}%';
+String formatPercentage(double fraction) => '${(fraction * 100).round()}%';
 
-String formatarTempo(int segundos) {
-  if (segundos > 0 && segundos < 60) return '${segundos}s';
-  final horas = segundos ~/ 3600;
-  final minutos = segundos % 3600 ~/ 60;
-  return horas == 0 ? '${minutos}m' : '${horas}h ${minutos}m';
+String formatDuration(int seconds) {
+  if (seconds > 0 && seconds < 60) return '${seconds}s';
+  final hours = seconds ~/ 3600;
+  final minutes = seconds % 3600 ~/ 60;
+  return hours == 0 ? '${minutes}m' : '${hours}h ${minutes}m';
 }
 
-String formatarData(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}/'
-    '${d.month.toString().padLeft(2, '0')}/${d.year}';
+String formatDate(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}/'
+    '${date.month.toString().padLeft(2, '0')}/${date.year}';
 
-String formatarDiaMes(DateTime d) =>
-    '${d.day} ${_meses[d.month - 1].substring(0, 3).toLowerCase()}';
+String formatDayMonth(DateTime date) =>
+    '${date.day} ${_months[date.month - 1].substring(0, 3).toLowerCase()}';
 
-String formatarSemana(List<ActivityDay?> semana) {
-  final dias = semana.nonNulls.map((d) => d.date.day);
-  return dias.length == 1 ? '${dias.first}' : '${dias.first}–${dias.last}';
+String formatWeekRange(List<ActivityDay?> week) {
+  final days = week.nonNulls.map((d) => d.date.day);
+  return days.length == 1 ? '${days.first}' : '${days.first}–${days.last}';
 }
 
-String formatarQuantidade(int n, String singular, String plural) =>
-    '$n ${n == 1 ? singular : plural}';
+String formatQuantity(int count, String singular, String plural) =>
+    '$count ${count == 1 ? singular : plural}';
 
-const _meses = [
+const _months = [
   'Janeiro',
   'Fevereiro',
   'Março',
@@ -144,4 +145,5 @@ const _meses = [
   'Dezembro',
 ];
 
-String formatarMes(DateTime mes) => '${_meses[mes.month - 1]} ${mes.year}';
+String formatMonthYear(DateTime month) =>
+    '${_months[month.month - 1]} ${month.year}';

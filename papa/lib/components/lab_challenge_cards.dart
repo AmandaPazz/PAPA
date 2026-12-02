@@ -5,12 +5,11 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Objetivo do desafio, dicas já reveladas e as ações "Dica" e "Ver solução
-/// ótima".
+/// Challenge goal, revealed hints, and "Dica" / "Ver solução ótima" actions.
 class LabGoalCard extends StatelessWidget {
   final LabChallenge challenge;
 
-  /// Passos da lógica do problema; as [hintsShown] primeiras são dicas.
+  /// Problem logic steps; the first [hintsShown] steps are displayed as hints.
   final List<String> steps;
   final int hintsShown;
   final VoidCallback? onHint;
@@ -27,7 +26,7 @@ class LabGoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mostradas = hintsShown.clamp(0, steps.length);
+    final visibleCount = hintsShown.clamp(0, steps.length);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -50,10 +49,10 @@ class LabGoalCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var i = 0; i < mostradas; i++)
+                for (var i = 0; i < visibleCount; i++)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
-                    child: _Dica(numero: i + 1, texto: steps[i]),
+                    child: _HintCard(number: i + 1, text: steps[i]),
                   ),
               ],
             ),
@@ -64,12 +63,12 @@ class LabGoalCard extends StatelessWidget {
             runSpacing: 8,
             children: [
               LabPillButton(
-                label: mostradas >= steps.length
+                label: visibleCount >= steps.length
                     ? 'Sem mais dicas'
-                    : 'Dica (${steps.length - mostradas})',
+                    : 'Dica (${steps.length - visibleCount})',
                 icon: Icons.lightbulb_outline_rounded,
                 color: TrailStyle.accent,
-                onPressed: mostradas >= steps.length ? null : onHint,
+                onPressed: visibleCount >= steps.length ? null : onHint,
               ),
               LabPillButton(
                 label: 'Ver solução ótima',
@@ -84,11 +83,11 @@ class LabGoalCard extends StatelessWidget {
   }
 }
 
-class _Dica extends StatelessWidget {
-  final int numero;
-  final String texto;
+class _HintCard extends StatelessWidget {
+  final int number;
+  final String text;
 
-  const _Dica({required this.numero, required this.texto});
+  const _HintCard({required this.number, required this.text});
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +108,7 @@ class _Dica extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Dica $numero: $texto',
+              'Dica $number: $text',
               style: ProgressStyle.text(13, ProgressStyle.dark),
             ),
           ),

@@ -8,8 +8,8 @@ import '../components/progress_charts.dart';
 import '../components/progress_style.dart';
 import '../components/progress_widgets.dart';
 import '../components/reveal.dart';
-import '../components/trail_celebration.dart';
 import '../components/trail_cards.dart';
+import '../components/trail_celebration.dart';
 import '../components/trail_emblem.dart';
 import '../components/trail_style.dart';
 import '../components/trail_toast.dart';
@@ -17,19 +17,20 @@ import '../controllers/progress_controller.dart';
 import '../models/trail.dart';
 import '../services/trail_celebrations.dart';
 
-/// Volta do quiz para a trilha de onde ele foi aberto, ou para a tela inicial
-/// se ele não veio de uma trilha (uso: `popUntil(voltarParaTrilhaOuInicio)`).
-bool voltarParaTrilhaOuInicio(Route<dynamic> rota) =>
-    rota.isFirst || rota.settings.name == TrailScreen.routeName;
+/// Route predicate to pop from a quiz back to the trail it was opened from, or
+/// to the home screen if it did not originate from a trail
+/// (usage: `popUntil(popToTrailOrHome)`).
+bool popToTrailOrHome(Route<dynamic> route) =>
+    route.isFirst || route.settings.name == TrailScreen.routeName;
 
-/// Uma trilha: caminho sinuoso com um círculo por problema. Tocar abre o
-/// detalhe do problema; ao voltar, o sinal do quiz já atualizou o progresso.
+/// A trail screen: winding path with one node circle per problem. Tapping opens
+/// the problem detail; when returning, the quiz signal updates progress.
 class TrailScreen extends StatefulWidget {
   final String trailId;
   final ProgressController controller;
   final Object heroTag;
 
-  /// Nome da rota da trilha (o quiz volta para ela).
+  /// Route name for the trail screen (quizzes pop back to it).
   static const routeName = '/trilha';
 
   const TrailScreen({
@@ -45,13 +46,13 @@ class TrailScreen extends StatefulWidget {
 
 class _TrailScreenState extends State<TrailScreen>
     with SingleTickerProviderStateMixin {
-  // Comemorações em andamento (problemas e trilha inteira)
-  Set<int> _festaNos = const {};
-  bool _festaTrilha = false;
+  // Active celebrations (individual problems and full trail completion).
+  Set<int> _celebratingNodes = const {};
+  bool _celebratingTrail = false;
 
-  // Trilha concluída: o caminho fica verde do primeiro ao último círculo.
-  // Parado em 1 fora da comemoração
-  late final _verde = AnimationController(
+  // Completed trail: the path turns green from the first to the last node.
+  // Stays at 1 outside of the completion celebration.
+  late final _greenController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
     value: 1,
@@ -65,56 +66,62 @@ class _TrailScreenState extends State<TrailScreen>
 
   @override
   void dispose() {
-    _verde.dispose();
+    _greenController.dispose();
     super.dispose();
   }
 
-  /// Compara com a última vez que a trilha apareceu. Só roda com a tela
-  /// visível: atrás do quiz espera o aluno voltar.
-  void _verificar(BuildContext local, List<TrailProgress> lista) {
-    if (!TickerMode.valuesOf(local).enabled) return;
-    final trilha = lista.firstWhere((t) => t.trail.id == widget.trailId);
-    final festa = trailCelebrations.onShown(trilha);
-    final liberou = trailCelebrations.unlockedTrails(lista);
-    if (festa.isEmpty && !liberou) return;
-    final semMovimento = MediaQuery.disableAnimationsOf(local);
-    // Já neste quadro: o caminho começa na cor da trilha, sem piscar verde
-    if (festa.trailCompleted && !semMovimento) _verde.value = 0;
+  /// Compares with the previous trail snapshot. Only runs while this screen is
+  /// visible; behind a quiz it waits for the student to return.
+  void _checkCelebrations(BuildContext localContext, List<TrailProgress> list) {
+    if (!TickerMode.valuesOf(localContext).enabled) return;
+    final trailProgress = list.firstWhere((t) => t.trail.id == widget.trailId);
+    final celebration = trailCelebrations.onShown(trailProgress);
+    final unlockedOthers = trailCelebrations.unlockedTrails(list);
+    if (celebration.isEmpty && !unlockedOthers) return;
+    final disableAnimations = MediaQuery.disableAnimationsOf(localContext);
+    // Start the path in the trail's original color on this frame to avoid a green flash.
+    if (celebration.trailCompleted && !disableAnimations) {
+      _greenController.value = 0;
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       setState(() {
-        if (festa.problems.isNotEmpty) _festaNos = festa.problems;
-        if (festa.trailCompleted) _festaTrilha = true;
+        if (celebration.problems.isNotEmpty) {
+          _celebratingNodes = celebration.problems;
+        }
+        if (celebration.trailCompleted) _celebratingTrail = true;
       });
-      if (festa.trailCompleted && !semMovimento) _verde.forward();
-      if (!liberou && !festa.trailCompleted) return;
-      // Primeiro os canhões de confete, depois o robô comemorando
-      if (festa.trailCompleted && !semMovimento) {
+      if (celebration.trailCompleted && !disableAnimations) {
+        _greenController.forward();
+      }
+      if (!unlockedOthers && !celebration.trailCompleted) return;
+      // Confetti cannons first, then the celebrating robot dialog.
+      if (celebration.trailCompleted && !disableAnimations) {
         await Future<void>.delayed(const Duration(milliseconds: 900));
       }
       if (!mounted) return;
-      await (liberou
-          ? mostrarTrilhasLiberadas(context)
-          : mostrarTrilhaConcluida(context, trilha.trail));
+      await (unlockedOthers
+          ? showUnlockedTrailsDialog(context)
+          : showCompletedTrailDialog(context, trailProgress.trail));
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final trilha = trilhas.firstWhere((t) => t.id == widget.trailId);
+    final trail = trails.firstWhere((t) => t.id == widget.trailId);
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text(trilha.name, style: ProgressStyle.title(18)),
+        title: Text(trail.name, style: ProgressStyle.title(18)),
       ),
       body: ListenableBuilder(
         listenable: widget.controller,
         builder: (context, _) {
-          final resumo = widget.controller.summary;
-          if (resumo == null) {
+          final summary = widget.controller.summary;
+          if (summary == null) {
             if (widget.controller.errorMessage == null) {
               return const ProgressSkeleton();
             }
@@ -125,9 +132,9 @@ class _TrailScreenState extends State<TrailScreen>
               onPressed: widget.controller.refresh,
             );
           }
-          final lista = calcularTrilhas(resumo.problems);
-          _verificar(context, lista);
-          final progresso = lista.firstWhere(
+          final list = computeTrails(summary.problems);
+          _checkCelebrations(context, list);
+          final progress = list.firstWhere(
             (t) => t.trail.id == widget.trailId,
           );
           return Stack(
@@ -142,26 +149,26 @@ class _TrailScreenState extends State<TrailScreen>
                     32 + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
-                    _Cabecalho(progresso, widget.heroTag, resumo),
+                    _TrailHeader(progress, widget.heroTag, summary),
                     const SizedBox(height: 24),
                     AnimatedBuilder(
-                      animation: _verde,
-                      builder: (_, _) => _Caminho(
-                        progresso,
-                        trigger: resumo,
-                        festa: _festaNos,
-                        verde: _verde.value,
+                      animation: _greenController,
+                      builder: (_, _) => _TrailPath(
+                        progress,
+                        trigger: summary,
+                        celebrating: _celebratingNodes,
+                        greenProgress: _greenController.value,
                       ),
                     ),
                   ],
                 ),
               ),
-              // Trilha concluída: canhões nos cantos de baixo, pela tela toda
-              if (_festaTrilha)
+              // Trail completed: confetti cannons from bottom corners over the screen.
+              if (_celebratingTrail)
                 Positioned.fill(
                   child: ConfettiBurst(
                     preset: ConfettiPreset.cannons,
-                    onEnd: () => setState(() => _festaTrilha = false),
+                    onEnd: () => setState(() => _celebratingTrail = false),
                   ),
                 ),
             ],
@@ -172,25 +179,25 @@ class _TrailScreenState extends State<TrailScreen>
   }
 }
 
-class _Cabecalho extends StatelessWidget {
-  final TrailProgress progresso;
+class _TrailHeader extends StatelessWidget {
+  final TrailProgress progress;
   final Object heroTag;
   final Object trigger;
 
-  const _Cabecalho(this.progresso, this.heroTag, this.trigger);
+  const _TrailHeader(this.progress, this.heroTag, this.trigger);
 
   @override
   Widget build(BuildContext context) {
-    final t = progresso.trail;
+    final trail = progress.trail;
     return Column(
       children: [
         Hero(
           tag: heroTag,
-          child: TrailEmblem(trail: t, size: 96),
+          child: TrailEmblem(trail: trail, size: 96),
         ),
         const SizedBox(height: 12),
         Text(
-          t.description,
+          trail.description,
           textAlign: TextAlign.center,
           style: ProgressStyle.text(14, ProgressStyle.body),
         ),
@@ -199,26 +206,26 @@ class _Cabecalho extends StatelessWidget {
           children: [
             Expanded(
               child: AnimatedBar(
-                value: progresso.fraction,
+                value: progress.fraction,
                 trigger: trigger,
-                color: TrailStyle.of(progresso),
+                color: TrailStyle.of(progress),
               ),
             ),
             const SizedBox(width: 12),
             Text(
-              '${progresso.completed} de ${progresso.nodes.length}',
+              '${progress.completed} de ${progress.nodes.length}',
               style: ProgressStyle.strong(13),
             ),
           ],
         ),
-        if (progresso.finished && progresso.nodes.isNotEmpty) ...[
+        if (progress.finished && progress.nodes.isNotEmpty) ...[
           const SizedBox(height: 12),
           const TrailTag(
             text: 'Trilha concluída!',
             color: ProgressStyle.green,
             icon: Icons.check_rounded,
           ),
-        ] else if (t.sequential) ...[
+        ] else if (trail.sequential) ...[
           const SizedBox(height: 8),
           Text(
             'Os problemas abrem um de cada vez, na ordem.',
@@ -226,70 +233,73 @@ class _Cabecalho extends StatelessWidget {
             style: ProgressStyle.text(12.5),
           ),
         ],
-        if (progresso.completed > 0) ...[
+        if (progress.completed > 0) ...[
           const SizedBox(height: 10),
-          const _NotaConcluidos(),
+          const _CompletedNote(),
         ],
       ],
     );
   }
 }
 
-/// Os círculos em zigue-zague, ligados por uma curva.
-class _Caminho extends StatelessWidget {
-  final TrailProgress progresso;
+/// Zig-zagging node circles connected by a smooth curve.
+class _TrailPath extends StatelessWidget {
+  final TrailProgress progress;
   final Object trigger;
 
-  /// Problemas que acabaram de ser concluídos (comemoram).
-  final Set<int> festa;
+  /// Problem IDs that were just completed (playing node celebrations).
+  final Set<int> celebrating;
 
-  /// Trilha recém-concluída: de 0 a 1, o verde avança do primeiro ao último
-  /// círculo. Fora da comemoração é 1.
-  final double verde;
+  /// Newly completed trail: from 0 to 1, green advances from the first to the
+  /// last circle. Outside of celebration it is 1.
+  final double greenProgress;
 
-  const _Caminho(
-    this.progresso, {
+  const _TrailPath(
+    this.progress, {
     required this.trigger,
-    required this.festa,
-    this.verde = 1,
+    required this.celebrating,
+    this.greenProgress = 1,
   });
 
-  static const _passo = 124.0;
-  static const _lado = 76.0;
+  static const _stepY = 124.0;
+  static const _nodeSize = 76.0;
 
-  // Deslocamento de cada círculo em relação ao centro, em ciclo. Nunca 0: o
-  // nome fica do lado com mais espaço, longe da curva
-  static const _ondas = [-0.6, -0.2, 0.2, 0.6, 0.2, -0.2];
+  // Horizontal offset factor per node in a cycle. Never 0 so the title stays
+  // on the side with more space, away from the curve.
+  static const _waves = [-0.6, -0.2, 0.2, 0.6, 0.2, -0.2];
 
   @override
   Widget build(BuildContext context) {
-    final nos = progresso.nodes;
-    final cor = TrailStyle.of(progresso);
-    final antes = verde < 1 ? progresso.trail.color : cor;
-    Color corDo(int i) =>
-        Color.lerp(antes, cor, (verde * nos.length - i).clamp(0.0, 1.0))!;
+    final nodes = progress.nodes;
+    final color = TrailStyle.of(progress);
+    final beforeColor = greenProgress < 1 ? progress.trail.color : color;
+    Color nodeColor(int i) => Color.lerp(
+      beforeColor,
+      color,
+      (greenProgress * nodes.length - i).clamp(0.0, 1.0),
+    )!;
     return LayoutBuilder(
-      builder: (context, limites) {
-        final largura = limites.maxWidth;
-        final amplitude = math.min(largura / 2 - _lado / 2, 130.0);
-        final centros = [
-          for (final (i, _) in nos.indexed)
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final amplitude = math.min(width / 2 - _nodeSize / 2, 130.0);
+        final centers = [
+          for (final (i, _) in nodes.indexed)
             Offset(
-              largura / 2 + _ondas[i % _ondas.length] * math.max(amplitude, 0),
-              _lado / 2 + i * _passo,
+              width / 2 + _waves[i % _waves.length] * math.max(amplitude, 0),
+              _nodeSize / 2 + i * _stepY,
             ),
         ];
-        // A linha colorida vai até o último círculo já alcançado
-        final alcancados = nos.lastIndexWhere(
+        // The colored line extends up to the last reached node.
+        final reachedIndex = nodes.lastIndexWhere(
           (n) =>
               n.state == TrailNodeState.completed ||
               n.state == TrailNodeState.current,
         );
 
         return SizedBox(
-          height: nos.isEmpty ? 0 : (nos.length - 1) * _passo + _lado + 48,
+          height: nodes.isEmpty ? 0 : (nodes.length - 1) * _stepY + _nodeSize + 48,
           child: Stack(
-            // O confete de um círculo pode passar da borda
+            // Node confetti may overflow the stack bounds.
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(
@@ -297,35 +307,35 @@ class _Caminho extends StatelessWidget {
                   trigger: trigger,
                   duration: const Duration(milliseconds: 1200),
                   builder: (_, t) => CustomPaint(
-                    painter: _CurvaPainter(
-                      centros,
-                      alcancados,
+                    painter: _CurvePainter(
+                      centers,
+                      reachedIndex,
                       t,
-                      antes,
-                      nova: cor,
-                      verde: verde,
+                      beforeColor,
+                      newColor: color,
+                      greenProgress: greenProgress,
                     ),
                   ),
                 ),
               ),
-              for (final (i, no) in nos.indexed)
-                // A curva entra e sai do círculo na vertical; o nome fica ao
-                // lado, na altura do círculo, onde a linha nunca passa
-                if (centros[i].dx < largura / 2)
+              for (final (i, node) in nodes.indexed)
+                // The curve enters and exits vertically; the title sits beside
+                // the circle where the curve never passes.
+                if (centers[i].dx < width / 2)
                   Positioned(
-                    left: centros[i].dx - _lado / 2,
+                    left: centers[i].dx - _nodeSize / 2,
                     right: 0,
-                    top: centros[i].dy - _passo / 2,
-                    height: _passo,
-                    child: _no(no, i, corDo(i), nomeADireita: true),
+                    top: centers[i].dy - _stepY / 2,
+                    height: _stepY,
+                    child: _buildNode(node, i, nodeColor(i), labelOnRight: true),
                   )
                 else
                   Positioned(
                     left: 0,
-                    right: largura - centros[i].dx - _lado / 2,
-                    top: centros[i].dy - _passo / 2,
-                    height: _passo,
-                    child: _no(no, i, corDo(i), nomeADireita: false),
+                    right: width - centers[i].dx - _nodeSize / 2,
+                    top: centers[i].dy - _stepY / 2,
+                    height: _stepY,
+                    child: _buildNode(node, i, nodeColor(i), labelOnRight: false),
                   ),
             ],
           ),
@@ -334,25 +344,29 @@ class _Caminho extends StatelessWidget {
     );
   }
 
-  Widget _no(TrailNode no, int i, Color cor, {required bool nomeADireita}) =>
-      Align(
-        alignment: nomeADireita ? Alignment.centerLeft : Alignment.centerRight,
-        child: _No(
-          no: no,
-          indice: i,
-          cor: cor,
-          // A entrada em cascata só toca ao abrir a trilha; ao voltar do quiz
-          // só o círculo que comemora se mexe
-          trigger: progresso.trail.id,
-          nomeADireita: nomeADireita,
-          comemorar: festa.contains(no.problem.problemId),
-        ),
-      );
+  Widget _buildNode(
+    TrailNode node,
+    int i,
+    Color color, {
+    required bool labelOnRight,
+  }) => Align(
+    alignment: labelOnRight ? Alignment.centerLeft : Alignment.centerRight,
+    child: _TrailNodeTile(
+      node: node,
+      index: i,
+      color: color,
+      // Staggered entrance only plays when opening the trail; returning from
+      // a quiz only animates the celebrating node.
+      trigger: progress.trail.id,
+      labelOnRight: labelOnRight,
+      celebrate: celebrating.contains(node.problem.problemId),
+    ),
+  );
 }
 
-/// Nota discreta do cabeçalho: concluídos fora da trilha também contam.
-class _NotaConcluidos extends StatelessWidget {
-  const _NotaConcluidos();
+/// Subtle header note: problems completed outside the trail also count.
+class _CompletedNote extends StatelessWidget {
+  const _CompletedNote();
 
   @override
   Widget build(BuildContext context) {
@@ -380,134 +394,135 @@ class _NotaConcluidos extends StatelessWidget {
   }
 }
 
-class _CurvaPainter extends CustomPainter {
-  final List<Offset> centros;
-  final int alcancados;
+class _CurvePainter extends CustomPainter {
+  final List<Offset> centers;
+  final int reachedIndex;
   final double t;
-  final Color cor;
+  final Color color;
 
-  /// Cor que cobre a parte percorrida até a fração [verde] (trilha concluída).
-  final Color nova;
-  final double verde;
+  /// Color covering the completed portion up to [greenProgress] (trail done).
+  final Color newColor;
+  final double greenProgress;
 
-  _CurvaPainter(
-    this.centros,
-    this.alcancados,
+  _CurvePainter(
+    this.centers,
+    this.reachedIndex,
     this.t,
-    this.cor, {
-    required this.nova,
-    required this.verde,
+    this.color, {
+    required this.newColor,
+    required this.greenProgress,
   });
 
-  // A pintura anima a cada quadro, mas a curva só muda com o layout: a
-  // tinta é uma só e as curvas (e suas medidas) ficam guardadas por centros.
-  static final _tinta = Paint()
+  // Painting animates every frame, but the curve only changes on layout: a
+  // single Paint is reused and paths/metrics are cached per center list.
+  static final _paint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 10
     ..strokeCap = StrokeCap.round;
-  static List<Offset> _centrosGuardados = const [];
-  static final _curvas = <int, Path>{};
-  static final _medidas = <int, List<PathMetric>>{};
+  static List<Offset> _cachedCenters = const [];
+  static final _paths = <int, Path>{};
+  static final _metrics = <int, List<PathMetric>>{};
 
-  Path _curva(int ate) {
-    if (!listEquals(_centrosGuardados, centros)) {
-      _centrosGuardados = List.of(centros);
-      _curvas.clear();
-      _medidas.clear();
+  Path _pathUpTo(int endIndex) {
+    if (!listEquals(_cachedCenters, centers)) {
+      _cachedCenters = List.of(centers);
+      _paths.clear();
+      _metrics.clear();
     }
-    return _curvas.putIfAbsent(ate, () {
-      final caminho = Path();
-      if (centros.isEmpty) return caminho;
-      caminho.moveTo(centros.first.dx, centros.first.dy);
-      for (var i = 1; i <= ate && i < centros.length; i++) {
-        final a = centros[i - 1];
-        final b = centros[i];
-        final meio = (a.dy + b.dy) / 2;
-        caminho.cubicTo(a.dx, meio, b.dx, meio, b.dx, b.dy);
+    return _paths.putIfAbsent(endIndex, () {
+      final path = Path();
+      if (centers.isEmpty) return path;
+      path.moveTo(centers.first.dx, centers.first.dy);
+      for (var i = 1; i <= endIndex && i < centers.length; i++) {
+        final a = centers[i - 1];
+        final b = centers[i];
+        final midY = (a.dy + b.dy) / 2;
+        path.cubicTo(a.dx, midY, b.dx, midY, b.dx, b.dy);
       }
-      return caminho;
+      return path;
     });
   }
 
-  List<PathMetric> _trechos(int ate) =>
-      _medidas[ate] ??= _curva(ate).computeMetrics().toList();
+  List<PathMetric> _pathMetrics(int endIndex) =>
+      _metrics[endIndex] ??= _pathUpTo(endIndex).computeMetrics().toList();
 
   @override
-  void paint(Canvas canvas, Size tamanho) {
-    final tinta = _tinta;
+  void paint(Canvas canvas, Size size) {
+    final paint = _paint;
     canvas.drawPath(
-      _curva(centros.length - 1),
-      tinta..color = TrailStyle.tint(cor),
+      _pathUpTo(centers.length - 1),
+      paint..color = TrailStyle.tint(color),
     );
-    if (alcancados <= 0 || t == 0) return;
-    // A parte já percorrida "corre" pela curva ao aparecer
-    for (final trecho in _trechos(alcancados)) {
+    if (reachedIndex <= 0 || t == 0) return;
+    // The reached portion "flows" along the curve on reveal.
+    for (final metric in _pathMetrics(reachedIndex)) {
       canvas.drawPath(
-        trecho.extractPath(0, trecho.length * t),
-        tinta..color = Color.lerp(cor, Colors.white, 0.45)!,
+        metric.extractPath(0, metric.length * t),
+        paint..color = Color.lerp(color, Colors.white, 0.45)!,
       );
-      if (verde < 1 && verde > 0) {
+      if (greenProgress < 1 && greenProgress > 0) {
         canvas.drawPath(
-          trecho.extractPath(0, trecho.length * t * verde),
-          tinta..color = Color.lerp(nova, Colors.white, 0.45)!,
+          metric.extractPath(0, metric.length * t * greenProgress),
+          paint..color = Color.lerp(newColor, Colors.white, 0.45)!,
         );
       }
     }
   }
 
   @override
-  bool shouldRepaint(_CurvaPainter antigo) =>
-      antigo.t != t ||
-      antigo.alcancados != alcancados ||
-      antigo.cor != cor ||
-      antigo.nova != nova ||
-      antigo.verde != verde ||
-      antigo.centros.length != centros.length ||
-      (centros.isNotEmpty && antigo.centros.first != centros.first);
+  bool shouldRepaint(_CurvePainter old) =>
+      old.t != t ||
+      old.reachedIndex != reachedIndex ||
+      old.color != color ||
+      old.newColor != newColor ||
+      old.greenProgress != greenProgress ||
+      old.centers.length != centers.length ||
+      (centers.isNotEmpty && old.centers.first != centers.first);
 }
 
-/// Um círculo da trilha, com o título embaixo.
-class _No extends StatefulWidget {
-  final TrailNode no;
-  final int indice;
-  final Color cor;
+/// A trail node circle with its title beside it.
+class _TrailNodeTile extends StatefulWidget {
+  final TrailNode node;
+  final int index;
+  final Color color;
   final Object trigger;
 
-  /// O nome fica à direita do círculo (senão, à esquerda).
-  final bool nomeADireita;
+  /// Whether the title sits to the right of the circle (otherwise to the left).
+  final bool labelOnRight;
 
-  /// Brilha e solta confete uma vez quando passa a true.
-  final bool comemorar;
+  /// Bounces, draws the checkmark, and bursts confetti once when set to true.
+  final bool celebrate;
 
-  const _No({
-    required this.no,
-    required this.indice,
-    required this.cor,
+  const _TrailNodeTile({
+    required this.node,
+    required this.index,
+    required this.color,
     required this.trigger,
-    required this.nomeADireita,
-    this.comemorar = false,
+    required this.labelOnRight,
+    this.celebrate = false,
   });
 
   @override
-  State<_No> createState() => _NoState();
+  State<_TrailNodeTile> createState() => _TrailNodeTileState();
 }
 
-class _NoState extends State<_No> with TickerProviderStateMixin {
-  // Problema recém-concluído: o círculo salta, o visto se desenha e sai um
-  // estouro pequeno em volta dele
-  late final _festa =
+class _TrailNodeTileState extends State<_TrailNodeTile>
+    with TickerProviderStateMixin {
+  // Newly completed problem: the circle bounces, the checkmark draws, and a
+  // small burst plays around it.
+  late final _celebrationController =
       AnimationController(vsync: this, duration: ConfettiPreset.node.duration)
         ..addStatusListener((_) {
           if (mounted) setState(() {});
         });
-  int _festas = 0;
+  int _celebrationCount = 0;
 
-  late final _pulso = AnimationController(
+  late final _pulseController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
   );
 
-  static final _salto = TweenSequence<double>([
+  static final _bounceTween = TweenSequence<double>([
     TweenSequenceItem(
       tween: Tween(
         begin: 1.0,
@@ -531,21 +546,21 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
     ),
   ]);
 
-  // Folga entre o círculo e o anel do problema atual
-  static const _folgaAnel = 7.0;
+  // Gap between the circle and the active problem ring.
+  static const _ringGap = 7.0;
 
-  bool get _atual => widget.no.state == TrailNodeState.current;
+  bool get _isCurrent => widget.node.state == TrailNodeState.current;
 
   @override
   void initState() {
     super.initState();
-    if (widget.comemorar) {
+    if (widget.celebrate) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _comemorar();
+        if (mounted) _startCelebration();
       });
     }
-    // Ao abrir a trilha, rola até o próximo problema
-    if (!_atual) return;
+    // When opening the trail, scroll to the next problem.
+    if (!_isCurrent) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       Scrollable.ensureVisible(
@@ -559,60 +574,65 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
     });
   }
 
-  // O pulso do problema atual só anda enquanto o círculo está na tela
-  ScrollPosition? _rolagem;
+  // The current-problem pulse only runs while the node is visible on screen.
+  ScrollPosition? _scrollPosition;
 
-  bool get _naTela {
-    final caixa = context.findRenderObject() as RenderBox?;
-    final tela =
-        _rolagem?.context.notificationContext?.findRenderObject() as RenderBox?;
-    if (caixa == null || tela == null || !caixa.hasSize || !tela.hasSize) {
+  bool get _isOnScreen {
+    final box = context.findRenderObject() as RenderBox?;
+    final viewport =
+        _scrollPosition?.context.notificationContext?.findRenderObject()
+            as RenderBox?;
+    if (box == null ||
+        viewport == null ||
+        !box.hasSize ||
+        !viewport.hasSize) {
       return true;
     }
-    final aqui = caixa.localToGlobal(Offset.zero) & caixa.size;
-    return aqui.overlaps(tela.localToGlobal(Offset.zero) & tela.size);
+    final nodeRect = box.localToGlobal(Offset.zero) & box.size;
+    return nodeRect.overlaps(viewport.localToGlobal(Offset.zero) & viewport.size);
   }
 
-  // A posição na tela só muda no layout do quadro seguinte: confere depois
-  // dele, uma vez por quadro
-  bool _conferir = false;
+  // Screen position updates on the next layout frame: check once per frame
+  // after scrolling.
+  bool _pendingVisibilityCheck = false;
 
-  void _rolou() {
-    if (!_atual || _conferir) return;
-    _conferir = true;
+  void _onScroll() {
+    if (!_isCurrent || _pendingVisibilityCheck) return;
+    _pendingVisibilityCheck = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _conferir = false;
-      if (mounted) _ajustarPulso();
+      _pendingVisibilityCheck = false;
+      if (mounted) _syncPulse();
     });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _rolagem?.removeListener(_rolou);
-    _rolagem = Scrollable.maybeOf(context)?.position?..addListener(_rolou);
-    _ajustarPulso();
+    _scrollPosition?.removeListener(_onScroll);
+    _scrollPosition = Scrollable.maybeOf(context)?.position
+      ?..addListener(_onScroll);
+    _syncPulse();
   }
 
   @override
-  void didUpdateWidget(_No antigo) {
-    super.didUpdateWidget(antigo);
-    _ajustarPulso();
-    if (widget.comemorar && !antigo.comemorar) _comemorar();
+  void didUpdateWidget(_TrailNodeTile old) {
+    super.didUpdateWidget(old);
+    _syncPulse();
+    if (widget.celebrate && !old.celebrate) _startCelebration();
   }
 
-  void _comemorar() {
-    // Com animações reduzidas o círculo só aparece concluído
+  void _startCelebration() {
+    // With reduced motion, the node simply appears completed.
     if (MediaQuery.disableAnimationsOf(context)) return;
-    _festas++;
-    _festa.forward(from: 0);
+    _celebrationCount++;
+    _celebrationController.forward(from: 0);
   }
 
-  void _ajustarPulso() {
-    if (_atual && !MediaQuery.disableAnimationsOf(context) && _naTela) {
-      if (!_pulso.isAnimating) _pulso.repeat();
+  void _syncPulse() {
+    if (_isCurrent && !MediaQuery.disableAnimationsOf(context) && _isOnScreen) {
+      if (!_pulseController.isAnimating) _pulseController.repeat();
     } else {
-      _pulso
+      _pulseController
         ..stop()
         ..value = 0;
     }
@@ -620,43 +640,43 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _rolagem?.removeListener(_rolou);
-    _pulso.dispose();
-    _festa.dispose();
+    _scrollPosition?.removeListener(_onScroll);
+    _pulseController.dispose();
+    _celebrationController.dispose();
     super.dispose();
   }
 
-  void _tocar() {
-    final p = widget.no.problem;
-    if (widget.no.state == TrailNodeState.locked) {
+  void _onTap() {
+    final p = widget.node.problem;
+    if (widget.node.state == TrailNodeState.locked) {
       showTrailToast(context, 'Conclua o problema anterior para liberar este');
       return;
     }
-    abrirProblema(context, p.problemId);
+    openProblem(context, p.problemId);
   }
 
   @override
   Widget build(BuildContext context) {
-    final no = widget.no;
-    final cor = widget.cor;
-    final lado = _Caminho._lado;
-    const destaque = TrailStyle.accent;
+    final node = widget.node;
+    final color = widget.color;
+    final nodeSize = _TrailPath._nodeSize;
+    const accent = TrailStyle.accent;
 
-    final (Color fundo, Widget simbolo) = switch (no.state) {
+    final (Color fillColor, Widget iconWidget) = switch (node.state) {
       TrailNodeState.completed => (
-        cor,
+        color,
         SizedBox.square(
           dimension: 38,
-          child: CustomPaint(painter: _VistoPainter(_festa)),
+          child: CustomPaint(painter: _CheckPainter(_celebrationController)),
         ),
       ),
       TrailNodeState.current => (
-        destaque,
+        accent,
         const Icon(Icons.play_arrow_rounded, size: 42, color: Colors.white),
       ),
       TrailNodeState.open => (
         Colors.white,
-        Text('${widget.indice + 1}', style: ProgressStyle.title(24, cor)),
+        Text('${widget.index + 1}', style: ProgressStyle.title(24, color)),
       ),
       TrailNodeState.locked => (
         ProgressStyle.neutral,
@@ -664,15 +684,15 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
       ),
     };
 
-    final circulo = Container(
-      width: lado,
-      height: lado,
+    final circle = Container(
+      width: nodeSize,
+      height: nodeSize,
       decoration: BoxDecoration(
-        color: fundo,
+        color: fillColor,
         shape: BoxShape.circle,
-        // Círculo chapado, sem relevo nem sombra
-        border: switch (no.state) {
-          TrailNodeState.open => Border.all(color: cor, width: 3),
+        // Flat circle, no elevation or shadow.
+        border: switch (node.state) {
+          TrailNodeState.open => Border.all(color: color, width: 3),
           TrailNodeState.locked => Border.all(
             color: ProgressStyle.border,
             width: 2,
@@ -681,30 +701,30 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
         },
       ),
       alignment: Alignment.center,
-      child: simbolo,
+      child: iconWidget,
     );
 
-    // Halo e anel são concêntricos ao círculo: os dois ocupam o mesmo
-    // quadrado de lado [lado]
+    // Halo and ring are concentric with the circle: both occupy the same
+    // square of side [nodeSize].
     final face = SizedBox.square(
-      dimension: lado,
+      dimension: nodeSize,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          if (_atual) ...[
+          if (_isCurrent) ...[
             Positioned.fill(
               child: AnimatedBuilder(
-                animation: _pulso,
+                animation: _pulseController,
                 builder: (_, _) => Transform.scale(
                   scale:
                       1 +
-                      (_folgaAnel / (_Caminho._lado / 2)) +
-                      0.4 * _pulso.value,
+                      (_ringGap / (_TrailPath._nodeSize / 2)) +
+                      0.4 * _pulseController.value,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: destaque.withValues(
-                        alpha: 0.25 * (1 - _pulso.value),
+                      color: accent.withValues(
+                        alpha: 0.25 * (1 - _pulseController.value),
                       ),
                     ),
                   ),
@@ -712,17 +732,17 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
               ),
             ),
             Positioned(
-              left: -_folgaAnel,
-              top: -_folgaAnel,
-              right: -_folgaAnel,
-              bottom: -_folgaAnel,
+              left: -_ringGap,
+              top: -_ringGap,
+              right: -_ringGap,
+              bottom: -_ringGap,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  // Fundo branco: a linha do caminho não aparece na folga
+                  // White background hides the path line inside the gap.
                   color: Colors.white,
                   border: Border.all(
-                    color: destaque.withValues(alpha: 0.4),
+                    color: accent.withValues(alpha: 0.4),
                     width: 3,
                   ),
                 ),
@@ -731,26 +751,26 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
           ],
           Positioned.fill(
             child: AnimatedBuilder(
-              animation: _festa,
-              child: circulo,
-              builder: (_, filho) {
-                // Salta passando do tamanho e assenta
-                final escala = _festa.isAnimating
-                    ? _salto.transform(_festa.value)
+              animation: _celebrationController,
+              child: circle,
+              builder: (_, child) {
+                // Bounces past target scale and settles.
+                final scale = _celebrationController.isAnimating
+                    ? _bounceTween.transform(_celebrationController.value)
                     : 1.0;
-                return Transform.scale(scale: escala, child: filho);
+                return Transform.scale(scale: scale, child: child);
               },
             ),
           ),
-          // O confete sai da árvore quando termina
-          if (_festa.isAnimating)
+          // Confetti is removed from the tree once finished.
+          if (_celebrationController.isAnimating)
             Positioned(
               left: -60,
               top: -60,
               right: -60,
               bottom: -60,
               child: ConfettiBurst(
-                key: ValueKey(_festas),
+                key: ValueKey(_celebrationCount),
                 preset: ConfettiPreset.node,
               ),
             ),
@@ -758,45 +778,45 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
       ),
     );
 
-    final direita = widget.nomeADireita;
-    final nome = Flexible(
+    final right = widget.labelOnRight;
+    final label = Flexible(
       child: Text(
-        no.problem.title,
-        textAlign: direita ? TextAlign.left : TextAlign.right,
+        node.problem.title,
+        textAlign: right ? TextAlign.left : TextAlign.right,
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
-        style: no.state == TrailNodeState.locked
+        style: node.state == TrailNodeState.locked
             ? ProgressStyle.text(12.5)
             : ProgressStyle.strong(12.5),
       ),
     );
 
-    // Entrada em cascata, com um leve salto a partir do círculo
-    final atraso = math.min(widget.indice, 8) * 90;
-    final total = 400 + atraso;
+    // Staggered entrance scaling out from the circle.
+    final delayMs = math.min(widget.index, 8) * 90;
+    final totalMs = 400 + delayMs;
     return Semantics(
       button: true,
-      label: '${widget.indice + 1}. ${no.problem.title}: ${no.state.label}',
+      label: '${widget.index + 1}. ${node.problem.title}: ${node.state.label}',
       excludeSemantics: true,
       child: Reveal(
         trigger: widget.trigger,
         waitUntilSeen: false,
-        duration: Duration(milliseconds: total),
-        curve: Interval(atraso / total, 1, curve: Curves.easeOutBack),
+        duration: Duration(milliseconds: totalMs),
+        curve: Interval(delayMs / totalMs, 1, curve: Curves.easeOutBack),
         builder: (_, t) => Opacity(
           opacity: t.clamp(0, 1),
           child: Transform.scale(
             scale: 0.6 + 0.4 * t,
-            alignment: direita ? Alignment.centerLeft : Alignment.centerRight,
+            alignment: right ? Alignment.centerLeft : Alignment.centerRight,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: _tocar,
+              onTap: _onTap,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                children: direita
-                    ? [PressScale(child: face), const SizedBox(width: 24), nome]
+                children: right
+                    ? [PressScale(child: face), const SizedBox(width: 24), label]
                     : [
-                        nome,
+                        label,
                         const SizedBox(width: 24),
                         PressScale(child: face),
                       ],
@@ -809,42 +829,44 @@ class _NoState extends State<_No> with TickerProviderStateMixin {
   }
 }
 
-/// Visto branco do círculo concluído. Durante a comemoração [festa] ele se
-/// desenha da ponta curta para a longa; fora dela fica inteiro.
-class _VistoPainter extends CustomPainter {
-  final Animation<double> festa;
+/// White checkmark inside a completed node. During [celebration], it draws from
+/// the short tip to the long tip; otherwise it is drawn in full.
+class _CheckPainter extends CustomPainter {
+  final Animation<double> celebration;
 
-  _VistoPainter(this.festa) : super(repaint: festa);
+  _CheckPainter(this.celebration) : super(repaint: celebration);
 
   static const _a = Offset(0.2, 0.52);
   static const _b = Offset(0.42, 0.72);
   static const _c = Offset(0.8, 0.3);
 
   @override
-  void paint(Canvas canvas, Size tamanho) {
-    final p = festa.isAnimating
-        ? Curves.easeOut.transform(((festa.value - 0.1) / 0.45).clamp(0, 1))
+  void paint(Canvas canvas, Size size) {
+    final p = celebration.isAnimating
+        ? Curves.easeOut.transform(
+            ((celebration.value - 0.1) / 0.45).clamp(0, 1),
+          )
         : 1.0;
     if (p == 0) return;
-    // Duas retas com ponta redonda (a junta fica redonda): sem Path por quadro
-    final tinta = _tinta..strokeWidth = tamanho.width * 0.12;
-    final l1 = (_b - _a).distance;
-    final l2 = (_c - _b).distance;
-    final feito = p * (l1 + l2);
-    Offset px(Offset o) => Offset(o.dx * tamanho.width, o.dy * tamanho.height);
-    final fim1 = Offset.lerp(_a, _b, (feito / l1).clamp(0, 1))!;
-    canvas.drawLine(px(_a), px(fim1), tinta);
-    if (feito > l1) {
-      final fim2 = Offset.lerp(_b, _c, ((feito - l1) / l2).clamp(0, 1))!;
-      canvas.drawLine(px(_b), px(fim2), tinta);
+    // Two rounded-cap lines (corner joins cleanly): no per-frame Path allocation.
+    final paint = _paint..strokeWidth = size.width * 0.12;
+    final len1 = (_b - _a).distance;
+    final len2 = (_c - _b).distance;
+    final drawn = p * (len1 + len2);
+    Offset px(Offset o) => Offset(o.dx * size.width, o.dy * size.height);
+    final end1 = Offset.lerp(_a, _b, (drawn / len1).clamp(0, 1))!;
+    canvas.drawLine(px(_a), px(end1), paint);
+    if (drawn > len1) {
+      final end2 = Offset.lerp(_b, _c, ((drawn - len1) / len2).clamp(0, 1))!;
+      canvas.drawLine(px(_b), px(end2), paint);
     }
   }
 
-  static final _tinta = Paint()
+  static final _paint = Paint()
     ..color = Colors.white
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round;
 
   @override
-  bool shouldRepaint(_VistoPainter antigo) => antigo.festa != festa;
+  bool shouldRepaint(_CheckPainter old) => old.celebration != celebration;
 }

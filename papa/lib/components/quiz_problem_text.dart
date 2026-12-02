@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Abre o enunciado completo do problema num painel arrastável alinhado ao design do Figma.
-Future<void> mostrarProblema(
+/// Opens the full problem statement inside a draggable bottom sheet.
+Future<void> showProblemSheet(
   BuildContext context, {
-  required String titulo,
-  required Future<String> resumo,
+  required String title,
+  required Future<String> summaryFuture,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -20,19 +20,19 @@ Future<void> mostrarProblema(
       initialChildSize: 0.62,
       minChildSize: 0.35,
       maxChildSize: 0.92,
-      builder: (context, rolagem) => FutureBuilder<String>(
-        future: resumo,
+      builder: (context, scrollController) => FutureBuilder<String>(
+        future: summaryFuture,
         builder: (context, snapshot) {
-          final Widget conteudo;
+          final Widget body;
           if (snapshot.connectionState == ConnectionState.waiting) {
-            conteudo = const Padding(
+            body = const Padding(
               padding: EdgeInsets.all(32),
               child: Center(
                 child: CircularProgressIndicator(color: Color(0xFF0047FF)),
               ),
             );
           } else if (snapshot.hasError) {
-            conteudo = Container(
+            body = Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: const Color(0xFFFEE2E2),
@@ -47,7 +47,7 @@ Future<void> mostrarProblema(
               ),
             );
           } else {
-            conteudo = Container(
+            body = Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: const Color(0xFFEEF3FF),
@@ -65,10 +65,10 @@ Future<void> mostrarProblema(
           }
 
           return ListView(
-            controller: rolagem,
+            controller: scrollController,
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
-              // Alça para arrastar
+              // Drag handle
               Center(
                 child: Container(
                   width: 42,
@@ -109,7 +109,7 @@ Future<void> mostrarProblema(
                           ),
                         ),
                         Text(
-                          titulo,
+                          title,
                           style: GoogleFonts.poppins(
                             color: const Color(0xFF0F172A),
                             fontSize: 17,
@@ -129,7 +129,7 @@ Future<void> mostrarProblema(
                 ],
               ),
               const SizedBox(height: 16),
-              conteudo,
+              body,
             ],
           );
         },

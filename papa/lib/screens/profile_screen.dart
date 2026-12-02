@@ -12,7 +12,7 @@ import '../models/progress_summary.dart';
 import 'account_settings_screen.dart';
 import 'progress_screen.dart';
 
-/// Aba Perfil: dados do aluno, resumo do progresso, meta diária e sair.
+/// Profile tab: student details, progress summary, daily goal, and sign-out.
 class ProfileScreen extends StatefulWidget {
   final ProgressController controller;
 
@@ -31,8 +31,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _controller.load();
   }
 
-  Future<void> _sair() async {
-    final confirmou = await showDialog<bool>(
+  Future<void> _confirmSignOut() async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sair da conta?'),
@@ -49,15 +49,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
-    if (confirmou == true) await _controller.signOut();
+    if (confirmed == true) await _controller.signOut();
   }
 
-  void _verTudo() => Navigator.push(
+  void _openAllProgress() => Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => ProgressScreen(controller: _controller)),
   );
 
-  void _abrirConta() => Navigator.push(
+  void _openAccountSettings() => Navigator.push(
     context,
     MaterialPageRoute(
       builder: (_) => AccountSettingsScreen(controller: _controller),
@@ -72,15 +72,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bottom: false,
         child: ListenableBuilder(
           listenable: _controller,
-          builder: (context, _) => _conteudo(),
+          builder: (context, _) => _buildBody(),
         ),
       ),
     );
   }
 
-  Widget _conteudo() {
-    final perfil = _controller.profile;
-    if (perfil != null) return _perfil(perfil);
+  Widget _buildBody() {
+    final profile = _controller.profile;
+    if (profile != null) return _buildProfileContent(profile);
     if (_controller.isLoading) return const ProgressSkeleton();
     if (_controller.isSignedOut) {
       return ProgressMessage(
@@ -99,9 +99,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _perfil(ProfileData perfil) {
-    final resumo = perfil.summary;
-    final erro = _controller.errorMessage;
+  Widget _buildProfileContent(ProfileData profile) {
+    final summary = profile.summary;
+    final error = _controller.errorMessage;
 
     return ProgressPage(
       onRefresh: _controller.refresh,
@@ -109,16 +109,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Column(
           spacing: 12,
           children: [
-            _cabecalho(resumo),
-            if (erro != null) ProgressErrorBanner(text: erro),
+            _buildHeader(summary),
+            if (error != null) ProgressErrorBanner(text: error),
           ],
         ),
-        _aluno(perfil),
-        _progresso(resumo),
-        _destaques(resumo.highlights),
+        _buildStudentCard(profile),
+        _buildProgressCard(summary),
+        _buildHighlights(summary.highlights),
         DailyGoalCard(controller: _controller),
         OutlinedButton.icon(
-          onPressed: _sair,
+          onPressed: _confirmSignOut,
           icon: const Icon(Icons.logout_rounded, size: 20),
           label: const Text('Sair da conta'),
           style: OutlinedButton.styleFrom(
@@ -134,7 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _cabecalho(ProgressSummary resumo) {
+  Widget _buildHeader(ProgressSummary summary) {
     return Row(
       children: [
         Expanded(child: Text('Perfil', style: ProgressStyle.title(22))),
@@ -150,9 +150,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const ContainerDot(color: ProgressStyle.orange, size: 10),
               const SizedBox(width: 7),
               CountUp(
-                value: resumo.currentStreakDays.toDouble(),
-                trigger: resumo,
-                format: (v) => formatarQuantidade(v.round(), 'dia', 'dias'),
+                value: summary.currentStreakDays.toDouble(),
+                trigger: summary,
+                format: (v) => formatQuantity(v.round(), 'dia', 'dias'),
                 style: ProgressStyle.strong(13, ProgressStyle.dark),
               ),
             ],
@@ -162,14 +162,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _aluno(ProfileData perfil) {
+  Widget _buildStudentCard(ProfileData profile) {
     final borderRadius = BorderRadius.circular(20);
     return Material(
       color: ProgressStyle.softBlue,
       borderRadius: borderRadius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: _abrirConta,
+        onTap: _openAccountSettings,
         borderRadius: borderRadius,
         child: Padding(
           padding: const EdgeInsets.all(18),
@@ -179,7 +179,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 radius: 30,
                 backgroundColor: ProgressStyle.blue,
                 child: Text(
-                  perfil.initials,
+                  profile.initials,
                   textScaler: TextScaler.noScaling,
                   style: ProgressStyle.title(20, Colors.white),
                 ),
@@ -189,19 +189,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(perfil.displayName, style: ProgressStyle.title(17)),
-                    if (perfil.username.isNotEmpty &&
-                        perfil.username.toLowerCase() !=
-                            perfil.displayName.toLowerCase()) ...[
+                    Text(profile.displayName, style: ProgressStyle.title(17)),
+                    if (profile.username.isNotEmpty &&
+                        profile.username.toLowerCase() !=
+                            profile.displayName.toLowerCase()) ...[
                       const SizedBox(height: 2),
                       Text(
-                        '@${perfil.username}',
+                        '@${profile.username}',
                         style: ProgressStyle.strong(12.5, ProgressStyle.blue),
                       ),
                     ],
-                    if (perfil.email.isNotEmpty) ...[
+                    if (profile.email.isNotEmpty) ...[
                       const SizedBox(height: 2),
-                      Text(perfil.email, style: ProgressStyle.text(12.5)),
+                      Text(profile.email, style: ProgressStyle.text(12.5)),
                     ],
                     const SizedBox(height: 8),
                     Container(
@@ -242,24 +242,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _progresso(ProgressSummary resumo) {
-    Widget numero(
-      String rotulo,
-      double valor,
-      Color cor,
-      String Function(double) formato,
+  Widget _buildProgressCard(ProgressSummary summary) {
+    Widget buildMetric(
+      String label,
+      double value,
+      Color color,
+      String Function(double) format,
     ) {
       return Column(
         children: [
           CountUp(
-            value: valor,
-            trigger: resumo,
-            format: formato,
-            style: ProgressStyle.title(16, cor),
+            value: value,
+            trigger: summary,
+            format: format,
+            style: ProgressStyle.title(16, color),
           ),
           const SizedBox(height: 2),
           Text(
-            rotulo,
+            label,
             textAlign: TextAlign.center,
             style: ProgressStyle.text(11.5),
           ),
@@ -282,7 +282,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Text('Meu Progresso', style: ProgressStyle.title(16)),
               ),
               InkWell(
-                onTap: _verTudo,
+                onTap: _openAllProgress,
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -310,15 +310,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 12),
           SemicircleProgress(
-            value: resumo.completionRate,
-            trigger: resumo,
+            value: summary.completionRate,
+            trigger: summary,
             builder: (v) => Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(formatarPorcentagem(v), style: ProgressStyle.title(26)),
+                Text(formatPercentage(v), style: ProgressStyle.title(26)),
                 Text(
                   'concluído '
-                  '(${resumo.completedProblems}/${resumo.totalProblems})',
+                  '(${summary.completedProblems}/${summary.totalProblems})',
                   style: ProgressStyle.text(11.5, ProgressStyle.body),
                 ),
               ],
@@ -329,23 +329,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 14),
           EqualColumns(
             children: [
-              numero(
+              buildMetric(
                 'Média geral',
-                resumo.averageBestScore,
+                summary.averageBestScore,
                 ProgressStyle.blue,
-                formatarNota,
+                formatScore,
               ),
-              numero(
+              buildMetric(
                 'Taxa acerto',
-                resumo.accuracy,
+                summary.accuracy,
                 ProgressStyle.green,
-                formatarPorcentagem,
+                formatPercentage,
               ),
-              numero(
+              buildMetric(
                 'Tempo estudo',
-                resumo.totalTimeSeconds.toDouble(),
+                summary.totalTimeSeconds.toDouble(),
                 ProgressStyle.orange,
-                (v) => formatarTempo(v.round()),
+                (v) => formatDuration(v.round()),
               ),
             ],
           ),
@@ -354,26 +354,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _destaques(ProgressHighlights destaques) {
-    final forte = destaques.strongestArea;
-    final fraca = destaques.weakestArea;
+  Widget _buildHighlights(ProgressHighlights highlights) {
+    final strongest = highlights.strongestArea;
+    final weakest = highlights.weakestArea;
 
-    Widget cardDestaque({
+    Widget buildHighlightCard({
       required String tag,
-      required Color corTag,
-      required Color fundo,
+      required Color tagColor,
+      required Color background,
       required SkillArea area,
     }) {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: fundo,
+          color: background,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tag, style: ProgressStyle.strong(10.5, corTag)),
+            Text(tag, style: ProgressStyle.strong(10.5, tagColor)),
             const SizedBox(height: 6),
             Text(
               ProgressStyle.areaLabel(area.key, area.label),
@@ -383,7 +383,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: 2),
             Text(
-              '${formatarPorcentagem(area.accuracy)} de acerto',
+              '${formatPercentage(area.accuracy)} de acerto',
               style: ProgressStyle.text(11.5, ProgressStyle.body),
             ),
           ],
@@ -396,7 +396,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       children: [
         Text('Destaques do Papa', style: ProgressStyle.title(15)),
         const SizedBox(height: 12),
-        if (forte == null)
+        if (strongest == null)
           ProgressCard(
             child: Text(
               'Responda um problema para ver seus destaques.',
@@ -406,18 +406,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
         else
           EqualColumns(
             children: [
-              cardDestaque(
+              buildHighlightCard(
                 tag: 'PONTO FORTE',
-                corTag: ProgressStyle.green,
-                fundo: ProgressStyle.softGreen,
-                area: forte,
+                tagColor: ProgressStyle.green,
+                background: ProgressStyle.softGreen,
+                area: strongest,
               ),
-              if (fraca != null)
-                cardDestaque(
+              if (weakest != null)
+                buildHighlightCard(
                   tag: 'A MELHORAR',
-                  corTag: ProgressStyle.orange,
-                  fundo: ProgressStyle.softOrange,
-                  area: fraca,
+                  tagColor: ProgressStyle.orange,
+                  background: ProgressStyle.softOrange,
+                  area: weakest,
                 ),
             ],
           ),

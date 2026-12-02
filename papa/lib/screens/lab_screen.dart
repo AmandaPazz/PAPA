@@ -16,30 +16,30 @@ import '../services/lab_storage.dart';
 import 'lab_program_screen.dart';
 import 'lab_steps_screen.dart';
 
-/// Oficina de um problema: área de trabalho com blocos (vetor, tabela,
-/// grade, variáveis, anotação) que o aluno monta livremente. Salva sozinho.
-/// Nos problemas com desafio preparado, abre o montador de algoritmos.
+/// Logic Lab screen for a problem: freeform workspace with interactive blocks
+/// (vector, table, grid, variables, note) that auto-saves. For problems with a
+/// prepared challenge, opens the block algorithm editor instead.
 class LabScreen extends StatefulWidget {
   final int problemId;
 
-  /// Problema já carregado (senão é buscado pelo [loadProblem]).
+  /// Preloaded problem (otherwise fetched via [loadProblem]).
   final LabProblem? problem;
   final Future<LabProblem> Function(int id) loadProblem;
   final LabStorage storage;
 
-  /// Juiz dos desafios (troque nos testes).
+  /// Challenge judge callback (overridable in tests).
   final LabJudge judge;
 
-  /// Rascunho de um desafio: só a área livre, sem o montador.
+  /// Scratchpad mode for a challenge: opens only the freeform workspace.
   final bool scratch;
 
   const LabScreen({
     super.key,
     required this.problemId,
     this.problem,
-    this.loadProblem = buscarProblemaDoLab,
+    this.loadProblem = fetchLabProblem,
     this.storage = const LabStorage(),
-    this.judge = julgarEmSegundoPlano,
+    this.judge = judgeInBackground,
     this.scratch = false,
   });
 
@@ -48,41 +48,43 @@ class LabScreen extends StatefulWidget {
 }
 
 class _LabScreenState extends State<LabScreen> {
-  late Future<LabProblem> _problema = _buscar();
-  late final LabChallenge? _desafio = widget.scratch
+  late Future<LabProblem> _problemFuture = _fetchProblem();
+  late final LabChallenge? _challenge = widget.scratch
       ? null
       : labChallenges[widget.problemId];
 
-  // Só existe na oficina livre (criada quando usada)
-  LabWorkspace? _areaCriada;
-  LabWorkspace get _area =>
-      _areaCriada ??= LabWorkspace(widget.problemId, storage: widget.storage)
-        ..load();
+  // Only created for the freeform workspace.
+  LabWorkspace? _createdWorkspace;
+  LabWorkspace get _workspace =>
+      _createdWorkspace ??= LabWorkspace(
+        widget.problemId,
+        storage: widget.storage,
+      )..load();
 
-  final _rolagem = ScrollController();
-  String? _novo;
+  final _scrollController = ScrollController();
+  String? _newlyAddedId;
 
-  Future<LabProblem> _buscar() async =>
+  Future<LabProblem> _fetchProblem() async =>
       widget.problem ?? widget.loadProblem(widget.problemId);
 
   @override
   void dispose() {
-    _areaCriada?.dispose();
-    _rolagem.dispose();
+    _createdWorkspace?.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  void _adicionar(LabBlockKind kind) {
-    final bloco = _area.add(kind);
-    setState(() => _novo = bloco.id);
+  void _addBlock(LabBlockKind kind) {
+    final block = _workspace.add(kind);
+    setState(() => _newlyAddedId = block.id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_rolagem.hasClients) return;
-      final fim = _rolagem.position.maxScrollExtent;
+      if (!_scrollController.hasClients) return;
+      final end = _scrollController.position.maxScrollExtent;
       if (MediaQuery.disableAnimationsOf(context)) {
-        _rolagem.jumpTo(fim);
+        _scrollController.jumpTo(end);
       } else {
-        _rolagem.animateTo(
-          fim,
+        _scrollController.animateTo(
+          end,
           duration: const Duration(milliseconds: 400),
           curve: Curves.easeOutCubic,
         );
@@ -90,8 +92,8 @@ class _LabScreenState extends State<LabScreen> {
     });
   }
 
-  Future<void> _limpar() async {
-    final ok = await showDialog<bool>(
+  Future<void> _clearWorkspace() async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
@@ -114,22 +116,23 @@ class _LabScreenState extends State<LabScreen> {
         ],
       ),
     );
-    if (ok != true) return;
-    await _area.clear();
+    if (confirmed != true) return;
+    await _workspace.clear();
     if (mounted) {
       showTrailToast(context, 'Área limpa', icon: Icons.check_rounded);
     }
   }
 
-  Widget _carregando(AsyncSnapshot<LabProblem> snapshot) => snapshot.hasError
+  Widget _buildLoadingOrError(AsyncSnapshot<LabProblem> snapshot) =>
+      snapshot.hasError
       ? ProgressMessage(
           icon: Icons.cloud_off_rounded,
           title: 'Não foi possível abrir o problema.',
           buttonLabel: 'Tentar novamente',
           onPressed: () {
-            final problema = _buscar();
+            final problemFuture = _fetchProblem();
             setState(() {
-              _problema = problema;
+              _problemFuture = problemFuture;
             });
           },
         )
@@ -137,14 +140,14 @@ class _LabScreenState extends State<LabScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final desafio = _desafio;
-    if (desafio != null) {
+    final challenge = _challenge;
+    if (challenge != null) {
       return FutureBuilder<LabProblem>(
-        future: _problema,
+        future: _problemFuture,
         builder: (context, snapshot) => switch (snapshot.data) {
-          final problema? => LabProgramScreen(
-            problem: problema,
-            challenge: desafio,
+          final problem? => LabProgramScreen(
+            problem: problem,
+            challenge: challenge,
             storage: widget.storage,
             judge: widget.judge,
           ),
@@ -154,7 +157,7 @@ class _LabScreenState extends State<LabScreen> {
               backgroundColor: Colors.white,
               title: const BetaTitle('Oficina'),
             ),
-            body: _carregando(snapshot),
+            body: _buildLoadingOrError(snapshot),
           ),
         },
       );
@@ -168,39 +171,39 @@ class _LabScreenState extends State<LabScreen> {
         actions: [
           IconButton(
             tooltip: 'Limpar a área',
-            onPressed: _limpar,
+            onPressed: _clearWorkspace,
             icon: const Icon(Icons.delete_sweep_rounded),
           ),
         ],
       ),
-      bottomNavigationBar: LabToolbox(onAdd: _adicionar),
+      bottomNavigationBar: LabToolbox(onAdd: _addBlock),
       body: FutureBuilder<LabProblem>(
-        future: _problema,
+        future: _problemFuture,
         builder: (context, snapshot) {
-          final problema = snapshot.data;
-          if (problema == null) return _carregando(snapshot);
+          final problem = snapshot.data;
+          if (problem == null) return _buildLoadingOrError(snapshot);
           return ListenableBuilder(
-            listenable: _area,
+            listenable: _workspace,
             builder: (context, _) => ReorderableListView.builder(
-              scrollController: _rolagem,
+              scrollController: _scrollController,
               buildDefaultDragHandles: false,
               padding: const EdgeInsets.only(bottom: 24),
-              header: _Cabecalho(problema, scratch: widget.scratch),
-              footer: _area.loaded && _area.blocks.isEmpty
-                  ? const _Vazio()
+              header: _WorkspaceHeader(problem, scratch: widget.scratch),
+              footer: _workspace.loaded && _workspace.blocks.isEmpty
+                  ? const _EmptyWorkspace()
                   : null,
-              itemCount: _area.blocks.length,
-              onReorderItem: _area.reorder,
-              proxyDecorator: (filho, _, _) =>
-                  Material(color: Colors.transparent, child: filho),
+              itemCount: _workspace.blocks.length,
+              onReorderItem: _workspace.reorder,
+              proxyDecorator: (child, _, _) =>
+                  Material(color: Colors.transparent, child: child),
               itemBuilder: (context, i) {
-                final bloco = _area.blocks[i];
+                final block = _workspace.blocks[i];
                 return LabBlockCard(
-                  key: ValueKey(bloco.id),
-                  block: bloco,
-                  workspace: _area,
+                  key: ValueKey(block.id),
+                  block: block,
+                  workspace: _workspace,
                   index: i,
-                  animateIn: bloco.id == _novo,
+                  animateIn: block.id == _newlyAddedId,
                 );
               },
             ),
@@ -211,12 +214,12 @@ class _LabScreenState extends State<LabScreen> {
   }
 }
 
-/// Topo da área: nome do problema, enunciado e "Monte os passos".
-class _Cabecalho extends StatelessWidget {
-  final LabProblem problema;
+/// Top header card: problem title, statement sheet, and "Monte os passos".
+class _WorkspaceHeader extends StatelessWidget {
+  final LabProblem problem;
   final bool scratch;
 
-  const _Cabecalho(this.problema, {required this.scratch});
+  const _WorkspaceHeader(this.problem, {required this.scratch});
 
   @override
   Widget build(BuildContext context) {
@@ -233,7 +236,7 @@ class _Cabecalho extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '${problema.id}. ${problema.title}',
+              '${problem.id}. ${problem.title}',
               style: ProgressStyle.title(18),
             ),
             if (scratch) ...[
@@ -252,7 +255,7 @@ class _Cabecalho extends StatelessWidget {
                 LabPillButton(
                   label: 'Ver problema',
                   icon: Icons.description_outlined,
-                  onPressed: () => mostrarProblema(context, problema),
+                  onPressed: () => showLabProblemSheet(context, problem),
                 ),
                 LabPillButton(
                   label: 'Monte os passos',
@@ -261,7 +264,7 @@ class _Cabecalho extends StatelessWidget {
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => LabStepsScreen(problem: problema),
+                      builder: (_) => LabStepsScreen(problem: problem),
                     ),
                   ),
                 ),
@@ -274,8 +277,8 @@ class _Cabecalho extends StatelessWidget {
   }
 }
 
-class _Vazio extends StatelessWidget {
-  const _Vazio();
+class _EmptyWorkspace extends StatelessWidget {
+  const _EmptyWorkspace();
 
   @override
   Widget build(BuildContext context) {

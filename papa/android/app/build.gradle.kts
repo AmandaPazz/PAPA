@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.papa"
+    namespace = "br.uesb.papa"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,10 +15,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.papa"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        applicationId = "br.uesb.papa"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -38,7 +35,7 @@ android {
     }
 
     androidResources {
-        // Permite incluir arquivos iniciados com ponto (como .env) nos assets do APK
+        // Allow dot-prefixed asset files (such as .env) to be bundled in the APK
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
 }

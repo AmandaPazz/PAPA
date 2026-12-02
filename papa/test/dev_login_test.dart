@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
-  // A tela cria um AuthService, que lê Supabase.instance. Endereço fictício.
+  // LoginScreen constructs AuthService, which reads Supabase.instance.
   setUpAll(() async {
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
@@ -17,46 +17,51 @@ void main() {
     );
   });
 
-  Future<(String, String)?> abrir(WidgetTester tester, String env) async {
+  Future<(String, String)?> openAndSubmit(
+    WidgetTester tester,
+    String env,
+  ) async {
     dotenv.loadFromString(envString: env, isOptional: true);
-    // Larga: a fonte de teste é bem mais larga que a do app
+    // Wide viewport because the test font is wider than the app font.
     tester.view.physicalSize = const Size(800, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    (String, String)? enviado;
+    (String, String)? submitted;
     await tester.pumpWidget(
       MaterialApp(
         home: LoginScreen(
-          onLoginSubmit: (email, senha) async {
-            enviado = (email, senha);
-            return 'parou aqui'; // não navega
+          onLoginSubmit: (email, password) async {
+            submitted = (email, password);
+            return 'stopped here'; // prevents navigation
           },
         ),
       ),
     );
-    await tester.pump(const Duration(seconds: 1)); // o mascote anima sem parar
-    final botao = find.text('Entrar com conta de teste');
-    if (botao.evaluate().isEmpty) return null;
-    await tester.ensureVisible(botao);
-    await tester.tap(botao);
-    await tester.pump(const Duration(seconds: 1)); // o mascote anima sem parar
-    return enviado;
+    await tester.pump(const Duration(seconds: 1)); // mascot animates continuously
+    final button = find.text('Entrar com conta de teste');
+    if (button.evaluate().isEmpty) return null;
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump(const Duration(seconds: 1)); // mascot animates continuously
+    return submitted;
   }
 
-  testWidgets('conta de teste: preenche e envia com os dados do .env', (
+  testWidgets('test account: fills and submits credentials from .env', (
     tester,
   ) async {
-    // Valores fictícios, só para o teste
-    final enviado = await abrir(
+    // Dummy credentials for test only.
+    final submitted = await openAndSubmit(
       tester,
       'TEST_EMAIL=aluno@exemplo.com\nTEST_PASSWORD=senha-de-teste',
     );
-    expect(enviado, ('aluno@exemplo.com', 'senha-de-teste'));
+    expect(submitted, ('aluno@exemplo.com', 'senha-de-teste'));
     expect(find.text('aluno@exemplo.com'), findsOneWidget);
   });
 
-  testWidgets('conta de teste: some sem as chaves no .env', (tester) async {
-    expect(await abrir(tester, 'TEST_EMAIL=aluno@exemplo.com'), isNull);
+  testWidgets('test account: hidden when keys are missing from .env', (
+    tester,
+  ) async {
+    expect(await openAndSubmit(tester, 'TEST_EMAIL=aluno@exemplo.com'), isNull);
     expect(find.text('Entrar com conta de teste'), findsNothing);
   });
 }

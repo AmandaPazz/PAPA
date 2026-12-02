@@ -38,7 +38,7 @@ class ProblemCardWidget extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Tag em formato de pílula branca com cor dinâmica por nível
+                    // Pill-shaped status tag with dynamic color per difficulty level
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,

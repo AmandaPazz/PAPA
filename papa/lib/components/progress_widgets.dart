@@ -4,7 +4,7 @@ import 'info_sheet.dart';
 import 'progress_style.dart';
 import 'reveal.dart';
 
-/// Página rolável com puxar para atualizar. Os filhos surgem em cascata.
+/// Scrollable pull-to-refresh page container with staggered reveal cards.
 class ProgressPage extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final List<Widget> children;
@@ -34,11 +34,11 @@ class ProgressPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (i, filho) in children.indexed)
+                for (final (i, child) in children.indexed)
                   Padding(
-                    key: filho.key,
+                    key: child.key,
                     padding: const EdgeInsets.only(bottom: 16),
-                    child: RevealCard(index: i, child: filho),
+                    child: RevealCard(index: i, child: child),
                   ),
               ],
             ),
@@ -49,7 +49,7 @@ class ProgressPage extends StatelessWidget {
   }
 }
 
-/// Cartão branco com borda Ice Blue (#EAF0FF), título e ação à direita.
+/// White card with Ice Blue (#EAF0FF) border, optional title, and trailing action.
 class ProgressCard extends StatelessWidget {
   final String? title;
   final Widget? trailing;
@@ -93,7 +93,7 @@ class ProgressCard extends StatelessWidget {
                     ),
                   ),
                   if (trailing != null)
-                    // Só encolhe em tela estreita ou texto grande
+                    // Scale down only on narrow screens or large font scales
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 140),
                       child: FittedBox(
@@ -114,7 +114,7 @@ class ProgressCard extends StatelessWidget {
   }
 }
 
-/// Cartão pequeno de métrica: branco com borda #EAF0FF e cor personalizada por métrica.
+/// Compact metric tile: white surface with `#EAF0FF` border and metric accent.
 class StatTile extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -135,22 +135,22 @@ class StatTile extends StatelessWidget {
     this.valueColor,
   });
 
-  bool get _isOfensiva => label.toLowerCase().contains('ofensiva');
+  bool get _isStreak => label.toLowerCase().contains('ofensiva');
 
   @override
   Widget build(BuildContext context) {
-    final corDestaque =
-        valueColor ?? (_isOfensiva ? ProgressStyle.orange : ProgressStyle.blue);
+    final accentColor =
+        valueColor ?? (_isStreak ? ProgressStyle.orange : ProgressStyle.blue);
 
     return Semantics(
       button: true,
       hint: 'Entenda este número',
       child: Container(
         decoration: BoxDecoration(
-          color: _isOfensiva ? ProgressStyle.softOrange : Colors.white,
+          color: _isStreak ? ProgressStyle.softOrange : Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: _isOfensiva ? Colors.transparent : ProgressStyle.border,
+            color: _isStreak ? Colors.transparent : ProgressStyle.border,
             width: 1.8,
           ),
         ),
@@ -167,11 +167,11 @@ class StatTile extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Icon(icon, size: 19, color: corDestaque),
+                      Icon(icon, size: 19, color: accentColor),
                       Icon(
                         Icons.info_outline_rounded,
                         size: 14,
-                        color: _isOfensiva
+                        color: _isStreak
                             ? ProgressStyle.orange.withValues(alpha: 0.7)
                             : ProgressStyle.muted,
                       ),
@@ -182,12 +182,12 @@ class StatTile extends StatelessWidget {
                     value: value,
                     trigger: trigger,
                     format: format,
-                    style: ProgressStyle.title(18, corDestaque),
+                    style: ProgressStyle.title(18, accentColor),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     label,
-                    style: _isOfensiva
+                    style: _isStreak
                         ? ProgressStyle.strong(12, ProgressStyle.orange)
                         : ProgressStyle.text(12),
                   ),
@@ -201,7 +201,7 @@ class StatTile extends StatelessWidget {
   }
 }
 
-/// Filhos em colunas iguais, todos da mesma altura.
+/// Arranges children in equal-width, equal-height columns.
 class EqualColumns extends StatelessWidget {
   final List<Widget> children;
 
@@ -213,13 +213,13 @@ class EqualColumns extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
-        children: [for (final filho in children) Expanded(child: filho)],
+        children: [for (final child in children) Expanded(child: child)],
       ),
     );
   }
 }
 
-/// Etiqueta em formato de pílula.
+/// Pill-shaped status/category tag.
 class PillLabel extends StatelessWidget {
   final String text;
   final Color color;
@@ -245,7 +245,7 @@ class PillLabel extends StatelessWidget {
   }
 }
 
-/// Mensagem de tela inteira: erro, vazio ou sem login.
+/// Full-screen empty, error, or signed-out state message.
 class ProgressMessage extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -300,7 +300,7 @@ class ProgressMessage extends StatelessWidget {
   }
 }
 
-/// Botão azul cheio das telas de progresso.
+/// Primary filled blue button style used on progress screens.
 final progressButtonStyle = FilledButton.styleFrom(
   backgroundColor: ProgressStyle.blue,
   foregroundColor: Colors.white,
@@ -308,7 +308,7 @@ final progressButtonStyle = FilledButton.styleFrom(
   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
 );
 
-/// Blocos cinza pulsando enquanto a primeira carga não termina.
+/// Pulsing placeholder blocks shown while the initial load is in flight.
 class ProgressSkeleton extends StatefulWidget {
   const ProgressSkeleton({super.key});
 
@@ -318,7 +318,7 @@ class ProgressSkeleton extends StatefulWidget {
 
 class _ProgressSkeletonState extends State<ProgressSkeleton>
     with SingleTickerProviderStateMixin {
-  late final _pulso = AnimationController(
+  late final _pulseController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
     lowerBound: 0.45,
@@ -329,15 +329,15 @@ class _ProgressSkeletonState extends State<ProgressSkeleton>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pulso.value = 1;
-    } else if (!_pulso.isAnimating) {
-      _pulso.repeat(reverse: true);
+      _pulseController.value = 1;
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
     }
   }
 
   @override
   void dispose() {
-    _pulso.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -346,15 +346,15 @@ class _ProgressSkeletonState extends State<ProgressSkeleton>
     return Semantics(
       label: 'Carregando',
       child: FadeTransition(
-        opacity: _pulso,
+        opacity: _pulseController,
         child: SingleChildScrollView(
           physics: const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
-              for (final altura in [88.0, 260.0, 120.0, 140.0])
+              for (final height in [88.0, 260.0, 120.0, 140.0])
                 Container(
-                  height: altura,
+                  height: height,
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
                     color: ProgressStyle.border,
@@ -369,7 +369,7 @@ class _ProgressSkeletonState extends State<ProgressSkeleton>
   }
 }
 
-/// Aviso de que a atualização falhou e os dados na tela são os anteriores.
+/// Banner indicating refresh failed and stale cached data is currently shown.
 class ProgressErrorBanner extends StatelessWidget {
   final String text;
 

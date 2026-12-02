@@ -12,7 +12,7 @@ class HeaderWidget extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // LOGO COMPLETA (Ícone + Texto integrados na imagem)
+        // Full logo (icon + wordmark combined in asset)
         Image.asset(
           'assets/images/logo_papa.png',
           height: 38,
@@ -46,7 +46,7 @@ class HeaderWidget extends StatelessWidget {
           ),
         ),
 
-        // Badge de Dias (pílula fiel ao protótipo)
+        // Streak badge pill matching prototype
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(

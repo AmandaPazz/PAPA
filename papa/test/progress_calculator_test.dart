@@ -3,113 +3,119 @@ import 'package:papa/models/problem_progress.dart';
 import 'package:papa/models/progress_summary.dart';
 import 'package:papa/services/progress_calculator.dart';
 
-// Quarta-feira, 25/11/2026, ao meio-dia (horário local)
-final agora = DateTime(2026, 11, 25, 12);
+// Wednesday, 2026-11-25 at 12:00 local time.
+final now = DateTime(2026, 11, 25, 12);
 
-var _proximoId = 0;
+var _nextId = 0;
 
-/// Horário local de [diasAtras], no formato do banco (UTC, sem fuso).
-String quando(int diasAtras, [int hora = 12, int minuto = 0]) {
-  final local = DateTime(2026, 11, 25 - diasAtras, hora, minuto);
+/// Local time [daysAgo] formatted in database style (UTC without timezone suffix).
+String daysAgoUtc(int daysAgo, [int hour = 12, int minute = 0]) {
+  final local = DateTime(2026, 11, 25 - daysAgo, hour, minute);
   return local.toUtc().toIso8601String().replaceAll('Z', '');
 }
 
-Map<String, dynamic> tentativa(
-  List<bool> respostas, {
-  String? data,
-  double? nota,
+Map<String, dynamic> buildAttempt(
+  List<bool> answers, {
+  String? date,
+  double? score,
   int? total,
-  int? tempo = 60,
-  int numero = 1,
+  int? timeSeconds = 60,
+  int number = 1,
 }) {
-  final id = ++_proximoId;
-  final acertos = respostas.where((r) => r).length;
+  final id = ++_nextId;
+  final correctCount = answers.where((r) => r).length;
   return {
     'id': id,
-    'attempt_number': numero,
-    'correct_count': acertos,
-    'total_questions': total ?? respostas.length,
-    'score_percentage': nota ?? acertos / (total ?? respostas.length) * 100,
-    'time_seconds': tempo,
-    'completed_at': data ?? quando(0),
+    'attempt_number': number,
+    'correct_count': correctCount,
+    'total_questions': total ?? answers.length,
+    'score_percentage': score ?? correctCount / (total ?? answers.length) * 100,
+    'time_seconds': timeSeconds,
+    'completed_at': date ?? daysAgoUtc(0),
     'question_attempts': [
-      for (final (i, certa) in respostas.indexed)
+      for (final (i, correct) in answers.indexed)
         {
           'question_id': i + 1,
-          'is_correct': certa,
+          'is_correct': correct,
           'questions': {'question_order': i + 1},
         },
     ],
   };
 }
 
-Map<String, dynamic> problema(
+Map<String, dynamic> buildProblem(
   int id, {
-  String topico = 'simulation',
-  String dificuldade = 'easy',
+  String topic = 'simulation',
+  String difficulty = 'easy',
   String? status,
-  double? nota,
-  List<Map<String, dynamic>> tentativas = const [],
+  double? score,
+  List<Map<String, dynamic>> attempts = const [],
 }) => {
   'id': id,
   'title': 'Problema $id',
-  'topic': topico,
-  'difficulty': dificuldade,
+  'topic': topic,
+  'difficulty': difficulty,
   'description': 'Descrição $id',
   'problem_progression': [
-    if (status != null) {'status': status, 'best_score': nota ?? 0},
+    if (status != null) {'status': status, 'best_score': score ?? 0},
   ],
-  'problem_attempts': tentativas,
+  'problem_attempts': attempts,
 };
 
-ProgressSummary resumo(List<Map<String, dynamic>> problemas, [DateTime? em]) =>
-    ProgressCalculator.resumo(problemas: problemas, agora: em ?? agora);
+ProgressSummary buildSummary(
+  List<Map<String, dynamic>> problems, [
+  DateTime? at,
+]) => ProgressCalculator.buildSummary(problems: problems, now: at ?? now);
 
-/// Resumo de um problema com uma tentativa em cada data.
-ProgressSummary comDatas(List<String> datas, [DateTime? em]) => resumo([
-  problema(
-    1,
-    status: 'completed',
-    tentativas: [
-      for (final d in datas) tentativa([true], data: d),
-    ],
-  ),
-], em);
+/// Summary of a single problem with one attempt on each date.
+ProgressSummary summaryWithDates(List<String> dates, [DateTime? at]) =>
+    buildSummary([
+      buildProblem(
+        1,
+        status: 'completed',
+        attempts: [
+          for (final d in dates) buildAttempt([true], date: d),
+        ],
+      ),
+    ], at);
 
-ProgressLevel nivelDa(double nota) =>
-    resumo([problema(1, status: 'completed', nota: nota)])
+ProgressLevel levelForScore(double score) =>
+    buildSummary([buildProblem(1, status: 'completed', score: score)])
         .problems
         .single
         .level;
 
 void main() {
-  group('aluno sem tentativas', () {
-    test('tudo zerado, sem NaN e sem destaques', () {
-      final r = resumo([problema(1), problema(2, dificuldade: 'hard')]);
+  group('student with no attempts', () {
+    test('all metrics zeroed, no NaN, no highlights', () {
+      final s = buildSummary([
+        buildProblem(1),
+        buildProblem(2, difficulty: 'hard'),
+      ]);
 
-      expect(r.totalProblems, 2);
-      expect(r.completedProblems, 0);
-      expect(r.completionRate, 0);
-      expect(r.averageBestScore, 0);
-      expect(r.accuracy, 0);
-      expect(r.totalAttempts, 0);
-      expect(r.totalTimeSeconds, 0);
-      expect(r.currentStreakDays, 0);
-      expect(r.bestStreakDays, 0);
-      expect(r.scoreTimeline, isEmpty);
-      expect(r.todayTimeSeconds, 0);
-      expect(r.scoreEvolution, isNull);
-      expect(r.answeredProblems, isEmpty);
-      expect(r.activityOf(agora).attempts, 0);
-      expect(r.byArea, hasLength(5));
-      expect(r.byArea.every((a) => a.accuracy == 0), isTrue);
-      expect(r.highlights.strongestArea, isNull);
-      expect(r.highlights.weakestArea, isNull);
-      expect(r.highlights.strongestTopic, isNull);
-      expect(r.highlights.weakestTopic, isNull);
-      expect(r.highlights.suggestedNextProblem, isNull);
+      expect(s.totalProblems, 2);
+      expect(s.completedProblems, 0);
+      expect(s.completionRate, 0);
+      expect(s.averageBestScore, 0);
+      expect(s.accuracy, 0);
+      expect(s.totalAttempts, 0);
+      expect(s.totalTimeSeconds, 0);
+      expect(s.currentStreakDays, 0);
+      expect(s.bestStreakDays, 0);
+      expect(s.scoreTimeline, isEmpty);
+      expect(s.todayTimeSeconds, 0);
+      expect(s.scoreEvolution, isNull);
+      expect(s.answeredProblems, isEmpty);
+      expect(s.activityOf(now).attempts, 0);
+      expect(s.byArea, hasLength(5));
+      expect(s.byArea.every((a) => a.accuracy == 0), isTrue);
+      expect(s.highlights.strongestArea, isNull);
+      expect(s.highlights.weakestArea, isNull);
+      expect(s.highlights.strongestTopic, isNull);
+      expect(s.highlights.weakestTopic, isNull);
+      expect(s.highlights.suggestedNextProblem, isNull);
 
-      final p = r.problems.first;
+      final p = s.problems.first;
       expect(p.status, ProgressStatus.notStarted);
       expect(p.level, ProgressLevel.none);
       expect(p.bestScore, isNull);
@@ -117,85 +123,85 @@ void main() {
       expect(p.lastAttemptResults, isEmpty);
     });
 
-    test('sem nenhum problema cadastrado', () {
-      final r = resumo([]);
-      expect(r.completionRate, 0);
-      expect(r.byDifficulty, hasLength(3));
-      expect(r.byDifficulty.every((d) => d.completionRate == 0), isTrue);
-      expect(r.byTopic, isEmpty);
+    test('no problems registered', () {
+      final s = buildSummary([]);
+      expect(s.completionRate, 0);
+      expect(s.byDifficulty, hasLength(3));
+      expect(s.byDifficulty.every((d) => d.completionRate == 0), isTrue);
+      expect(s.byTopic, isEmpty);
     });
   });
 
-  group('totais', () {
-    final r = resumo([
-      problema(
+  group('totals', () {
+    final s = buildSummary([
+      buildProblem(
         1,
         status: 'completed',
-        nota: 100,
-        tentativas: [
-          tentativa([true, false], tempo: 30, data: quando(2)),
-          tentativa([true, true], tempo: 40, data: quando(1)),
+        score: 100,
+        attempts: [
+          buildAttempt([true, false], timeSeconds: 30, date: daysAgoUtc(2)),
+          buildAttempt([true, true], timeSeconds: 40, date: daysAgoUtc(1)),
         ],
       ),
-      problema(
+      buildProblem(
         2,
-        dificuldade: 'hard',
+        difficulty: 'hard',
         status: 'in_progress',
-        nota: 25,
-        // Perdeu as vidas: respondeu 3 das 4 perguntas
-        tentativas: [
-          tentativa([true, false, false], total: 4, tempo: null),
+        score: 25,
+        // Ran out of lives: answered 3 of 4 questions.
+        attempts: [
+          buildAttempt([true, false, false], total: 4, timeSeconds: null),
         ],
       ),
-      problema(3),
-      problema(4),
+      buildProblem(3),
+      buildProblem(4),
     ]);
 
-    test('conclusão, média, acerto, tentativas e tempo', () {
-      expect(r.completedProblems, 1);
-      expect(r.completionRate, 0.25);
-      expect(r.averageBestScore, 62.5);
-      expect(r.accuracy, closeTo(4 / 7, 1e-9));
-      expect(r.totalAttempts, 3);
-      expect(r.totalTimeSeconds, 70);
+    test('completion, average, accuracy, attempts, and study time', () {
+      expect(s.completedProblems, 1);
+      expect(s.completionRate, 0.25);
+      expect(s.averageBestScore, 62.5);
+      expect(s.accuracy, closeTo(4 / 7, 1e-9));
+      expect(s.totalAttempts, 3);
+      expect(s.totalTimeSeconds, 70);
     });
 
-    test('por dificuldade, sempre em ordem', () {
-      expect(r.byDifficulty.map((d) => d.label), ['Fácil', 'Médio', 'Difícil']);
-      final [facil, medio, dificil] = r.byDifficulty;
-      expect((facil.total, facil.completed), (3, 1));
-      expect(facil.completionRate, closeTo(1 / 3, 1e-9));
-      expect(facil.averageScore, 100);
-      expect((medio.total, medio.averageScore), (0, 0));
-      expect((dificil.completed, dificil.averageScore), (0, 25));
+    test('by difficulty, always in order', () {
+      expect(s.byDifficulty.map((d) => d.label), ['Fácil', 'Médio', 'Difícil']);
+      final [easy, medium, hard] = s.byDifficulty;
+      expect((easy.total, easy.completed), (3, 1));
+      expect(easy.completionRate, closeTo(1 / 3, 1e-9));
+      expect(easy.averageScore, 100);
+      expect((medium.total, medium.averageScore), (0, 0));
+      expect((hard.completed, hard.averageScore), (0, 25));
     });
 
-    test('linha do tempo em ordem de data', () {
-      expect(r.scoreTimeline.map((p) => p.score), [50, 100, 25]);
-      expect(r.scoreTimeline.first.title, 'Problema 1');
+    test('score timeline sorted by date', () {
+      expect(s.scoreTimeline.map((p) => p.score), [50, 100, 25]);
+      expect(s.scoreTimeline.first.title, 'Problema 1');
     });
 
-    test('problemas por status, dificuldade e id', () {
-      expect(r.problems.map((p) => p.problemId), [3, 4, 2, 1]);
+    test('problems sorted by status, difficulty, and id', () {
+      expect(s.problems.map((p) => p.problemId), [3, 4, 2, 1]);
     });
 
-    test('última tentativa vem na ordem das perguntas', () {
-      final t = tentativa([true, false, false]);
-      t['question_attempts'] = (t['question_attempts'] as List).reversed
+    test('last attempt results preserve question order', () {
+      final a = buildAttempt([true, false, false]);
+      a['question_attempts'] = (a['question_attempts'] as List).reversed
           .toList();
-      final p = resumo([
-        problema(1, status: 'in_progress', tentativas: [t]),
+      final p = buildSummary([
+        buildProblem(1, status: 'in_progress', attempts: [a]),
       ]).problems.single;
       expect(p.lastAttemptResults, [true, false, false]);
       expect(p.lastAttemptAt, DateTime(2026, 11, 25, 12));
     });
 
-    test('tentativa sem progresso consolidado conta como em andamento', () {
-      final p = resumo([
-        problema(
+    test('attempt without consolidated progression counts as in progress', () {
+      final p = buildSummary([
+        buildProblem(
           1,
-          tentativas: [
-            tentativa([true], total: 2),
+          attempts: [
+            buildAttempt([true], total: 2),
           ],
         ),
       ]).problems.single;
@@ -203,165 +209,197 @@ void main() {
       expect(p.bestScore, 50);
     });
 
-    test('numeric como texto e nota nula não quebram', () {
-      final t = tentativa([true])..['score_percentage'] = null;
-      final p = problema(1, status: 'completed', tentativas: [t]);
+    test('numeric string and null score do not crash', () {
+      final a = buildAttempt([true])..['score_percentage'] = null;
+      final p = buildProblem(1, status: 'completed', attempts: [a]);
       (p['problem_progression'] as List).first['best_score'] = '66.67';
-      final r = resumo([p]);
-      expect(r.averageBestScore, 66.67);
-      expect(r.scoreTimeline.single.score, 0);
+      final s = buildSummary([p]);
+      expect(s.averageBestScore, 66.67);
+      expect(s.scoreTimeline.single.score, 0);
     });
   });
 
-  group('sequência de dias', () {
-    test('terminando hoje', () {
-      final r = comDatas([quando(0), quando(1), quando(2), quando(2)]);
-      expect(r.currentStreakDays, 3);
-      expect(r.bestStreakDays, 3);
+  group('day streaks', () {
+    test('ending today', () {
+      final s = summaryWithDates([
+        daysAgoUtc(0),
+        daysAgoUtc(1),
+        daysAgoUtc(2),
+        daysAgoUtc(2),
+      ]);
+      expect(s.currentStreakDays, 3);
+      expect(s.bestStreakDays, 3);
     });
 
-    test('terminando ontem ainda vale', () {
-      expect(comDatas([quando(1), quando(2)]).currentStreakDays, 2);
+    test('ending yesterday still counts', () {
+      expect(
+        summaryWithDates([daysAgoUtc(1), daysAgoUtc(2)]).currentStreakDays,
+        2,
+      );
     });
 
-    test('terminando anteontem quebrou, mas a melhor fica', () {
-      final r = comDatas([quando(2), quando(3), quando(4)]);
-      expect(r.currentStreakDays, 0);
-      expect(r.bestStreakDays, 3);
+    test('ending two days ago breaks current streak, preserves best', () {
+      final s = summaryWithDates([
+        daysAgoUtc(2),
+        daysAgoUtc(3),
+        daysAgoUtc(4),
+      ]);
+      expect(s.currentStreakDays, 0);
+      expect(s.bestStreakDays, 3);
     });
 
-    test('melhor sequência pode ser antiga', () {
-      final r = comDatas([quando(0), for (var d = 10; d < 15; d++) quando(d)]);
-      expect(r.currentStreakDays, 1);
-      expect(r.bestStreakDays, 5);
+    test('best streak can be older', () {
+      final s = summaryWithDates([
+        daysAgoUtc(0),
+        for (var d = 10; d < 15; d++) daysAgoUtc(d),
+      ]);
+      expect(s.currentStreakDays, 1);
+      expect(s.bestStreakDays, 5);
     });
 
-    test('virada do dia: 23:59 e 00:00 são dias diferentes', () {
-      final r = comDatas([quando(1, 23, 59), quando(0, 0, 0)]);
-      expect(r.currentStreakDays, 2);
-      final mesmoDia = comDatas([quando(0, 0, 0), quando(0, 23, 59)]);
-      expect(mesmoDia.currentStreakDays, 1);
+    test('midnight boundary: 23:59 and 00:00 are distinct days', () {
+      final s = summaryWithDates([
+        daysAgoUtc(1, 23, 59),
+        daysAgoUtc(0, 0, 0),
+      ]);
+      expect(s.currentStreakDays, 2);
+      final sameDay = summaryWithDates([
+        daysAgoUtc(0, 0, 0),
+        daysAgoUtc(0, 23, 59),
+      ]);
+      expect(sameDay.currentStreakDays, 1);
     });
 
-    test('logo depois da meia-noite, ontem à noite ainda vale', () {
-      final r = comDatas([quando(1, 23, 59)], DateTime(2026, 11, 25, 0, 0, 1));
-      expect(r.currentStreakDays, 1);
+    test('just after midnight, last night still counts', () {
+      final s = summaryWithDates(
+        [daysAgoUtc(1, 23, 59)],
+        DateTime(2026, 11, 25, 0, 0, 1),
+      );
+      expect(s.currentStreakDays, 1);
     });
 
-    test('atravessa mês e ano', () {
-      final r = comDatas([
+    test('crosses month and year boundaries', () {
+      final s = summaryWithDates([
         for (final d in [DateTime(2026, 12, 31, 20), DateTime(2027, 1, 1, 8)])
           d.toUtc().toIso8601String(),
       ], DateTime(2027, 1, 1, 9));
-      expect(r.currentStreakDays, 2);
+      expect(s.currentStreakDays, 2);
     });
 
-    test('timestamp sem fuso é lido como UTC; com fuso, respeita o fuso', () {
-      final esperado = DateTime.utc(2026, 11, 25, 2, 30).toLocal();
-      for (final texto in [
+    test('timestamp without tz is parsed as UTC; with tz respects offset', () {
+      final expected = DateTime.utc(2026, 11, 25, 2, 30).toLocal();
+      for (final text in [
         '2026-11-25T02:30:00',
         '2026-11-25T02:30:00Z',
         '2026-11-25T02:30:00+00:00',
         '2026-11-24T23:30:00-03:00',
       ]) {
-        expect(comDatas([texto]).scoreTimeline.single.date, esperado);
+        expect(summaryWithDates([text]).scoreTimeline.single.date, expected);
       }
     });
 
-    test('sem completed_at usa created_at', () {
-      final t = tentativa([true])
+    test('falls back to created_at when completed_at is null', () {
+      final a = buildAttempt([true])
         ..['completed_at'] = null
-        ..['created_at'] = quando(3);
-      final r = resumo([
-        problema(1, tentativas: [t]),
-      ]);
-      expect(r.scoreTimeline.single.date, DateTime(2026, 11, 22, 12));
+        ..['created_at'] = daysAgoUtc(3);
+      final s = buildSummary([buildProblem(1, attempts: [a])]);
+      expect(s.scoreTimeline.single.date, DateTime(2026, 11, 22, 12));
     });
   });
 
-  test('níveis: abaixo de 70, a partir de 70 e 100', () {
-    expect(nivelDa(0), ProgressLevel.practice);
-    expect(nivelDa(69.99), ProgressLevel.practice);
-    expect(nivelDa(70), ProgressLevel.good);
-    expect(nivelDa(99.99), ProgressLevel.good);
-    expect(nivelDa(100), ProgressLevel.mastered);
+  test('mastery levels: below 70, 70+, and 100', () {
+    expect(levelForScore(0), ProgressLevel.practice);
+    expect(levelForScore(69.99), ProgressLevel.practice);
+    expect(levelForScore(70), ProgressLevel.good);
+    expect(levelForScore(99.99), ProgressLevel.good);
+    expect(levelForScore(100), ProgressLevel.mastered);
     expect(ProgressLevel.mastered.label, 'Dominado');
   });
 
-  group('tópicos e destaques', () {
-    test('só tópicos existentes, com rótulo e valor do radar', () {
-      final r = resumo([
-        problema(1, topico: 'greedy'),
-        problema(2, topico: 'complete_search', status: 'completed', nota: 80),
-        problema(3, topico: 'complete_search'),
-        problema(4, topico: 'novo_topico'),
+  group('topics and highlights', () {
+    test('only existing topics, with labels and radar normalization', () {
+      final s = buildSummary([
+        buildProblem(1, topic: 'greedy'),
+        buildProblem(
+          2,
+          topic: 'complete_search',
+          status: 'completed',
+          score: 80,
+        ),
+        buildProblem(3, topic: 'complete_search'),
+        buildProblem(4, topic: 'novo_topico'),
       ]);
-      expect(r.byTopic.map((t) => t.label), [
+      expect(s.byTopic.map((t) => t.label), [
         'Busca completa',
         'Guloso',
         'novo_topico',
       ]);
-      final busca = r.byTopic.first;
-      expect((busca.total, busca.attempted, busca.completed), (2, 1, 1));
-      expect(busca.averageScore, 80);
-      expect(busca.normalized, closeTo(0.8, 1e-9));
+      final search = s.byTopic.first;
+      expect((search.total, search.attempted, search.completed), (2, 1, 1));
+      expect(search.averageScore, 80);
+      expect(search.normalized, closeTo(0.8, 1e-9));
     });
 
-    test('mais forte e mais fraco ignoram tópicos não tentados', () {
-      final h = resumo([
-        problema(1, topico: 'greedy', status: 'completed', nota: 90),
-        problema(2, topico: 'ad_hoc', status: 'in_progress', nota: 40),
-        problema(3, topico: 'sorting'),
+    test('strongest and weakest ignore unattempted topics', () {
+      final h = buildSummary([
+        buildProblem(1, topic: 'greedy', status: 'completed', score: 90),
+        buildProblem(2, topic: 'ad_hoc', status: 'in_progress', score: 40),
+        buildProblem(3, topic: 'sorting'),
       ]).highlights;
       expect(h.strongestTopic!.key, 'greedy');
       expect(h.weakestTopic!.key, 'ad_hoc');
     });
 
-    test('nota 0 ainda conta como tópico tentado', () {
-      final h = resumo([
-        problema(1, topico: 'greedy', status: 'completed', nota: 90),
-        problema(2, topico: 'ad_hoc', status: 'in_progress', nota: 0),
+    test('score 0 still counts as an attempted topic', () {
+      final h = buildSummary([
+        buildProblem(1, topic: 'greedy', status: 'completed', score: 90),
+        buildProblem(2, topic: 'ad_hoc', status: 'in_progress', score: 0),
       ]).highlights;
       expect(h.weakestTopic!.key, 'ad_hoc');
     });
 
-    test('sugere o não iniciado mais fácil do tópico mais fraco', () {
-      final h = resumo([
-        problema(1, topico: 'greedy', status: 'completed', nota: 90),
-        problema(2, topico: 'greedy'),
-        problema(3, topico: 'ad_hoc', status: 'in_progress', nota: 40),
-        problema(4, topico: 'ad_hoc', dificuldade: 'hard'),
-        problema(5, topico: 'ad_hoc', dificuldade: 'medium'),
+    test('suggests easiest not-started problem in weakest topic', () {
+      final h = buildSummary([
+        buildProblem(1, topic: 'greedy', status: 'completed', score: 90),
+        buildProblem(2, topic: 'greedy'),
+        buildProblem(3, topic: 'ad_hoc', status: 'in_progress', score: 40),
+        buildProblem(4, topic: 'ad_hoc', difficulty: 'hard'),
+        buildProblem(5, topic: 'ad_hoc', difficulty: 'medium'),
       ]).highlights;
       expect(h.suggestedNextProblem!.problemId, 5);
     });
 
-    test('sem não iniciado nesse tópico, sugere a menor nota', () {
-      final h = resumo([
-        problema(1, topico: 'greedy', status: 'completed', nota: 90),
-        problema(2, topico: 'greedy'),
-        problema(3, topico: 'ad_hoc', status: 'in_progress', nota: 60),
-        problema(4, topico: 'ad_hoc', status: 'in_progress', nota: 40),
+    test('when all problems in weakest topic are started, suggests lowest score', () {
+      final h = buildSummary([
+        buildProblem(1, topic: 'greedy', status: 'completed', score: 90),
+        buildProblem(2, topic: 'greedy'),
+        buildProblem(3, topic: 'ad_hoc', status: 'in_progress', score: 60),
+        buildProblem(4, topic: 'ad_hoc', status: 'in_progress', score: 40),
       ]).highlights;
       expect(h.suggestedNextProblem!.problemId, 4);
     });
   });
 
-  group('detalhe do problema', () {
-    Map<String, dynamic> linha(List<Map<String, dynamic>> tentativas) => {
+  group('problem detail', () {
+    Map<String, dynamic> problemRow(List<Map<String, dynamic>> attempts) => {
       'questions': [
-        for (final ordem in [3, 1, 2])
-          {'id': ordem, 'question_order': ordem, 'statement': 'P$ordem'},
+        for (final order in [3, 1, 2])
+          {'id': order, 'question_order': order, 'statement': 'P$order'},
       ],
-      'problem_attempts': tentativas,
+      'problem_attempts': attempts,
     };
 
-    test('histórico, acerto por pergunta e a mais errada', () {
-      final d = ProgressCalculator.detalhe(
-        linha([
-          tentativa([true, true, false], data: quando(0), numero: 2),
-          tentativa([true, false, false], data: quando(1), numero: 1),
-          tentativa([true, true], data: quando(2), total: 3, numero: 0),
+    test('history, per-question accuracy, and most missed question', () {
+      final d = ProgressCalculator.buildDetail(
+        problemRow([
+          buildAttempt([true, true, false], date: daysAgoUtc(0), number: 2),
+          buildAttempt([true, false, false], date: daysAgoUtc(1), number: 1),
+          buildAttempt(
+            [true, true],
+            date: daysAgoUtc(2),
+            total: 3,
+            number: 0,
+          ),
         ]),
       );
       expect(d.attempts.map((a) => a.attemptNumber), [0, 1, 2]);
@@ -374,30 +412,30 @@ void main() {
       expect(d.mostMissedQuestion!.statement, 'P3');
     });
 
-    test('sem tentativas ou sem erros não há mais errada', () {
-      final vazio = ProgressCalculator.detalhe(linha([]));
-      expect(vazio.perQuestion, hasLength(3));
-      expect(vazio.perQuestion.every((q) => q.accuracy == 0), isTrue);
-      expect(vazio.mostMissedQuestion, isNull);
+    test('no attempts or no mistakes yields no mostMissedQuestion', () {
+      final empty = ProgressCalculator.buildDetail(problemRow([]));
+      expect(empty.perQuestion, hasLength(3));
+      expect(empty.perQuestion.every((q) => q.accuracy == 0), isTrue);
+      expect(empty.mostMissedQuestion, isNull);
 
-      final perfeito = ProgressCalculator.detalhe(
-        linha([
-          tentativa([true, true, true]),
+      final perfect = ProgressCalculator.buildDetail(
+        problemRow([
+          buildAttempt([true, true, true]),
         ]),
       );
-      expect(perfeito.mostMissedQuestion, isNull);
+      expect(perfect.mostMissedQuestion, isNull);
     });
   });
 
-  group('perfil', () {
-    test('usa a tabela users quando disponível', () {
-      final p = ProgressCalculator.perfil(
-        problemas: [],
-        agora: agora,
-        linhaUsuario: {
+  group('profile', () {
+    test('uses users table row when available', () {
+      final p = ProgressCalculator.buildProfile(
+        problems: [],
+        now: now,
+        userRow: {
           'name': 'ana  maria de souza',
           'username': 'ana',
-          'created_at': quando(10),
+          'created_at': daysAgoUtc(10),
         },
         email: 'outro@exemplo.com',
       );
@@ -407,29 +445,29 @@ void main() {
       expect(p.memberSince, DateTime(2026, 11, 15, 12));
     });
 
-    test('sem a tabela, usa metadados e depois o e-mail', () {
-      final comMeta = ProgressCalculator.perfil(
-        problemas: [],
-        agora: agora,
-        metadados: {'full_name': 'Érica', 'username': ' '},
+    test('without users row, falls back to metadata then email', () {
+      final withMeta = ProgressCalculator.buildProfile(
+        problems: [],
+        now: now,
+        metadata: {'full_name': 'Érica', 'username': ' '},
         email: 'erica.l@exemplo.com',
-        contaCriadaEm: '2026-11-01T12:00:00.000Z',
+        createdAt: '2026-11-01T12:00:00.000Z',
       );
-      expect(comMeta.displayName, 'Érica');
-      expect(comMeta.username, 'erica.l');
-      expect(comMeta.initials, 'É');
-      expect(comMeta.memberSince, DateTime.utc(2026, 11, 1, 12).toLocal());
+      expect(withMeta.displayName, 'Érica');
+      expect(withMeta.username, 'erica.l');
+      expect(withMeta.initials, 'É');
+      expect(withMeta.memberSince, DateTime.utc(2026, 11, 1, 12).toLocal());
 
-      final soEmail = ProgressCalculator.perfil(
-        problemas: [],
-        agora: agora,
+      final emailOnly = ProgressCalculator.buildProfile(
+        problems: [],
+        now: now,
         email: 'erica.l@exemplo.com',
       );
-      expect(soEmail.displayName, 'erica.l');
+      expect(emailOnly.displayName, 'erica.l');
     });
 
-    test('sessão anônima', () {
-      final p = ProgressCalculator.perfil(problemas: [], agora: agora);
+    test('anonymous session', () {
+      final p = ProgressCalculator.buildProfile(problems: [], now: now);
       expect(p.displayName, 'Visitante');
       expect((p.username, p.email, p.initials), ('', '', 'V'));
       expect(p.memberSince, isNull);

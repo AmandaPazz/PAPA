@@ -2,30 +2,28 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'progress_controller.dart';
 
-ProgressController? _compartilhado;
+ProgressController? _sharedTrailProgress;
 
-/// Progresso usado pelas trilhas (início, problemas e tela da trilha). É um só
-/// para o app inteiro: recarrega com o sinal do quiz e ao entrar ou sair da
-/// conta.
-// ponytail: busca separada da aba Perfil (2 consultas iguais ao visitar as
-// duas); unificar quando a MainScreen puder repassar o próprio controller.
-ProgressController get trailProgress => _compartilhado ??= _criar();
+/// Shared progress controller used across trails (Home, Problems, and Trail
+/// screens). Reloads automatically on quiz completion and auth state changes.
+ProgressController get trailProgress => _sharedTrailProgress ??= _create();
 
-/// Troca o progresso das trilhas, por exemplo pelos dados de exemplo (sem
-/// login). Use antes do runApp.
-set trailProgress(ProgressController controller) => _compartilhado = controller;
+/// Overrides the shared trail progress controller (e.g., with mock data for
+/// offline/test runs). Call before `runApp`.
+set trailProgress(ProgressController controller) =>
+    _sharedTrailProgress = controller;
 
-ProgressController _criar() {
+ProgressController _create() {
   final controller = ProgressController();
   try {
-    Supabase.instance.client.auth.onAuthStateChange.listen((estado) {
-      if (estado.event == AuthChangeEvent.signedIn ||
-          estado.event == AuthChangeEvent.signedOut) {
+    Supabase.instance.client.auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.signedIn ||
+          state.event == AuthChangeEvent.signedOut) {
         controller.refresh();
       }
     });
   } catch (_) {
-    // Supabase não inicializou (sem internet ou em testes): a tela mostra o erro
+    // Supabase not initialized (offline or tests): screens handle the error state
   }
   return controller;
 }

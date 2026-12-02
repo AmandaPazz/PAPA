@@ -10,68 +10,70 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Estado da máquina como blocos só para ver: vetores (marcas destacadas e
-/// ponteiros), linha do tempo, linhas do texto e as variáveis.
+/// Read-only view of the machine state rendered as workspace blocks: vectors
+/// (highlights and pointers), timelines, text lines, and variables.
 class LabMachineView extends StatelessWidget {
   final LabMachine machine;
 
-  /// Com o programa, o cartão "variáveis" ganha "+ variável" e as variáveis
-  /// criadas pelo aluno podem ser renomeadas ou apagadas.
+  /// When provided, the variables card gains "+ variável" and student-created
+  /// variables can be renamed or deleted.
   final LabProgramController? variables;
 
   const LabMachineView({super.key, required this.machine, this.variables});
 
-  /// Renomear ou apagar a variável criada [nome].
-  static Future<void> _editar(
+  /// Renames or deletes a student-created variable [name].
+  static Future<void> _editVariable(
     BuildContext context,
-    LabProgramController c,
-    String nome,
+    LabProgramController controller,
+    String name,
   ) async {
-    final emUso = c.inUse(nome);
-    final acao = await escolherNome(
+    final inUse = controller.inUse(name);
+    final action = await pickName(
       context,
-      titulo: emUso ? '$nome (em uso nos blocos)' : nome,
-      opcoes: ['Renomear', if (!emUso) 'Apagar'],
+      title: inUse ? '$name (em uso nos blocos)' : name,
+      options: ['Renomear', if (!inUse) 'Apagar'],
     );
     if (!context.mounted) return;
-    if (acao == 'Apagar') return c.removeVariable(nome);
-    if (acao != 'Renomear') return;
-    final novo = (await pedirTexto(
+    if (action == 'Apagar') return controller.removeVariable(name);
+    if (action != 'Renomear') return;
+    final nextName = (await promptText(
       context,
-      titulo: 'Renomear variável',
-      inicial: nome,
-      validar: (t) => c.invalidName(t, renaming: nome),
+      title: 'Renomear variável',
+      initial: name,
+      validate: (t) => controller.invalidName(t, renaming: name),
     ))?.trim();
-    if (novo != null && novo.isNotEmpty) c.renameVariable(nome, novo);
+    if (nextName != null && nextName.isNotEmpty) {
+      controller.renameVariable(name, nextName);
+    }
   }
 
-  /// Blocos que mostram o estado atual (ids fixos: as mudanças animam).
-  static List<LabBlock> blocosDe(LabMachine m) => [
-    for (final MapEntry(key: nome, value: valores) in m.vectors.entries)
+  /// Blocks representing the current machine state (stable IDs animate diffs).
+  static List<LabBlock> buildBlocksFromMachine(LabMachine m) => [
+    for (final MapEntry(key: name, value: values) in m.vectors.entries)
       VectorBlock(
-        id: 'vetor_$nome',
-        title: nome,
-        values: [for (final v in valores) '$v'],
-        highlighted: {...?m.marks[nome]},
+        id: 'vetor_$name',
+        title: name,
+        values: [for (final v in values) '$v'],
+        highlighted: {...?m.marks[name]},
         pointers: {
-          for (final MapEntry(key: p, value: (vetor, i)) in m.pointers.entries)
-            if (vetor == nome) p: i,
+          for (final MapEntry(key: p, value: (vector, i)) in m.pointers.entries)
+            if (vector == name) p: i,
         },
       ),
-    for (final MapEntry(key: alvo, value: tamanho) in m.markSizes.entries)
-      if (!m.vectors.containsKey(alvo))
+    for (final MapEntry(key: target, value: size) in m.markSizes.entries)
+      if (!m.vectors.containsKey(target))
         GridBlock(
-          id: 'marcas_$alvo',
-          title: alvo == 'horas' ? 'horas (linha do tempo)' : alvo,
+          id: 'marcas_$target',
+          title: target == 'horas' ? 'horas (linha do tempo)' : target,
           cells: [
             [
-              for (var c = 0; c < tamanho; c++)
-                alvo == 'horas' ? '${c}h' : '$c',
+              for (var c = 0; c < size; c++)
+                target == 'horas' ? '${c}h' : '$c',
             ],
-            List.filled(tamanho, ''),
+            List.filled(size, ''),
           ],
           painted: {
-            for (final c in m.marks[alvo] ?? const <int>{}) tamanho + c,
+            for (final c in m.marks[target] ?? const <int>{}) size + c,
           },
         ),
     if (m.hasLines)
@@ -88,13 +90,13 @@ class LabMachineView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final variaveis = machine.visibleVars;
-    final c = variables;
-    final criadas = c?.created.toSet() ?? const <String>{};
+    final visibleVars = machine.visibleVars;
+    final controller = variables;
+    final created = controller?.created.toSet() ?? const <String>{};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final b in blocosDe(machine))
+        for (final b in buildBlocksFromMachine(machine))
           Padding(
             key: ValueKey(b.id),
             padding: const EdgeInsets.only(bottom: 10),
@@ -105,12 +107,12 @@ class LabMachineView extends StatelessWidget {
                 children: [
                   Text(b.title, style: ProgressStyle.title(14)),
                   const SizedBox(height: 6),
-                  conteudoDoBloco(b, () {}, readOnly: true),
+                  buildBlockContent(b, () {}, readOnly: true),
                 ],
               ),
             ),
           ),
-        if (variaveis.isNotEmpty || c != null)
+        if (visibleVars.isNotEmpty || controller != null)
           LabCard(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
             child: Column(
@@ -122,23 +124,23 @@ class LabMachineView extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final MapEntry(:key, :value) in variaveis.entries)
-                      _Variavel(
-                        nome: key,
-                        valor: '$value',
-                        cor: machine.loopVars.contains(key)
-                            ? corDaVariavel(key)
+                    for (final MapEntry(:key, :value) in visibleVars.entries)
+                      _VariablePill(
+                        name: key,
+                        value: '$value',
+                        color: machine.loopVars.contains(key)
+                            ? variableColor(key)
                             : null,
-                        onTap: c != null && criadas.contains(key)
-                            ? () => _editar(context, c, key)
+                        onTap: controller != null && created.contains(key)
+                            ? () => _editVariable(context, controller, key)
                             : null,
                       ),
-                    if (c != null && !c.readOnly)
+                    if (controller != null && !controller.readOnly)
                       LabPillButton(
                         label: 'variável',
                         icon: Icons.add_rounded,
                         color: TrailStyle.accent,
-                        onPressed: () => pedirNovaVariavel(context, c),
+                        onPressed: () => promptNewVariable(context, controller),
                       ),
                   ],
                 ),
@@ -150,31 +152,31 @@ class LabMachineView extends StatelessWidget {
   }
 }
 
-/// "nome = valor"; o valor salta quando muda. Variáveis de laço vêm na
-/// cor delas ([cor]).
-class _Variavel extends StatelessWidget {
-  final String nome;
-  final String valor;
-  final Color? cor;
+/// `"name = value"` pill; scales up briefly on change. Loop variables use
+/// their assigned [color].
+class _VariablePill extends StatelessWidget {
+  final String name;
+  final String value;
+  final Color? color;
 
-  /// Variável criada pelo aluno: toque para renomear ou apagar.
+  /// Student-created variable: tap to rename or delete.
   final VoidCallback? onTap;
 
-  const _Variavel({
-    required this.nome,
-    required this.valor,
-    this.cor,
+  const _VariablePill({
+    required this.name,
+    required this.value,
+    this.color,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cor = this.cor ?? ProgressStyle.areaColors['implementation']!;
+    final pillColor = color ?? ProgressStyle.areaColors['implementation']!;
     return Semantics(
       container: true,
       button: onTap != null,
       onTap: onTap,
-      label: '$nome vale $valor',
+      label: '$name vale $value',
       hint: onTap == null ? null : 'Renomear ou apagar',
       excludeSemantics: true,
       child: GestureDetector(
@@ -183,24 +185,24 @@ class _Variavel extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
           decoration: BoxDecoration(
-            color: TrailStyle.tint(cor),
+            color: TrailStyle.tint(pillColor),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '$nome =',
-                style: ProgressStyle.strong(13, TrailStyle.ink(cor)),
+                '$name =',
+                style: ProgressStyle.strong(13, TrailStyle.ink(pillColor)),
               ),
               const SizedBox(width: 4),
               TweenAnimationBuilder<double>(
-                key: ValueKey(valor),
+                key: ValueKey(value),
                 tween: Tween(begin: 1.3, end: 1),
                 duration: labDuration(context, 260),
                 curve: Curves.easeOutBack,
-                builder: (_, escala, filho) =>
-                    Transform.scale(scale: escala, child: filho),
+                builder: (_, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -210,7 +212,7 @@ class _Variavel extends StatelessWidget {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(valor, style: ProgressStyle.title(14)),
+                  child: Text(value, style: ProgressStyle.title(14)),
                 ),
               ),
             ],

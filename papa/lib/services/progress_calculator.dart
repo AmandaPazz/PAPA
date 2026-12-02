@@ -6,21 +6,21 @@ import '../models/profile_data.dart';
 import '../models/progress_summary.dart';
 import 'progress_rows.dart';
 
-/// Monta os modelos de progresso a partir das linhas cruas do banco.
-/// Só faz conta: não acessa o Supabase nem o relógio (recebe `agora`).
+/// Builds progress domain models from raw database rows.
+/// Pure computation: does not access Supabase or the system clock (receives [now]).
 ///
-/// Cada linha de problema traz aninhadas as linhas do próprio aluno:
-/// `problem_progression` e `problem_attempts`, e cada tentativa traz
-/// `question_attempts` com `questions(question_order)`.
+/// Each problem row includes nested student rows: `problem_progression` and
+/// `problem_attempts`, where each attempt includes `question_attempts` with
+/// `questions(question_order)`.
 abstract final class ProgressCalculator {
-  static const _dificuldades = {
+  static const _difficulties = {
     'easy': 'Fácil',
     'medium': 'Médio',
     'hard': 'Difícil',
   };
 
-  // A ordem daqui é a ordem dos eixos do radar
-  static const _topicos = {
+  // Key order defines the radar chart axis order.
+  static const _topics = {
     'simulation': 'Simulação',
     'sorting': 'Ordenação',
     'complete_search': 'Busca completa',
@@ -32,8 +32,8 @@ abstract final class ProgressCalculator {
     'other': 'Outros',
   };
 
-  // Áreas fixas do mapa de habilidades: chave, rótulo e tópicos de cada uma.
-  // Nenhuma área pode ter o mesmo rótulo de um tópico.
+  // Fixed skill-map areas: key, label, and belonging topics.
+  // No area may share the exact same label as a topic.
   static const _areas = [
     ('implementation', 'Implementação', ['simulation']),
     ('brute_force', 'Força bruta', ['complete_search', 'recursion']),
@@ -42,457 +42,463 @@ abstract final class ProgressCalculator {
     ('reasoning', 'Raciocínio', ['ad_hoc', 'other']),
   ];
 
-  /// Meta diária usada enquanto o aluno não escolhe uma.
-  static const metaDiariaPadrao = 15;
+  /// Default daily goal in minutes when the student has not chosen one.
+  static const defaultDailyGoal = 15;
 
-  /// Rótulo da dificuldade para a tela; a própria chave se for desconhecida.
-  static String rotuloDificuldade(String chave) =>
-      _dificuldades[chave] ?? chave;
+  /// Localized difficulty label; falls back to the raw key if unknown.
+  static String difficultyLabel(String key) => _difficulties[key] ?? key;
 
-  /// Rótulo do tópico para a tela; a própria chave se for desconhecida.
-  static String rotuloTopico(String chave) => _topicos[chave] ?? chave;
+  /// Localized topic label; falls back to the raw key if unknown.
+  static String topicLabel(String key) => _topics[key] ?? key;
 
-  /// Monta o perfil. A linha de `users` pode faltar (RLS); nesse caso usa os
-  /// dados da autenticação.
-  static ProfileData perfil({
-    required List<Map<String, dynamic>> problemas,
-    required DateTime agora,
-    Map<String, dynamic>? linhaUsuario,
-    Map<String, dynamic>? metadados,
+  /// Builds [ProfileData]. The `users` row may be missing (RLS); falls back to
+  /// auth metadata in that case.
+  static ProfileData buildProfile({
+    required List<Map<String, dynamic>> problems,
+    required DateTime now,
+    Map<String, dynamic>? userRow,
+    Map<String, dynamic>? metadata,
     String? email,
-    String? contaCriadaEm,
+    String? createdAt,
   }) {
-    final emailLimpo = email?.trim() ?? '';
-    final username = _primeiroTexto([
-      linhaUsuario?['username'],
-      metadados?['username'],
-      metadados?['user_name'],
-      emailLimpo.split('@').first,
+    final cleanEmail = email?.trim() ?? '';
+    final username = _firstNonEmpty([
+      userRow?['username'],
+      metadata?['username'],
+      metadata?['user_name'],
+      cleanEmail.split('@').first,
     ]);
-    final nome = _primeiroTexto([
-      linhaUsuario?['name'],
-      metadados?['name'],
-      metadados?['full_name'],
+    final name = _firstNonEmpty([
+      userRow?['name'],
+      metadata?['name'],
+      metadata?['full_name'],
       username,
       'Visitante',
     ]);
 
     return ProfileData(
-      displayName: nome,
+      displayName: name,
       username: username,
-      email: emailLimpo,
-      memberSince:
-          lerData(linhaUsuario?['created_at']) ?? lerData(contaCriadaEm),
-      initials: _iniciais(nome),
-      dailyGoalMinutes: _metaDiaria(metadados),
-      summary: resumo(problemas: problemas, agora: agora),
+      email: cleanEmail,
+      memberSince: parseDate(userRow?['created_at']) ?? parseDate(createdAt),
+      initials: _initials(name),
+      dailyGoalMinutes: _dailyGoal(metadata),
+      summary: buildSummary(problems: problems, now: now),
     );
   }
 
-  /// Monta o resumo do progresso. [agora] define "hoje" no horário local.
-  static ProgressSummary resumo({
-    required List<Map<String, dynamic>> problemas,
-    required DateTime agora,
+  /// Builds [ProgressSummary]. [now] defines "today" in local time.
+  static ProgressSummary buildSummary({
+    required List<Map<String, dynamic>> problems,
+    required DateTime now,
   }) {
-    final hoje = agora.toLocal();
-    final lista = <ProblemProgress>[];
-    final linhaDoTempo = <(LinhaTentativa, ScorePoint)>[];
-    var respondidas = 0;
-    var certas = 0;
-    var tempoTotal = 0;
-    var tempoHoje = 0;
-    final porTopico = <String, ({int respondidas, int certas})>{};
+    final today = now.toLocal();
+    final list = <ProblemProgress>[];
+    final timeline = <(AttemptRow, ScorePoint)>[];
+    var answered = 0;
+    var correct = 0;
+    var totalTime = 0;
+    var todayTime = 0;
+    final byTopicCounts = <String, ({int answered, int correct})>{};
 
-    for (final linha in problemas) {
-      final tentativas = _tentativas(linha);
-      final problema = _problema(linha, tentativas);
-      lista.add(problema);
+    for (final row in problems) {
+      final attempts = _attempts(row);
+      final problem = _problem(row, attempts);
+      list.add(problem);
 
-      for (final t in tentativas) {
-        final dadas = t.respostas.length;
-        final boas = t.respostas.where((r) => r.certa).length;
-        respondidas += dadas;
-        certas += boas;
-        porTopico.update(
-          problema.topic,
-          (n) => (respondidas: n.respondidas + dadas, certas: n.certas + boas),
-          ifAbsent: () => (respondidas: dadas, certas: boas),
+      for (final t in attempts) {
+        final submitted = t.answers.length;
+        final right = t.answers.where((r) => r.isCorrect).length;
+        answered += submitted;
+        correct += right;
+        byTopicCounts.update(
+          problem.topic,
+          (n) => (answered: n.answered + submitted, correct: n.correct + right),
+          ifAbsent: () => (answered: submitted, correct: right),
         );
-        tempoTotal += t.tempoSegundos;
-        if (_dia(t.data) == _dia(hoje)) tempoHoje += t.tempoSegundos;
-        linhaDoTempo.add((
+        totalTime += t.timeSeconds;
+        if (_day(t.date) == _day(today)) todayTime += t.timeSeconds;
+        timeline.add((
           t,
           ScorePoint(
-            date: t.data,
-            problemId: problema.problemId,
-            title: problema.title,
-            score: t.nota,
-            timeSeconds: t.tempoSegundos,
-            correctCount: t.acertos,
-            totalQuestions: t.total,
+            date: t.date,
+            problemId: problem.problemId,
+            title: problem.title,
+            score: t.score,
+            timeSeconds: t.timeSeconds,
+            correctCount: t.correctCount,
+            totalQuestions: t.totalQuestions,
           ),
         ));
       }
     }
 
-    lista.sort(_porStatusEDificuldade);
-    linhaDoTempo.sort((a, b) => LinhaTentativa.porData(a.$1, b.$1));
+    list.sort(_byStatusAndDifficulty);
+    timeline.sort((a, b) => AttemptRow.byDate(a.$1, b.$1));
 
-    final porDia = <DateTime, int>{};
-    for (final (t, _) in linhaDoTempo) {
-      porDia.update(_dia(t.data), (n) => n + 1, ifAbsent: () => 1);
+    final byDay = <DateTime, int>{};
+    for (final (t, _) in timeline) {
+      byDay.update(_day(t.date), (n) => n + 1, ifAbsent: () => 1);
     }
 
-    final concluidos = _concluidos(lista);
-    final topicos = _porTopico(lista, porTopico);
-    final areas = _porArea(lista, topicos, porTopico);
+    final completed = _completedCount(list);
+    final topics = _byTopic(list, byTopicCounts);
+    final areas = _byArea(list, topics, byTopicCounts);
 
     return ProgressSummary(
-      totalProblems: lista.length,
-      completedProblems: concluidos,
-      completionRate: _fracao(concluidos, lista.length),
-      averageBestScore: _mediaNotas(lista),
-      accuracy: _fracao(certas, respondidas),
-      answeredQuestions: respondidas,
-      correctAnswers: certas,
-      totalAttempts: linhaDoTempo.length,
-      totalTimeSeconds: tempoTotal,
-      todayTimeSeconds: tempoHoje,
-      currentStreakDays: _sequenciaAtual(porDia, hoje),
-      bestStreakDays: _melhorSequencia(porDia),
-      byDifficulty: List.unmodifiable(_porDificuldade(lista)),
-      byTopic: List.unmodifiable(topicos),
+      totalProblems: list.length,
+      completedProblems: completed,
+      completionRate: _fraction(completed, list.length),
+      averageBestScore: _averageScore(list),
+      accuracy: _fraction(correct, answered),
+      answeredQuestions: answered,
+      correctAnswers: correct,
+      totalAttempts: timeline.length,
+      totalTimeSeconds: totalTime,
+      todayTimeSeconds: todayTime,
+      currentStreakDays: _currentStreak(byDay, today),
+      bestStreakDays: _bestStreak(byDay),
+      byDifficulty: List.unmodifiable(_byDifficulty(list)),
+      byTopic: List.unmodifiable(topics),
       byArea: List.unmodifiable(areas),
-      scoreTimeline: List.unmodifiable(linhaDoTempo.map((item) => item.$2)),
-      problems: List.unmodifiable(lista),
-      highlights: _destaques(lista, topicos, areas),
+      scoreTimeline: List.unmodifiable(timeline.map((item) => item.$2)),
+      problems: List.unmodifiable(list),
+      highlights: _highlights(list, topics, areas),
     );
   }
 
-  /// Monta o detalhe de um problema. A linha traz também `questions`.
-  static ProblemProgressDetail detalhe(Map<String, dynamic> problema) {
-    final tentativas = _tentativas(problema);
-    final perguntas = lerLinhas(problema['questions']);
-    perguntas.sort(
-      (a, b) =>
-          lerInt(a['question_order']).compareTo(lerInt(b['question_order'])),
+  /// Builds detail metrics for a single problem. [problem] includes `questions`.
+  static ProblemProgressDetail buildDetail(Map<String, dynamic> problem) {
+    final attempts = _attempts(problem);
+    final questions = parseRows(problem['questions']);
+    questions.sort(
+      (a, b) => parseInt(
+        a['question_order'],
+      ).compareTo(parseInt(b['question_order'])),
     );
 
-    final estatisticas = [
-      for (final p in perguntas)
-        _estatistica(p, [
-          for (final t in tentativas)
-            ...t.respostas.where((r) => r.questionId == lerInt(p['id'])),
+    final stats = [
+      for (final q in questions)
+        _questionStats(q, [
+          for (final t in attempts)
+            ...t.answers.where((r) => r.questionId == parseInt(q['id'])),
         ]),
     ];
 
-    QuestionStats? maisErrada;
-    for (final e in estatisticas.where((e) => e.timesWrong > 0)) {
-      if (maisErrada == null ||
-          e.timesWrong > maisErrada.timesWrong ||
-          (e.timesWrong == maisErrada.timesWrong &&
-              e.accuracy < maisErrada.accuracy)) {
-        maisErrada = e;
+    QuestionStats? mostMissed;
+    for (final s in stats.where((s) => s.timesWrong > 0)) {
+      if (mostMissed == null ||
+          s.timesWrong > mostMissed.timesWrong ||
+          (s.timesWrong == mostMissed.timesWrong &&
+              s.accuracy < mostMissed.accuracy)) {
+        mostMissed = s;
       }
     }
 
     return ProblemProgressDetail(
       attempts: List.unmodifiable([
-        for (final t in tentativas)
+        for (final t in attempts)
           AttemptRecord(
-            attemptNumber: t.numero,
-            score: t.nota,
-            correctCount: t.acertos,
-            totalQuestions: t.total,
-            timeSeconds: t.tempoSegundos,
-            completedAt: t.data,
+            attemptNumber: t.attemptNumber,
+            score: t.score,
+            correctCount: t.correctCount,
+            totalQuestions: t.totalQuestions,
+            timeSeconds: t.timeSeconds,
+            completedAt: t.date,
           ),
       ]),
-      perQuestion: List.unmodifiable(estatisticas),
-      mostMissedQuestion: maisErrada,
+      perQuestion: List.unmodifiable(stats),
+      mostMissedQuestion: mostMissed,
     );
   }
 
-  // --- Problemas ---
+  // --- Problems ---
 
-  static List<LinhaTentativa> _tentativas(Map<String, dynamic> problema) =>
-      lerLinhas(problema['problem_attempts'])
-          .map(LinhaTentativa.fromMap)
+  static List<AttemptRow> _attempts(Map<String, dynamic> problem) =>
+      parseRows(problem['problem_attempts'])
+          .map(AttemptRow.fromMap)
           .toList()
-        ..sort(LinhaTentativa.porData);
+        ..sort(AttemptRow.byDate);
 
-  static ProblemProgress _problema(
-    Map<String, dynamic> linha,
-    List<LinhaTentativa> tentativas,
+  static ProblemProgress _problem(
+    Map<String, dynamic> row,
+    List<AttemptRow> attempts,
   ) {
-    final progresso = lerLinhas(linha['problem_progression']).firstOrNull;
-    final ultima = tentativas.lastOrNull;
-    final iniciado = progresso != null || tentativas.isNotEmpty;
+    final progression = parseRows(row['problem_progression']).firstOrNull;
+    final latest = attempts.lastOrNull;
+    final started = progression != null || attempts.isNotEmpty;
 
-    // A nota consolidada pode faltar se o salvamento parou no meio
-    final melhorNota = iniciado
-        ? tentativas
-              .map((t) => t.nota)
-              .fold(lerDouble(progresso?['best_score']), max)
+    // Consolidated score may be absent if saving stopped midway
+    final bestScore = started
+        ? attempts
+              .map((t) => t.score)
+              .fold(parseDouble(progression?['best_score']), max)
         : null;
 
     final ProgressStatus status;
-    if (!iniciado) {
+    if (!started) {
       status = ProgressStatus.notStarted;
-    } else if (progresso?['status'] == 'completed') {
+    } else if (progression?['status'] == 'completed') {
       status = ProgressStatus.completed;
     } else {
       status = ProgressStatus.inProgress;
     }
 
-    final dificuldade = _chave(linha['difficulty']);
-    final topico = _chave(linha['topic']);
+    final difficulty = _normalizeKey(row['difficulty']);
+    final topic = _normalizeKey(row['topic']);
 
     return ProblemProgress(
-      problemId: lerInt(linha['id']),
-      title: linha['title']?.toString() ?? '',
-      description: linha['description']?.toString() ?? '',
-      difficulty: dificuldade,
-      difficultyLabel: rotuloDificuldade(dificuldade),
-      topic: topico,
-      topicLabel: rotuloTopico(topico),
+      problemId: parseInt(row['id']),
+      title: row['title']?.toString() ?? '',
+      description: row['description']?.toString() ?? '',
+      difficulty: difficulty,
+      difficultyLabel: difficultyLabel(difficulty),
+      topic: topic,
+      topicLabel: topicLabel(topic),
       status: status,
-      bestScore: melhorNota,
-      attempts: tentativas.length,
-      lastAttemptAt: ultima?.data,
+      bestScore: bestScore,
+      attempts: attempts.length,
+      lastAttemptAt: latest?.date,
       lastAttemptResults: List.unmodifiable([
-        if (ultima != null)
-          for (final r in ultima.respostas) r.certa,
+        if (latest != null)
+          for (final r in latest.answers) r.isCorrect,
       ]),
-      level: _nivel(melhorNota),
+      level: _level(bestScore),
     );
   }
 
-  static ProgressLevel _nivel(double? melhorNota) {
-    if (melhorNota == null) return ProgressLevel.none;
-    if (melhorNota >= 100) return ProgressLevel.mastered;
-    if (melhorNota >= 70) return ProgressLevel.good;
+  static ProgressLevel _level(double? bestScore) {
+    if (bestScore == null) return ProgressLevel.none;
+    if (bestScore >= 100) return ProgressLevel.mastered;
+    if (bestScore >= 70) return ProgressLevel.good;
     return ProgressLevel.practice;
   }
 
-  static int _porStatusEDificuldade(ProblemProgress a, ProblemProgress b) {
+  static int _byStatusAndDifficulty(ProblemProgress a, ProblemProgress b) {
     final status = a.status.index.compareTo(b.status.index);
-    return status != 0 ? status : _porDificuldadeEId(a, b);
+    return status != 0 ? status : _byDifficultyAndId(a, b);
   }
 
-  static int _porDificuldadeEId(ProblemProgress a, ProblemProgress b) {
-    final dificuldade = _posicao(
-      _dificuldades,
+  static int _byDifficultyAndId(ProblemProgress a, ProblemProgress b) {
+    final diff = _indexIn(
+      _difficulties,
       a.difficulty,
-    ).compareTo(_posicao(_dificuldades, b.difficulty));
-    return dificuldade != 0 ? dificuldade : a.problemId.compareTo(b.problemId);
+    ).compareTo(_indexIn(_difficulties, b.difficulty));
+    return diff != 0 ? diff : a.problemId.compareTo(b.problemId);
   }
 
-  // --- Agrupamentos ---
+  // --- Aggregations ---
 
-  static List<DifficultyProgress> _porDificuldade(List<ProblemProgress> lista) {
-    return _dificuldades.entries.map((d) {
-      final grupo = lista.where((p) => p.difficulty == d.key).toList();
-      final concluidos = _concluidos(grupo);
+  static List<DifficultyProgress> _byDifficulty(List<ProblemProgress> list) {
+    return _difficulties.entries.map((d) {
+      final group = list.where((p) => p.difficulty == d.key).toList();
+      final completed = _completedCount(group);
       return DifficultyProgress(
         key: d.key,
         label: d.value,
-        total: grupo.length,
-        completed: concluidos,
-        completionRate: _fracao(concluidos, grupo.length),
-        averageScore: _mediaNotas(grupo),
+        total: group.length,
+        completed: completed,
+        completionRate: _fraction(completed, group.length),
+        averageScore: _averageScore(group),
       );
     }).toList();
   }
 
-  static List<TopicProgress> _porTopico(
-    List<ProblemProgress> lista,
-    Map<String, ({int respondidas, int certas})> porTopico,
+  static List<TopicProgress> _byTopic(
+    List<ProblemProgress> list,
+    Map<String, ({int answered, int correct})> byTopicCounts,
   ) {
-    final chaves = lista.map((p) => p.topic).toSet().toList()
+    final keys = list.map((p) => p.topic).toSet().toList()
       ..sort((a, b) {
-        final posicao = _posicao(_topicos, a).compareTo(_posicao(_topicos, b));
-        return posicao != 0 ? posicao : a.compareTo(b);
+        final pos = _indexIn(_topics, a).compareTo(_indexIn(_topics, b));
+        return pos != 0 ? pos : a.compareTo(b);
       });
 
-    return chaves.map((chave) {
-      final grupo = lista.where((p) => p.topic == chave).toList();
-      final media = _mediaNotas(grupo);
+    return keys.map((key) {
+      final group = list.where((p) => p.topic == key).toList();
+      final avg = _averageScore(group);
       return TopicProgress(
-        key: chave,
-        label: rotuloTopico(chave),
-        total: grupo.length,
-        attempted: grupo.where((p) => p.bestScore != null).length,
-        completed: _concluidos(grupo),
-        averageScore: media,
-        normalized: media / 100,
-        accuracy: _fracao(
-          porTopico[chave]?.certas ?? 0,
-          porTopico[chave]?.respondidas ?? 0,
+        key: key,
+        label: topicLabel(key),
+        total: group.length,
+        attempted: group.where((p) => p.bestScore != null).length,
+        completed: _completedCount(group),
+        averageScore: avg,
+        normalized: avg / 100,
+        accuracy: _fraction(
+          byTopicCounts[key]?.correct ?? 0,
+          byTopicCounts[key]?.answered ?? 0,
         ),
       );
     }).toList();
   }
 
-  static List<SkillArea> _porArea(
-    List<ProblemProgress> lista,
-    List<TopicProgress> topicos,
-    Map<String, ({int respondidas, int certas})> porTopico,
+  static List<SkillArea> _byArea(
+    List<ProblemProgress> list,
+    List<TopicProgress> topics,
+    Map<String, ({int answered, int correct})> byTopicCounts,
   ) {
     return _areas.map((area) {
-      final (chave, rotulo, _) = area;
-      final grupo = lista.where((p) => _areaDe(p.topic) == chave).toList();
-      final respostas = porTopico.entries.where((e) => _areaDe(e.key) == chave);
-      final dadas = respostas.fold(0, (n, e) => n + e.value.respondidas);
-      final boas = respostas.fold(0, (n, e) => n + e.value.certas);
+      final (key, label, _) = area;
+      final group = list.where((p) => _areaOf(p.topic) == key).toList();
+      final answers = byTopicCounts.entries.where((e) => _areaOf(e.key) == key);
+      final submitted = answers.fold(0, (n, e) => n + e.value.answered);
+      final right = answers.fold(0, (n, e) => n + e.value.correct);
       return SkillArea(
-        key: chave,
-        label: rotulo,
-        total: grupo.length,
-        attempted: grupo.where((p) => p.bestScore != null).length,
-        accuracy: _fracao(boas, dadas),
-        answered: dadas,
-        correct: boas,
-        topics: List.unmodifiable(
-          topicos.where((t) => _areaDe(t.key) == chave),
-        ),
+        key: key,
+        label: label,
+        total: group.length,
+        attempted: group.where((p) => p.bestScore != null).length,
+        accuracy: _fraction(right, submitted),
+        answered: submitted,
+        correct: right,
+        topics: List.unmodifiable(topics.where((t) => _areaOf(t.key) == key)),
       );
     }).toList();
   }
 
-  /// Área do tópico; um tópico desconhecido conta como raciocínio ("outros").
-  static String _areaDe(String topico) => _areas
-      .firstWhere((a) => a.$3.contains(topico), orElse: () => _areas.last)
+  /// Resolves the skill area for [topic]; unknown topics default to reasoning ("other").
+  static String _areaOf(String topic) => _areas
+      .firstWhere((a) => a.$3.contains(topic), orElse: () => _areas.last)
       .$1;
 
-  static ProgressHighlights _destaques(
-    List<ProblemProgress> lista,
-    List<TopicProgress> topicos,
+  static ProgressHighlights _highlights(
+    List<ProblemProgress> list,
+    List<TopicProgress> topics,
     List<SkillArea> areas,
   ) {
-    SkillArea? areaForte;
-    SkillArea? areaFraca;
-    final tentadas = areas.where((a) => a.attempted > 0).toList();
-    for (final a in tentadas) {
-      if (areaForte == null || a.accuracy > areaForte.accuracy) areaForte = a;
+    SkillArea? strongestArea;
+    SkillArea? weakestArea;
+    final attemptedAreas = areas.where((a) => a.attempted > 0).toList();
+    for (final a in attemptedAreas) {
+      if (strongestArea == null || a.accuracy > strongestArea.accuracy) {
+        strongestArea = a;
+      }
     }
-    // A pior é sempre outra área: ponto forte e fraco nunca se repetem
-    for (final a in tentadas.where((a) => a != areaForte)) {
-      if (areaFraca == null || a.accuracy < areaFraca.accuracy) areaFraca = a;
-    }
-
-    TopicProgress? forte;
-    TopicProgress? fraco;
-    for (final t in topicos.where((t) => t.attempted > 0)) {
-      if (forte == null || t.averageScore > forte.averageScore) forte = t;
-      if (fraco == null || t.averageScore < fraco.averageScore) fraco = t;
+    // Weakest area is always distinct: strongest and weakest never repeat
+    for (final a in attemptedAreas.where((a) => a != strongestArea)) {
+      if (weakestArea == null || a.accuracy < weakestArea.accuracy) {
+        weakestArea = a;
+      }
     }
 
-    final novos = lista
-        .where((p) => p.bestScore == null && p.topic == fraco?.key)
+    TopicProgress? strongestTopic;
+    TopicProgress? weakestTopic;
+    for (final t in topics.where((t) => t.attempted > 0)) {
+      if (strongestTopic == null ||
+          t.averageScore > strongestTopic.averageScore) {
+        strongestTopic = t;
+      }
+      if (weakestTopic == null || t.averageScore < weakestTopic.averageScore) {
+        weakestTopic = t;
+      }
+    }
+
+    final unstarted = list
+        .where((p) => p.bestScore == null && p.topic == weakestTopic?.key)
         .toList();
-    novos.sort(_porDificuldadeEId);
+    unstarted.sort(_byDifficultyAndId);
 
-    final tentados = lista.where((p) => p.bestScore != null).toList();
-    tentados.sort((a, b) {
-      final nota = a.bestScore!.compareTo(b.bestScore!);
-      return nota != 0 ? nota : _porDificuldadeEId(a, b);
+    final attempted = list.where((p) => p.bestScore != null).toList();
+    attempted.sort((a, b) {
+      final score = a.bestScore!.compareTo(b.bestScore!);
+      return score != 0 ? score : _byDifficultyAndId(a, b);
     });
 
     return ProgressHighlights(
-      strongestTopic: forte,
-      weakestTopic: fraco,
-      strongestArea: areaForte,
-      weakestArea: areaFraca,
-      suggestedNextProblem: novos.firstOrNull ?? tentados.firstOrNull,
+      strongestTopic: strongestTopic,
+      weakestTopic: weakestTopic,
+      strongestArea: strongestArea,
+      weakestArea: weakestArea,
+      suggestedNextProblem: unstarted.firstOrNull ?? attempted.firstOrNull,
     );
   }
 
-  static int _concluidos(List<ProblemProgress> lista) =>
-      lista.where((p) => p.status == ProgressStatus.completed).length;
+  static int _completedCount(List<ProblemProgress> list) =>
+      list.where((p) => p.status == ProgressStatus.completed).length;
 
-  static double _mediaNotas(List<ProblemProgress> lista) {
-    final notas = lista.map((p) => p.bestScore).nonNulls.toList();
-    if (notas.isEmpty) return 0;
-    return notas.reduce((a, b) => a + b) / notas.length;
+  static double _averageScore(List<ProblemProgress> list) {
+    final scores = list.map((p) => p.bestScore).nonNulls.toList();
+    if (scores.isEmpty) return 0;
+    return scores.reduce((a, b) => a + b) / scores.length;
   }
 
-  // --- Dias e sequência ---
-  // Os dias são contados pelo calendário (dia + 1), nunca somando 24 horas,
-  // para não errar em mudança de horário de verão.
+  // --- Days and streaks ---
+  // Days are stepped via calendar arithmetic (day + 1) rather than 24h
+  // increments to avoid daylight-saving-time drift.
 
-  static DateTime _dia(DateTime d, [int deslocamento = 0]) =>
-      DateTime(d.year, d.month, d.day + deslocamento);
+  static DateTime _day(DateTime d, [int offset = 0]) =>
+      DateTime(d.year, d.month, d.day + offset);
 
-  static int _sequenciaAtual(Map<DateTime, int> porDia, DateTime hoje) {
-    // A sequência continua valendo se a última tentativa foi ontem
-    var dia = _dia(hoje);
-    if (!porDia.containsKey(dia)) dia = _dia(dia, -1);
+  static int _currentStreak(Map<DateTime, int> byDay, DateTime today) {
+    // Streak stays alive if the latest attempt occurred yesterday
+    var day = _day(today);
+    if (!byDay.containsKey(day)) day = _day(day, -1);
 
-    var sequencia = 0;
-    while (porDia.containsKey(dia)) {
-      sequencia++;
-      dia = _dia(dia, -1);
+    var streak = 0;
+    while (byDay.containsKey(day)) {
+      streak++;
+      day = _day(day, -1);
     }
-    return sequencia;
+    return streak;
   }
 
-  static int _melhorSequencia(Map<DateTime, int> porDia) {
-    var melhor = 0;
-    for (final inicio in porDia.keys) {
-      // Só conta a partir do primeiro dia de cada sequência
-      if (porDia.containsKey(_dia(inicio, -1))) continue;
-      var tamanho = 1;
-      while (porDia.containsKey(_dia(inicio, tamanho))) {
-        tamanho++;
+  static int _bestStreak(Map<DateTime, int> byDay) {
+    var best = 0;
+    for (final start in byDay.keys) {
+      // Only start counting from the first day of each contiguous run
+      if (byDay.containsKey(_day(start, -1))) continue;
+      var length = 1;
+      while (byDay.containsKey(_day(start, length))) {
+        length++;
       }
-      melhor = max(melhor, tamanho);
+      best = max(best, length);
     }
-    return melhor;
+    return best;
   }
 
-  // --- Perguntas e textos ---
+  // --- Questions and text helpers ---
 
-  static QuestionStats _estatistica(
-    Map<String, dynamic> pergunta,
-    List<LinhaResposta> respostas,
+  static QuestionStats _questionStats(
+    Map<String, dynamic> question,
+    List<AnswerRow> answers,
   ) {
-    final certas = respostas.where((r) => r.certa).length;
+    final right = answers.where((r) => r.isCorrect).length;
     return QuestionStats(
-      questionOrder: lerInt(pergunta['question_order']),
-      statement: pergunta['statement']?.toString() ?? '',
-      timesAnswered: respostas.length,
-      timesCorrect: certas,
-      accuracy: _fracao(certas, respostas.length),
+      questionOrder: parseInt(question['question_order']),
+      statement: question['statement']?.toString() ?? '',
+      timesAnswered: answers.length,
+      timesCorrect: right,
+      accuracy: _fraction(right, answers.length),
     );
   }
 
-  static String _chave(dynamic valor) =>
-      valor?.toString().trim().toLowerCase() ?? '';
+  static String _normalizeKey(dynamic value) =>
+      value?.toString().trim().toLowerCase() ?? '';
 
-  /// Posição da chave no mapa; desconhecidas vão para o fim.
-  static int _posicao(Map<String, String> mapa, String chave) {
-    final indice = mapa.keys.toList().indexOf(chave);
-    return indice == -1 ? mapa.length : indice;
+  /// Index of [key] in [map]; unknown keys sort to the end.
+  static int _indexIn(Map<String, String> map, String key) {
+    final idx = map.keys.toList().indexOf(key);
+    return idx == -1 ? map.length : idx;
   }
 
-  static double _fracao(int parte, int total) => total == 0 ? 0 : parte / total;
+  static double _fraction(int part, int total) => total == 0 ? 0 : part / total;
 
-  static int _metaDiaria(Map<String, dynamic>? metadados) {
-    final meta = lerInt(metadados?['daily_goal_minutes']);
-    return meta > 0 ? meta : metaDiariaPadrao;
+  static int _dailyGoal(Map<String, dynamic>? metadata) {
+    final goal = parseInt(metadata?['daily_goal_minutes']);
+    return goal > 0 ? goal : defaultDailyGoal;
   }
 
-  static String _primeiroTexto(List<dynamic> opcoes) => opcoes
+  static String _firstNonEmpty(List<dynamic> options) => options
       .map((o) => o?.toString().trim() ?? '')
-      .firstWhere((texto) => texto.isNotEmpty, orElse: () => '');
+      .firstWhere((text) => text.isNotEmpty, orElse: () => '');
 
-  /// Primeira letra do primeiro e do último nome.
-  static String _iniciais(String nome) {
-    final partes = nome.split(RegExp(r'\s+'));
+  /// First character of the first and last name segments.
+  static String _initials(String name) {
+    final parts = name.split(RegExp(r'\s+'));
     return [
-      partes.first,
-      if (partes.length > 1) partes.last,
+      parts.first,
+      if (parts.length > 1) parts.last,
     ].map((p) => String.fromCharCode(p.runes.first)).join().toUpperCase();
   }
 }

@@ -4,8 +4,8 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Barra de execução: velocidade, Reiniciar, Tocar/Pausar e Próximo passo,
-/// com uma linha de situação (passo atual e operações) e o erro, se houver.
+/// Playback bar: speed selector, Reset, Play/Pause, and Step forward, plus a
+/// status line (current step and operation count) and any runtime error.
 class LabPlayerControls extends StatelessWidget {
   final bool playing;
   final bool finished;
@@ -72,7 +72,7 @@ class LabPlayerControls extends StatelessWidget {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  // A velocidade encolhe se faltar espaço; os botões não
+                  // Speed pills shrink if space is tight; action buttons stay fixed.
                   Expanded(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,

@@ -5,7 +5,7 @@ import '../services/lab_service.dart';
 import 'lab_block_card.dart';
 import 'progress_style.dart';
 
-/// Barra de baixo com as ferramentas: tocar adiciona um bloco do tipo.
+/// Bottom toolbar with workspace tools: tapping adds a block of that kind.
 class LabToolbox extends StatelessWidget {
   final ValueChanged<LabBlockKind> onAdd;
 
@@ -32,7 +32,7 @@ class LabToolbox extends StatelessWidget {
             children: [
               for (final kind in LabBlockKind.values)
                 Expanded(
-                  child: _Ferramenta(kind: kind, onTap: () => onAdd(kind)),
+                  child: _ToolButton(kind: kind, onTap: () => onAdd(kind)),
                 ),
             ],
           ),
@@ -42,15 +42,15 @@ class LabToolbox extends StatelessWidget {
   }
 }
 
-class _Ferramenta extends StatelessWidget {
+class _ToolButton extends StatelessWidget {
   final LabBlockKind kind;
   final VoidCallback onTap;
 
-  const _Ferramenta({required this.kind, required this.onTap});
+  const _ToolButton({required this.kind, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final (icone, cor) = visualDaFerramenta(kind);
+    final (icon, color) = toolAppearance(kind);
     return Semantics(
       container: true,
       button: true,
@@ -67,10 +67,10 @@ class _Ferramenta extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: cor.withValues(alpha: 0.12),
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icone, color: cor, size: 22),
+                child: Icon(icon, color: color, size: 22),
               ),
               const SizedBox(height: 4),
               FittedBox(
@@ -84,8 +84,8 @@ class _Ferramenta extends StatelessWidget {
   }
 }
 
-/// Folha com o enunciado completo do problema.
-Future<void> mostrarProblema(BuildContext context, LabProblem problema) {
+/// Bottom sheet displaying the full problem statement.
+Future<void> showLabProblemSheet(BuildContext context, LabProblem problem) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -104,14 +104,14 @@ Future<void> mostrarProblema(BuildContext context, LabProblem problema) {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${problema.id}. ${problema.title}',
+              '${problem.id}. ${problem.title}',
               style: ProgressStyle.title(19),
             ),
             const SizedBox(height: 12),
             Text(
-              problema.summary.isEmpty
+              problem.summary.isEmpty
                   ? 'Enunciado indisponível no momento.'
-                  : problema.summary,
+                  : problem.summary,
               style: ProgressStyle.text(
                 14.5,
                 ProgressStyle.body,

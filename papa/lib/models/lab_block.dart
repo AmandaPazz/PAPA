@@ -1,4 +1,4 @@
-/// Ferramentas do Laboratório, na ordem da caixa de ferramentas.
+/// Logic Lab workspace tools, ordered as shown in the toolbox.
 enum LabBlockKind {
   vector('Vetor'),
   table('Tabela'),
@@ -10,8 +10,8 @@ enum LabBlockKind {
   final String label;
 }
 
-/// Um bloco da área de trabalho. Os blocos são mutáveis: quem muda chama o
-/// controlador para salvar e redesenhar.
+/// A workspace block. Blocks are mutable; callers notify the controller to
+/// persist changes and redraw.
 sealed class LabBlock {
   final String id;
   String title;
@@ -21,36 +21,36 @@ sealed class LabBlock {
 
   LabBlockKind get kind;
 
-  /// Campos próprios do tipo, sem id, título e estado de recolhido.
-  Map<String, dynamic> conteudoJson();
+  /// Type-specific JSON fields, excluding id, title, and collapsed state.
+  Map<String, dynamic> contentJson();
 
   Map<String, dynamic> toJson() => {
     'kind': kind.name,
     'id': id,
     'title': title,
     'collapsed': collapsed,
-    ...conteudoJson(),
+    ...contentJson(),
   };
 
-  /// Cópia independente (mesmo id).
+  /// Independent deep copy (with the same id).
   LabBlock copy() => LabBlock.fromJson(toJson());
 
-  static LabBlock fromJson(Map<String, dynamic> j) {
-    final id = j['id'] as String;
-    final title = j['title'] as String? ?? '';
-    final collapsed = j['collapsed'] as bool? ?? false;
-    return switch (LabBlockKind.values.byName(j['kind'] as String)) {
+  static LabBlock fromJson(Map<String, dynamic> json) {
+    final id = json['id'] as String;
+    final title = json['title'] as String? ?? '';
+    final collapsed = json['collapsed'] as bool? ?? false;
+    return switch (LabBlockKind.values.byName(json['kind'] as String)) {
       LabBlockKind.vector => VectorBlock(
         id: id,
         title: title,
         collapsed: collapsed,
-        values: _textos(j['values']),
+        values: _toStrings(json['values']),
         highlighted: {
-          for (final i in j['highlighted'] as List? ?? []) i as int,
+          for (final i in json['highlighted'] as List? ?? []) i as int,
         },
         pointers: {
           for (final MapEntry(:key, :value)
-              in (j['pointers'] as Map? ?? {}).entries)
+              in (json['pointers'] as Map? ?? {}).entries)
             key as String: value as int,
         },
       ),
@@ -58,22 +58,22 @@ sealed class LabBlock {
         id: id,
         title: title,
         collapsed: collapsed,
-        headers: _textos(j['headers']),
-        rows: [for (final r in j['rows'] as List? ?? []) _textos(r)],
+        headers: _toStrings(json['headers']),
+        rows: [for (final r in json['rows'] as List? ?? []) _toStrings(r)],
       ),
       LabBlockKind.grid => GridBlock(
         id: id,
         title: title,
         collapsed: collapsed,
-        cells: [for (final r in j['cells'] as List? ?? []) _textos(r)],
-        painted: {for (final p in j['painted'] as List? ?? []) p as int},
+        cells: [for (final r in json['cells'] as List? ?? []) _toStrings(r)],
+        painted: {for (final p in json['painted'] as List? ?? []) p as int},
       ),
       LabBlockKind.variables => VariablesBlock(
         id: id,
         title: title,
         collapsed: collapsed,
         entries: [
-          for (final e in j['entries'] as List? ?? [])
+          for (final e in json['entries'] as List? ?? [])
             LabVariable(e['name'] as String, e['value'] as int),
         ],
       ),
@@ -81,12 +81,12 @@ sealed class LabBlock {
         id: id,
         title: title,
         collapsed: collapsed,
-        text: j['text'] as String? ?? '',
+        text: json['text'] as String? ?? '',
       ),
     };
   }
 
-  /// Bloco novo do tipo [kind] com conteúdo inicial pequeno.
+  /// Creates a new block of type [kind] with small default content.
   static LabBlock create(LabBlockKind kind, String id, String title) =>
       switch (kind) {
         LabBlockKind.vector => VectorBlock(
@@ -119,16 +119,16 @@ sealed class LabBlock {
       };
 }
 
-List<String> _textos(Object? lista) => [
-  for (final v in lista as List? ?? []) v.toString(),
+List<String> _toStrings(Object? list) => [
+  for (final v in list as List? ?? []) v.toString(),
 ];
 
-/// Vetor de valores com índices, células destacadas e ponteiros (i, j...).
+/// Vector of values with indices, highlighted cells, and pointers (i, j...).
 class VectorBlock extends LabBlock {
   final List<String> values;
   final Set<int> highlighted;
 
-  /// Nome do ponteiro → índice da célula para onde aponta.
+  /// Pointer name -> target cell index.
   final Map<String, int> pointers;
 
   VectorBlock({
@@ -145,24 +145,24 @@ class VectorBlock extends LabBlock {
   LabBlockKind get kind => LabBlockKind.vector;
 
   @override
-  Map<String, dynamic> conteudoJson() => {
+  Map<String, dynamic> contentJson() => {
     'values': values,
     'highlighted': highlighted.toList()..sort(),
     'pointers': pointers,
   };
 
-  void addCell([String valor = '0']) => values.add(valor);
+  void addCell([String value = '0']) => values.add(value);
 
-  /// Remove a última célula; destaques e ponteiros que caem fora são ajustados.
+  /// Removes the last cell; highlights and pointers out of bounds are adjusted.
   void removeLast() {
     if (values.isEmpty) return;
     values.removeLast();
     highlighted.remove(values.length);
-    for (final nome in pointers.keys.toList()) {
+    for (final name in pointers.keys.toList()) {
       if (values.isEmpty) {
-        pointers.remove(nome);
-      } else if (pointers[nome]! >= values.length) {
-        pointers[nome] = values.length - 1;
+        pointers.remove(name);
+      } else if (pointers[name]! >= values.length) {
+        pointers[name] = values.length - 1;
       }
     }
   }
@@ -170,22 +170,22 @@ class VectorBlock extends LabBlock {
   void toggleHighlight(int i) =>
       highlighted.contains(i) ? highlighted.remove(i) : highlighted.add(i);
 
-  /// Move o ponteiro [nome] em [delta] células, sem sair do vetor.
-  void movePointer(String nome, int delta) {
-    final atual = pointers[nome];
-    if (atual == null || values.isEmpty) return;
-    pointers[nome] = (atual + delta).clamp(0, values.length - 1);
+  /// Moves pointer [name] by [delta] cells, clamped within the vector.
+  void movePointer(String name, int delta) {
+    final current = pointers[name];
+    if (current == null || values.isEmpty) return;
+    pointers[name] = (current + delta).clamp(0, values.length - 1);
   }
 
-  /// Mostra ou esconde o ponteiro [nome].
-  void togglePointer(String nome) {
-    if (pointers.remove(nome) == null && values.isNotEmpty) {
-      pointers[nome] = 0;
+  /// Shows or hides pointer [name].
+  void togglePointer(String name) {
+    if (pointers.remove(name) == null && values.isNotEmpty) {
+      pointers[name] = 0;
     }
   }
 }
 
-/// Tabela com cabeçalhos e células de texto.
+/// Table with headers and text cells.
 class TableBlock extends LabBlock {
   final List<String> headers;
   final List<List<String>> rows;
@@ -202,7 +202,7 @@ class TableBlock extends LabBlock {
   LabBlockKind get kind => LabBlockKind.table;
 
   @override
-  Map<String, dynamic> conteudoJson() => {'headers': headers, 'rows': rows};
+  Map<String, dynamic> contentJson() => {'headers': headers, 'rows': rows};
 
   void addRow() => rows.add(List.filled(headers.length, '', growable: true));
 
@@ -226,7 +226,7 @@ class TableBlock extends LabBlock {
   }
 }
 
-/// Grade 2D: valores e células pintadas (índice linha * colunas + coluna).
+/// 2D grid: cell text and painted cells (index = row * columns + column).
 class GridBlock extends LabBlock {
   final List<List<String>> cells;
   final Set<int> painted;
@@ -246,7 +246,7 @@ class GridBlock extends LabBlock {
   LabBlockKind get kind => LabBlockKind.grid;
 
   @override
-  Map<String, dynamic> conteudoJson() => {
+  Map<String, dynamic> contentJson() => {
     'cells': cells,
     'painted': painted.toList()..sort(),
   };
@@ -258,32 +258,32 @@ class GridBlock extends LabBlock {
     painted.contains(k) ? painted.remove(k) : painted.add(k);
   }
 
-  /// Muda o tamanho mantendo valores e pinturas que continuam dentro.
-  void resize(int linhas, int colunas) {
-    if (linhas < 1 || colunas < 1) return;
-    final antigas = {
+  /// Resizes the grid while preserving values and painted cells that stay in bounds.
+  void resize(int rows, int columns) {
+    if (rows < 1 || columns < 1) return;
+    final oldPainted = {
       for (final k in painted) (k ~/ columnCount, k % columnCount),
     };
-    final novas = [
-      for (var r = 0; r < linhas; r++)
+    final newCells = [
+      for (var r = 0; r < rows; r++)
         [
-          for (var c = 0; c < colunas; c++)
+          for (var c = 0; c < columns; c++)
             r < rowCount && c < columnCount ? cells[r][c] : '',
         ],
     ];
     cells
       ..clear()
-      ..addAll(novas);
+      ..addAll(newCells);
     painted
       ..clear()
       ..addAll([
-        for (final (r, c) in antigas)
-          if (r < linhas && c < colunas) r * colunas + c,
+        for (final (r, c) in oldPainted)
+          if (r < rows && c < columns) r * columns + c,
       ]);
   }
 }
 
-/// Uma variável com nome e valor inteiro.
+/// A named integer variable.
 class LabVariable {
   String name;
   int value;
@@ -291,7 +291,7 @@ class LabVariable {
   LabVariable(this.name, this.value);
 }
 
-/// Lista de variáveis (contadores e valores) com + e −.
+/// List of variables (counters and values) with + and − controls.
 class VariablesBlock extends LabBlock {
   final List<LabVariable> entries;
 
@@ -306,14 +306,14 @@ class VariablesBlock extends LabBlock {
   LabBlockKind get kind => LabBlockKind.variables;
 
   @override
-  Map<String, dynamic> conteudoJson() => {
+  Map<String, dynamic> contentJson() => {
     'entries': [
       for (final e in entries) {'name': e.name, 'value': e.value},
     ],
   };
 }
 
-/// Anotação de texto livre.
+/// Free-form text note.
 class NoteBlock extends LabBlock {
   String text;
 
@@ -328,5 +328,5 @@ class NoteBlock extends LabBlock {
   LabBlockKind get kind => LabBlockKind.note;
 
   @override
-  Map<String, dynamic> conteudoJson() => {'text': text};
+  Map<String, dynamic> contentJson() => {'text': text};
 }

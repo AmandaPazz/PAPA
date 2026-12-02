@@ -1,16 +1,16 @@
-/// Um quadradinho do calendário de estudo: um dia local.
+/// A single square on the study calendar: one local calendar day.
 class ActivityDay {
-  /// Meia-noite local do dia.
+  /// Local midnight of this day.
   final DateTime date;
 
-  /// Tentativas feitas nesse dia.
+  /// Number of attempts completed on this day.
   final int attempts;
 
-  /// Tempo de estudo nesse dia, em segundos.
+  /// Total study time on this day, in seconds.
   final int seconds;
 
-  /// Intensidade da cor pelo tempo de estudo: 0 (sem atividade), 1 (menos de
-  /// 5 min), 2 (menos de 10), 3 (menos de 15) e 4 (15 min ou mais).
+  /// Color intensity based on study time: 0 (no activity), 1 (< 5 min),
+  /// 2 (< 10 min), 3 (< 15 min), and 4 (15 min or more).
   int get level => attempts == 0
       ? 0
       : switch (seconds ~/ 60) {
@@ -27,19 +27,19 @@ class ActivityDay {
   });
 }
 
-/// Calendário de estudo de um mês.
+/// Study calendar for a single month.
 class MonthActivity {
-  /// Primeiro dia do mês.
+  /// First day of the month.
   final DateTime month;
 
-  /// Uma lista por semana, sempre com 7 posições, de domingo a sábado. As
-  /// posições que caem em outro mês vêm nulas (casa vazia).
+  /// One list per week, always 7 slots from Sunday to Saturday.
+  /// Slots belonging to adjacent months are null (empty cells).
   final List<List<ActivityDay?>> weeks;
 
-  /// Dias do mês com pelo menos uma tentativa.
+  /// Number of days in the month with at least one attempt.
   final int studiedDays;
 
-  /// Tentativas feitas no mês.
+  /// Total attempts completed in the month.
   final int attempts;
 
   const MonthActivity({
@@ -49,45 +49,45 @@ class MonthActivity {
     required this.attempts,
   });
 
-  /// Monta o calendário a partir da data local e da duração das tentativas.
+  /// Builds the calendar from local dates and attempt durations.
   factory MonthActivity.of(
     DateTime month,
-    Iterable<({DateTime date, int seconds})> tentativas,
+    Iterable<({DateTime date, int seconds})> attemptsList,
   ) {
-    final porDia = <int, ({int attempts, int seconds})>{};
-    for (final (date: d, seconds: s) in tentativas) {
+    final byDay = <int, ({int attempts, int seconds})>{};
+    for (final (date: d, seconds: s) in attemptsList) {
       if (d.year != month.year || d.month != month.month) continue;
-      porDia.update(
+      byDay.update(
         d.day,
         (n) => (attempts: n.attempts + 1, seconds: n.seconds + s),
         ifAbsent: () => (attempts: 1, seconds: s),
       );
     }
 
-    final primeiro = DateTime(month.year, month.month);
-    final ultimoDia = DateTime(month.year, month.month + 1, 0).day;
-    // weekday vai de 1 (segunda) a 7 (domingo); % 7 = casas vazias no início
-    final vazias = primeiro.weekday % 7;
-    final semanas = ((vazias + ultimoDia) / 7).ceil();
+    final firstDay = DateTime(month.year, month.month);
+    final lastDay = DateTime(month.year, month.month + 1, 0).day;
+    // weekday ranges from 1 (Monday) to 7 (Sunday); % 7 = leading empty cells
+    final leadingEmpty = firstDay.weekday % 7;
+    final weeksCount = ((leadingEmpty + lastDay) / 7).ceil();
 
     return MonthActivity(
-      month: primeiro,
+      month: firstDay,
       weeks: List.unmodifiable([
-        for (var s = 0; s < semanas; s++)
+        for (var w = 0; w < weeksCount; w++)
           List<ActivityDay?>.unmodifiable([
             for (var i = 0; i < 7; i++)
-              switch (s * 7 + i - vazias + 1) {
-                final dia when dia >= 1 && dia <= ultimoDia => ActivityDay(
-                  date: DateTime(month.year, month.month, dia),
-                  attempts: porDia[dia]?.attempts ?? 0,
-                  seconds: porDia[dia]?.seconds ?? 0,
+              switch (w * 7 + i - leadingEmpty + 1) {
+                final day when day >= 1 && day <= lastDay => ActivityDay(
+                  date: DateTime(month.year, month.month, day),
+                  attempts: byDay[day]?.attempts ?? 0,
+                  seconds: byDay[day]?.seconds ?? 0,
                 ),
                 _ => null,
               },
           ]),
       ]),
-      studiedDays: porDia.length,
-      attempts: porDia.values.fold(0, (soma, d) => soma + d.attempts),
+      studiedDays: byDay.length,
+      attempts: byDay.values.fold(0, (sum, d) => sum + d.attempts),
     );
   }
 }

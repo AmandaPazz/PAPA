@@ -1,20 +1,20 @@
 import 'dart:convert';
 
-/// Representa uma pergunta do quiz de um problema (tabela "questions").
+/// Represents a quiz question for a problem (from the `questions` table).
 class Question {
   final int id;
   final int problemId;
   final int order;
   final String statement;
 
-  /// Lista com os 4 textos das alternativas (A, B, C, D).
+  /// List containing the 4 alternative texts (A, B, C, D).
   final List<String> alternatives;
 
-  /// Índice da alternativa correta (0 a 3), não a letra.
+  /// Zero-based index of the correct alternative (0..3), not the letter.
   final int correct;
   final String explanation;
 
-  /// Dica opcional: pode vir nula do banco.
+  /// Optional hint text; may be null in the database.
   final String? hint;
 
   const Question({
@@ -28,24 +28,24 @@ class Question {
     this.hint,
   });
 
-  /// Monta a pergunta a partir de uma linha devolvida pelo Supabase.
+  /// Builds a [Question] from a raw Supabase row.
   factory Question.fromMap(Map<String, dynamic> map) {
-    // O jsonb normalmente chega como lista; por garantia, aceitamos texto JSON.
-    final bruto = map['alternatives'];
-    final lista = bruto is String ? jsonDecode(bruto) as List : bruto as List;
+    // jsonb usually arrives as a List; accept JSON string as a fallback.
+    final raw = map['alternatives'];
+    final list = raw is String ? jsonDecode(raw) as List : raw as List;
 
     return Question(
       id: (map['id'] as num).toInt(),
       problemId: (map['problem_id'] as num).toInt(),
       order: (map['question_order'] as num).toInt(),
       statement: map['statement'] as String,
-      alternatives: lista.map((item) => item.toString()).toList(),
+      alternatives: list.map((item) => item.toString()).toList(),
       correct: (map['correct'] as num).toInt(),
       explanation: map['explanation'] as String,
       hint: map['hint'] as String?,
     );
   }
 
-  /// Indica se existe uma dica com texto para mostrar.
-  bool get temDica => hint != null && hint!.trim().isNotEmpty;
+  /// Whether this question has a non-empty hint to display.
+  bool get hasHint => hint != null && hint!.trim().isNotEmpty;
 }

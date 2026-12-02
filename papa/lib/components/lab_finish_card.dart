@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Um número do cartão de fim (como os blocos do Figma conclusao_desafio).
+/// A single stat tile on [LabFinishCard].
 class LabStat {
   final String label;
   final String value;
@@ -12,8 +12,8 @@ class LabStat {
   const LabStat(this.label, this.value, this.color);
 }
 
-/// Cartão de quando o aluno termina: robô comemorando, título, números em
-/// blocos coloridos e as ações.
+/// Completion card: celebrating robot, title, colored stat blocks, and action
+/// buttons.
 class LabFinishCard extends StatelessWidget {
   final String title;
   final String message;
@@ -65,7 +65,7 @@ class LabFinishCard extends StatelessWidget {
               children: [
                 for (final (i, s) in stats.indexed) ...[
                   if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: _Bloco(s)),
+                  Expanded(child: _StatTile(s)),
                 ],
               ],
             ),
@@ -83,10 +83,10 @@ class LabFinishCard extends StatelessWidget {
   }
 }
 
-class _Bloco extends StatelessWidget {
+class _StatTile extends StatelessWidget {
   final LabStat stat;
 
-  const _Bloco(this.stat);
+  const _StatTile(this.stat);
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +98,7 @@ class _Bloco extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // Uma linha só: rótulos e valores longos encolhem em vez de quebrar
+          // Single line: long labels and values shrink instead of wrapping.
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(

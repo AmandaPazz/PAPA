@@ -178,8 +178,8 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  /// Preenche o formulário com a conta de teste e envia (só em debug).
-  void _entrarComContaDeTeste(String email, String password) {
+  /// Fills the form with the debug test account and submits it.
+  void _signInWithTestAccount(String email, String password) {
     _emailController.text = email;
     _passwordController.text = password;
     _handleSubmit();
@@ -388,14 +388,14 @@ class _LoginScreenState extends State<LoginScreen>
                               const SizedBox(height: 18),
                               _buildPrimaryButton(),
                               const Spacer(),
-                              // Só em debug (em release o kDebugMode é falso e o
-                              // botão sai do app): embaixo, longe do "Entrar"
+                              // Debug-only (kDebugMode is false in release builds):
+                              // placed at the bottom, away from the primary button.
                               if (kDebugMode)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 28),
                                   child: DevLoginButton(
                                     enabled: !_isSubmitting,
-                                    onLogin: _entrarComContaDeTeste,
+                                    onLogin: _signInWithTestAccount,
                                   ),
                                 ),
                               const SizedBox(height: 28),
@@ -605,9 +605,9 @@ class _LoginScreenState extends State<LoginScreen>
   }
 }
 
-/// Diálogo isolado para "Esqueci minha senha".
-/// Ficar num widget próprio evita erros ao descartar o TextEditingController
-/// enquanto a animação de fechar o diálogo ainda está rodando.
+/// Isolated dialog for the "Forgot my password" flow.
+/// Keeping it in its own widget prevents disposing the TextEditingController
+/// while the dialog close animation is still running.
 class _ForgotPasswordDialog extends StatefulWidget {
   final String initialEmail;
   final AuthService authService;

@@ -3,41 +3,41 @@ import 'package:flutter/foundation.dart';
 import '../models/lab_block.dart';
 import '../services/lab_storage.dart';
 
-/// Área de trabalho de um problema: a lista de blocos, salva no aparelho a
-/// cada mudança.
+/// Workspace state for a problem: the list of blocks, persisted locally on
+/// every change.
 class LabWorkspace extends ChangeNotifier {
   final int problemId;
   final LabStorage storage;
 
   final List<LabBlock> blocks = [];
-  bool _carregou = false;
-  int _proximoId = 0;
+  bool _loaded = false;
+  int _nextId = 0;
 
   LabWorkspace(this.problemId, {this.storage = const LabStorage()});
 
-  bool get loaded => _carregou;
+  bool get loaded => _loaded;
 
-  /// Carrega os blocos salvos (nenhum, se nunca salvou).
+  /// Loads saved blocks (or leaves empty if none were saved).
   Future<void> load() async {
-    final salvos = await storage.loadWorkspace(problemId);
+    final saved = await storage.loadWorkspace(problemId);
     blocks
       ..clear()
-      ..addAll(salvos ?? const []);
-    _carregou = true;
+      ..addAll(saved ?? const []);
+    _loaded = true;
     notifyListeners();
   }
 
-  /// Adiciona um bloco novo do tipo [kind] no fim e devolve ele.
+  /// Appends a new block of type [kind] and returns it.
   LabBlock add(LabBlockKind kind) {
-    final iguais = blocks.where((b) => b.kind == kind).length;
-    final bloco = LabBlock.create(
+    final existingCount = blocks.where((b) => b.kind == kind).length;
+    final block = LabBlock.create(
       kind,
-      '${kind.name}_${DateTime.now().microsecondsSinceEpoch}_${_proximoId++}',
-      '${kind.label} ${iguais + 1}',
+      '${kind.name}_${DateTime.now().microsecondsSinceEpoch}_${_nextId++}',
+      '${kind.label} ${existingCount + 1}',
     );
-    blocks.add(bloco);
+    blocks.add(block);
     changed();
-    return bloco;
+    return block;
   }
 
   void remove(String id) {
@@ -45,25 +45,25 @@ class LabWorkspace extends ChangeNotifier {
     changed();
   }
 
-  /// Move o bloco de [de] para [para] (índice final na lista).
-  void reorder(int de, int para) {
-    if (de == para) return;
-    blocks.insert(para, blocks.removeAt(de));
+  /// Moves the block at [fromIndex] to [toIndex].
+  void reorder(int fromIndex, int toIndex) {
+    if (fromIndex == toIndex) return;
+    blocks.insert(toIndex, blocks.removeAt(fromIndex));
     changed();
   }
 
-  void toggleCollapsed(LabBlock bloco) {
-    bloco.collapsed = !bloco.collapsed;
+  void toggleCollapsed(LabBlock block) {
+    block.collapsed = !block.collapsed;
     changed();
   }
 
-  /// Avise depois de mudar um bloco: redesenha e salva.
+  /// Call after mutating a block to notify listeners and persist changes.
   void changed() {
     notifyListeners();
     storage.saveWorkspace(problemId, blocks);
   }
 
-  /// Apaga tudo.
+  /// Clears all saved blocks for this problem.
   Future<void> clear() async {
     await storage.clearWorkspace(problemId);
     blocks.clear();

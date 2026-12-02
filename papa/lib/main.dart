@@ -24,72 +24,69 @@ Future<void> main() async {
     hasSeenOnboarding =
         prefs.getBool(OnboardingScreen.hasSeenOnboardingKey) ?? false;
 
-    // 1. Carrega o arquivo .env para a memória do aplicativo
-    await dotenv.load(fileName: ".env");
+    // 1. Load .env environment variables into memory
+    await dotenv.load(fileName: '.env');
 
-    // 2. Inicializa o Supabase lendo as variáveis de ambiente sem hardcode
+    // 2. Initialize Supabase from environment variables (no hardcoded keys)
     await Supabase.initialize(
       url: dotenv.env['SUPABASE_URL']!,
       anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
     ).timeout(const Duration(seconds: 5));
 
-    // 3. Faxina de migração: se sobrou alguma sessão anônima antiga no aparelho
-    // (da época do _loginDeTeste), encerra para exigir login real do aluno
+    // 3. Migration cleanup: sign out any leftover anonymous session so real
+    // student authentication is required.
     final auth = Supabase.instance.client.auth;
     if (auth.currentUser?.isAnonymous == true) {
       await auth.signOut();
     }
 
     isLoggedIn = AuthService().isLoggedIn;
-  } catch (erro) {
-    debugPrint('Erro na inicialização do app: $erro');
+  } catch (error) {
+    debugPrint('App initialization error: $error');
   }
 
   final Widget initialScreen = isLoggedIn
       ? const MainScreen()
       : (hasSeenOnboarding ? const LoginScreen() : const OnboardingScreen());
 
-  runApp(MeuApp(initialScreen: initialScreen));
+  runApp(PapaApp(initialScreen: initialScreen));
 }
 
-class MeuApp extends StatefulWidget {
+class PapaApp extends StatefulWidget {
   final Widget initialScreen;
 
-  const MeuApp({
-    super.key,
-    this.initialScreen = const OnboardingScreen(),
-  });
+  const PapaApp({super.key, this.initialScreen = const OnboardingScreen()});
 
   @override
-  State<MeuApp> createState() => _MeuAppState();
+  State<PapaApp> createState() => _PapaAppState();
 }
 
-class _MeuAppState extends State<MeuApp> {
-  // Controle remoto da navegação para conseguir trocar de tela de fora das telas
+class _PapaAppState extends State<PapaApp> {
+  // Remote navigation key used to push screens from auth event listeners
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<AuthState>? _authSubscription;
 
   @override
   void initState() {
     super.initState();
-    _ouvirRecuperacaoDeSenha();
+    _listenToPasswordRecovery();
   }
 
-  void _ouvirRecuperacaoDeSenha() {
+  void _listenToPasswordRecovery() {
     try {
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange
           .listen((data) {
             if (data.event == AuthChangeEvent.passwordRecovery) {
-              _abrirTelaNovaSenha();
+              _openResetPasswordScreen();
             }
           });
-    } catch (erro) {
-      debugPrint('Supabase ainda não inicializado para escutar eventos: $erro');
+    } catch (error) {
+      debugPrint('Supabase not initialized yet to listen for auth events: $error');
     }
   }
 
-  void _abrirTelaNovaSenha() {
-    // Garante que a navegação só aconteça depois que o MaterialApp terminar de montar
+  void _openResetPasswordScreen() {
+    // Wait until MaterialApp finishes mounting before navigating
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _navigatorKey.currentState?.pushAndRemoveUntil(
         MaterialPageRoute<void>(builder: (_) => const ResetPasswordScreen()),

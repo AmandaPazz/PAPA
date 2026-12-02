@@ -76,7 +76,7 @@ class WelcomeCardWidget extends StatelessWidget {
               ],
             ),
           ),
-          // Mascote Robô Vetorial Animado (acena, pisca e interage igual à tela de detalhes)
+          // Animated vector robot mascot (waves, blinks, and thinks)
           const Expanded(
             flex: 4,
             child: Center(
@@ -150,11 +150,11 @@ class _WelcomeRobotIllustrationState extends State<_WelcomeRobotIllustration>
         final t = _controller.value;
         final double elapsedSec = _stopwatch.elapsedMilliseconds / 1000.0;
 
-        // Ciclo contínuo de 8s:
-        // 0s..4.5s -> Acenando feliz para o aluno
-        // 4.5s..5.0s -> Transição suave levando a mão à cabeça (pensando)
-        // 5.0s..7.5s -> Pensando com bolinhas laranjas subindo
-        // 7.5s..8.0s -> Volta a acenar feliz
+        // Continuous 8s cycle:
+        // 0.0s..4.5s -> Waving happily at the student
+        // 4.5s..5.0s -> Smooth transition raising hand to head (thinking)
+        // 5.0s..7.5s -> Thinking with rising orange thought bubbles
+        // 7.5s..8.0s -> Returns to happy waving
         final double cycleSec = elapsedSec % 8.0;
         double thinkTransition = 0.0;
         double armWave = 0.0;
@@ -177,7 +177,7 @@ class _WelcomeRobotIllustrationState extends State<_WelcomeRobotIllustration>
           thinkTransition = Curves.easeInOut.transform(raw);
         }
 
-        // Flutuação vertical suave (efeito de respiração do robô)
+        // Gentle vertical hover (robot breathing effect)
         final double floatOffsetY = math.sin(elapsedSec * math.pi * 1.2) * 1.8;
 
         return Transform.translate(
@@ -243,7 +243,7 @@ class _WelcomeRobotPainter extends CustomPainter {
     final double h = size.height;
     final double cx = w * 0.46;
 
-    // 0. Bolinhas de pensamento quando entra na fase pensativa do ciclo
+    // 0. Thought bubbles during the thinking phase of the cycle
     if (thinkTransition > 0.6) {
       final double bubbleVisibility =
           ((thinkTransition - 0.6) / 0.4).clamp(0.0, 1.0);
@@ -272,14 +272,14 @@ class _WelcomeRobotPainter extends CustomPainter {
       }
     }
 
-    // Grupo da cabeça
+    // Head group
     canvas.save();
     final Offset headPivot = Offset(cx, h * 0.42);
     canvas.translate(headPivot.dx, headPivot.dy);
     canvas.rotate(0.12 * thinkTransition - 0.03 * armWave);
     canvas.translate(-headPivot.dx, -headPivot.dy);
 
-    // 1. Haste da antena e bolinha laranja no topo
+    // 1. Antenna stem and orange tip at the top
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -297,7 +297,7 @@ class _WelcomeRobotPainter extends CustomPainter {
       orangePaint,
     );
 
-    // 2. Cabeça azul arredondada
+    // 2. Rounded blue head
     final RRect headRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(cx, h * 0.315),
@@ -308,7 +308,7 @@ class _WelcomeRobotPainter extends CustomPainter {
     );
     canvas.drawRRect(headRect, bluePaint);
 
-    // 3. Visor escuro da cabeça
+    // 3. Dark visor on the head
     final RRect visorRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(cx, h * 0.30),
@@ -319,7 +319,7 @@ class _WelcomeRobotPainter extends CustomPainter {
     );
     canvas.drawRRect(visorRect, darkPaint);
 
-    // 4. Olhos claros (piscando) e boca sorridente
+    // 4. Light eyes (blinking) and smiling mouth
     final double eyeDiameter = w * 0.066;
     final double eyeHeight = (eyeDiameter * eyeOpenFactor).clamp(
       h * 0.012,
@@ -368,7 +368,7 @@ class _WelcomeRobotPainter extends CustomPainter {
 
     canvas.restore();
 
-    // 5. Braços azuis
+    // 5. Blue arms
     final Paint armStrokePaint = Paint()
       ..color = robotBlue
       ..strokeWidth = w * 0.074
@@ -387,7 +387,7 @@ class _WelcomeRobotPainter extends CustomPainter {
       );
     canvas.drawPath(leftArmPath, armStrokePaint);
 
-    // Braço direito levantado acenando (como na imagem do Figma)
+    // Right arm raised waving (matching Figma prototype)
     final Offset wavingControl = Offset(
       cx + w * 0.35,
       h * 0.56 + h * 0.015 * armWave,
@@ -433,7 +433,7 @@ class _WelcomeRobotPainter extends CustomPainter {
       bluePaint,
     );
 
-    // 6. Perninhas azuis inferiores
+    // 6. Lower blue legs
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -457,7 +457,7 @@ class _WelcomeRobotPainter extends CustomPainter {
       bluePaint,
     );
 
-    // 7. Tronco escuro arredondado com círculo laranja central
+    // 7. Rounded dark torso with central orange core
     final RRect torsoRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(cx, h * 0.675),

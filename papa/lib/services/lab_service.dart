@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Problema como o Laboratório usa: texto completo e passos da solução.
+/// Problem representation used by the Logic Lab: full statement and solution steps.
 class LabProblem {
   final int id;
   final String title;
@@ -18,36 +18,36 @@ class LabProblem {
     this.topic = '',
   });
 
-  factory LabProblem.fromMap(Map<String, dynamic> m) => LabProblem(
-    id: (m['id'] as num).toInt(),
-    title: m['title']?.toString() ?? 'Sem título',
-    summary: m['summary']?.toString() ?? '',
-    logic: m['logic']?.toString() ?? '',
-    difficulty: m['difficulty']?.toString() ?? '',
-    topic: m['topic']?.toString() ?? '',
+  factory LabProblem.fromMap(Map<String, dynamic> map) => LabProblem(
+    id: (map['id'] as num).toInt(),
+    title: map['title']?.toString() ?? 'Sem título',
+    summary: map['summary']?.toString() ?? '',
+    logic: map['logic']?.toString() ?? '',
+    difficulty: map['difficulty']?.toString() ?? '',
+    topic: map['topic']?.toString() ?? '',
   );
 }
 
-/// Busca de problemas usada pelo Laboratório (troque nos testes).
+/// Loader signature used by the Logic Lab (replaceable in tests).
 typedef LabProblemsLoader = Future<List<LabProblem>> Function();
 
-/// Lê os problemas na tabela problems, com resumo e lógica, em ordem de id.
-Future<List<LabProblem>> buscarProblemasDoLab() async {
-  final linhas = await Supabase.instance.client
+/// Fetches all problems from the `problems` table ordered by ID.
+Future<List<LabProblem>> fetchLabProblems() async {
+  final rows = await Supabase.instance.client
       .from('problems')
       .select('id, title, summary, logic, difficulty, topic')
       .order('id', ascending: true)
       .timeout(const Duration(seconds: 10));
-  return [for (final l in linhas) LabProblem.fromMap(l)];
+  return [for (final row in rows) LabProblem.fromMap(row)];
 }
 
-/// Lê um problema com resumo e lógica.
-Future<LabProblem> buscarProblemaDoLab(int id) async {
-  final linha = await Supabase.instance.client
+/// Fetches a single problem with summary and solution logic.
+Future<LabProblem> fetchLabProblem(int id) async {
+  final row = await Supabase.instance.client
       .from('problems')
       .select('id, title, summary, logic, difficulty, topic')
       .eq('id', id)
       .single()
       .timeout(const Duration(seconds: 10));
-  return LabProblem.fromMap(linha);
+  return LabProblem.fromMap(row);
 }

@@ -4,7 +4,7 @@ import '../models/lab_block.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Conteúdo de um [NoteBlock]: campo de texto livre, salvo a cada mudança.
+/// Contents of a [NoteBlock]: free-form text field saved on every change.
 class LabNoteView extends StatefulWidget {
   final NoteBlock block;
   final VoidCallback onChanged;
@@ -16,18 +16,18 @@ class LabNoteView extends StatefulWidget {
 }
 
 class _LabNoteViewState extends State<LabNoteView> {
-  late final _campo = TextEditingController(text: widget.block.text);
+  late final _controller = TextEditingController(text: widget.block.text);
 
   @override
   void dispose() {
-    _campo.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return TextField(
-      controller: _campo,
+      controller: _controller,
       minLines: 2,
       maxLines: 8,
       style: ProgressStyle.text(14, ProgressStyle.dark),
@@ -40,8 +40,8 @@ class _LabNoteViewState extends State<LabNoteView> {
           borderSide: BorderSide.none,
         ),
       ),
-      onChanged: (texto) {
-        widget.block.text = texto;
+      onChanged: (text) {
+        widget.block.text = text;
         widget.onChanged();
       },
     );

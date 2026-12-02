@@ -5,13 +5,12 @@ import '../models/progress_summary.dart';
 import 'progress_style.dart';
 import 'reveal.dart';
 
-/// Quadradinhos de um mês: uma linha por semana e uma coluna por dia da semana,
-/// coloridos pelo tempo de estudo. Navega do mês da primeira tentativa até o
-/// mês atual.
+/// Monthly study activity grid: one row per week and one column per weekday,
+/// shaded by study time. Navigates from the earliest attempt month to today.
 class StudyCalendar extends StatefulWidget {
   final ProgressSummary summary;
 
-  /// Dia considerado hoje (só muda em testes).
+  /// Reference "today" date (overridden in tests).
   final DateTime? today;
 
   const StudyCalendar({super.key, required this.summary, this.today});
@@ -21,51 +20,51 @@ class StudyCalendar extends StatefulWidget {
 }
 
 class _StudyCalendarState extends State<StudyCalendar> {
-  static const _dias = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-  static const _larguraRotulo = 34.0;
+  static const _weekdayInitials = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+  static const _labelColumnWidth = 34.0;
 
-  /// Meses para trás a partir do atual (0 = mês atual).
-  int _mesesAtras = 0;
+  /// Months back from the current month (0 = current month).
+  int _monthsBack = 0;
 
-  /// Dia do mês tocado.
-  int? _diaTocado;
+  /// Selected day of month, if tapped.
+  int? _selectedDay;
 
-  DateTime get _hoje => widget.today ?? DateTime.now();
+  DateTime get _today => widget.today ?? DateTime.now();
 
-  DateTime get _mes => DateTime(_hoje.year, _hoje.month - _mesesAtras);
+  DateTime get _month => DateTime(_today.year, _today.month - _monthsBack);
 
-  bool get _temAnterior {
-    final primeira = widget.summary.scoreTimeline.firstOrNull?.date;
-    return primeira != null &&
-        DateTime(primeira.year, primeira.month).isBefore(_mes);
+  bool get _hasPreviousMonth {
+    final firstDate = widget.summary.scoreTimeline.firstOrNull?.date;
+    return firstDate != null &&
+        DateTime(firstDate.year, firstDate.month).isBefore(_month);
   }
 
-  void _mudarMes(int passo) => setState(() {
-    _mesesAtras += passo;
-    _diaTocado = null;
+  void _changeMonth(int delta) => setState(() {
+    _monthsBack += delta;
+    _selectedDay = null;
   });
 
-  void _tocar(int dia) =>
-      setState(() => _diaTocado = _diaTocado == dia ? null : dia);
+  void _toggleDay(int day) =>
+      setState(() => _selectedDay = _selectedDay == day ? null : day);
 
-  /// "12 nov: 18 min, 2 tentativas".
-  String _descricao(ActivityDay dia) {
-    final data = formatarDiaMes(dia.date);
-    if (dia.attempts == 0) return '$data: sem estudo';
-    final tempo = dia.seconds > 0 && dia.seconds < 60
-        ? '${dia.seconds} s'
-        : '${dia.seconds ~/ 60} min';
-    return '$data: $tempo, '
-        '${formatarQuantidade(dia.attempts, 'tentativa', 'tentativas')}';
+  /// Formats `"12 nov: 18 min, 2 tentativas"`.
+  String _describeDay(ActivityDay day) {
+    final dateLabel = formatDayMonth(day.date);
+    if (day.attempts == 0) return '$dateLabel: sem estudo';
+    final durationLabel = day.seconds > 0 && day.seconds < 60
+        ? '${day.seconds} s'
+        : '${day.seconds ~/ 60} min';
+    return '$dateLabel: $durationLabel, '
+        '${formatQuantity(day.attempts, 'tentativa', 'tentativas')}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final mes = widget.summary.activityOf(_mes);
-    final tocado = mes.weeks
-        .expand((semana) => semana)
+    final monthActivity = widget.summary.activityOf(_month);
+    final tappedDay = monthActivity.weeks
+        .expand((week) => week)
         .nonNulls
-        .where((d) => d.date.day == _diaTocado)
+        .where((d) => d.date.day == _selectedDay)
         .firstOrNull;
 
     return Column(
@@ -75,36 +74,36 @@ class _StudyCalendarState extends State<StudyCalendar> {
           children: [
             IconButton(
               tooltip: 'Mês anterior',
-              onPressed: _temAnterior ? () => _mudarMes(1) : null,
+              onPressed: _hasPreviousMonth ? () => _changeMonth(1) : null,
               icon: const Icon(Icons.chevron_left_rounded),
             ),
             Expanded(
               child: Text(
-                formatarMes(_mes),
+                formatMonthYear(_month),
                 textAlign: TextAlign.center,
                 style: ProgressStyle.strong(14),
               ),
             ),
             IconButton(
               tooltip: 'Próximo mês',
-              onPressed: _mesesAtras > 0 ? () => _mudarMes(-1) : null,
+              onPressed: _monthsBack > 0 ? () => _changeMonth(-1) : null,
               icon: const Icon(Icons.chevron_right_rounded),
             ),
           ],
         ),
         const SizedBox(height: 4),
-        _grade(mes),
+        _buildGrid(monthActivity),
         const SizedBox(height: 10),
-        _legenda(),
+        _buildLegend(),
         const SizedBox(height: 10),
         Semantics(
           liveRegion: true,
           child: Text(
-            tocado == null
+            tappedDay == null
                 ? 'Toque em um dia para ver a atividade.'
-                : _descricao(tocado),
+                : _describeDay(tappedDay),
             textAlign: TextAlign.center,
-            style: tocado == null
+            style: tappedDay == null
                 ? ProgressStyle.text(13)
                 : ProgressStyle.strong(13),
           ),
@@ -112,13 +111,13 @@ class _StudyCalendarState extends State<StudyCalendar> {
         const Divider(height: 24, color: ProgressStyle.border),
         Text(
           [
-            formatarQuantidade(
-              mes.studiedDays,
+            formatQuantity(
+              monthActivity.studiedDays,
               'dia estudado',
               'dias estudados',
             ),
-            formatarQuantidade(mes.attempts, 'tentativa', 'tentativas'),
-            'ofensiva atual: ${formatarQuantidade(widget.summary.currentStreakDays, 'dia', 'dias')}',
+            formatQuantity(monthActivity.attempts, 'tentativa', 'tentativas'),
+            'ofensiva atual: ${formatQuantity(widget.summary.currentStreakDays, 'dia', 'dias')}',
           ].join(' • '),
           textAlign: TextAlign.center,
           style: ProgressStyle.strong(13, ProgressStyle.body),
@@ -127,18 +126,18 @@ class _StudyCalendarState extends State<StudyCalendar> {
     );
   }
 
-  Widget _grade(MonthActivity mes) {
+  Widget _buildGrid(MonthActivity monthActivity) {
     return Column(
       children: [
-        // O cabeçalho repete letras: o leitor de tela usa a data de cada dia
+        // Header repeats weekday initials; screen readers use each cell's date
         ExcludeSemantics(
           child: Row(
             children: [
-              const SizedBox(width: _larguraRotulo),
-              for (final dia in _dias)
+              const SizedBox(width: _labelColumnWidth),
+              for (final initial in _weekdayInitials)
                 Expanded(
                   child: Text(
-                    dia,
+                    initial,
                     textAlign: TextAlign.center,
                     style: ProgressStyle.text(12),
                   ),
@@ -148,34 +147,34 @@ class _StudyCalendarState extends State<StudyCalendar> {
         ),
         const SizedBox(height: 4),
         Reveal(
-          trigger: (widget.summary, _mesesAtras),
+          trigger: (widget.summary, _monthsBack),
           duration: const Duration(milliseconds: 600),
           builder: (_, t) => Column(
             children: [
-              for (final (linha, semana) in mes.weeks.indexed)
+              for (final (rowIdx, week) in monthActivity.weeks.indexed)
                 Row(
                   children: [
                     SizedBox(
-                      width: _larguraRotulo,
+                      width: _labelColumnWidth,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          formatarSemana(semana),
+                          formatWeekRange(week),
                           style: ProgressStyle.text(10),
                         ),
                       ),
                     ),
-                    for (final (coluna, dia) in semana.indexed)
+                    for (final (colIdx, day) in week.indexed)
                       Expanded(
                         child: AspectRatio(
                           aspectRatio: 1,
-                          child: dia == null
+                          child: day == null
                               ? null
-                              // Os quadrados acendem em diagonal
-                              : _quadrado(
-                                  dia,
-                                  ((t * 2) - (linha + coluna) / 12).clamp(0, 1),
+                              // Cells reveal diagonally across the month grid
+                              : _buildDayCell(
+                                  day,
+                                  ((t * 2) - (rowIdx + colIdx) / 12).clamp(0, 1),
                                 ),
                         ),
                       ),
@@ -188,48 +187,48 @@ class _StudyCalendarState extends State<StudyCalendar> {
     );
   }
 
-  Widget _quadrado(ActivityDay dia, double t) {
-    final ehHoje = DateUtils.isSameDay(dia.date, _hoje);
-    final futuro = dia.date.isAfter(_hoje);
-    final tocado = dia.date.day == _diaTocado;
+  Widget _buildDayCell(ActivityDay day, double t) {
+    final isToday = DateUtils.isSameDay(day.date, _today);
+    final isFuture = day.date.isAfter(_today);
+    final isSelected = day.date.day == _selectedDay;
 
-    final quadrado = Container(
+    final cell = Container(
       margin: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: futuro
+        color: isFuture
             ? null
             : Color.lerp(
                 ProgressStyle.heat.first,
-                ProgressStyle.heat[dia.level],
+                ProgressStyle.heat[day.level],
                 t,
               ),
         borderRadius: BorderRadius.circular(6),
-        border: tocado
+        border: isSelected
             ? Border.all(color: ProgressStyle.dark, width: 2)
-            : ehHoje
+            : isToday
             ? Border.all(color: ProgressStyle.orange, width: 2)
-            : futuro
+            : isFuture
             ? Border.all(color: ProgressStyle.border)
             : null,
       ),
     );
-    // Dia que ainda não chegou: só o contorno, sem toque
-    if (futuro) return quadrado;
+    // Future days render only an outline and are non-interactive
+    if (isFuture) return cell;
 
     return Semantics(
       button: true,
-      selected: tocado,
-      label: _descricao(dia),
+      selected: isSelected,
+      label: _describeDay(day),
       child: GestureDetector(
-        key: ValueKey('dia-${dia.date.day}'),
+        key: ValueKey('dia-${day.date.day}'),
         behavior: HitTestBehavior.opaque,
-        onTap: () => _tocar(dia.date.day),
-        child: quadrado,
+        onTap: () => _toggleDay(day.date.day),
+        child: cell,
       ),
     );
   }
 
-  Widget _legenda() {
+  Widget _buildLegend() {
     return Semantics(
       label: 'Legenda: cores mais fortes indicam mais tempo de estudo',
       excludeSemantics: true,
@@ -239,12 +238,12 @@ class _StudyCalendarState extends State<StudyCalendar> {
         spacing: 4,
         children: [
           Text('Menos ', style: ProgressStyle.text(12)),
-          for (final cor in ProgressStyle.heat)
+          for (final color in ProgressStyle.heat)
             Container(
               width: 14,
               height: 14,
               decoration: BoxDecoration(
-                color: cor,
+                color: color,
                 borderRadius: BorderRadius.circular(3),
               ),
             ),

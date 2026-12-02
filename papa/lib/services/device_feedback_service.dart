@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Resultado da tentativa de ativar ou desativar os lembretes de estudo.
+/// Outcome of enabling or disabling daily study reminder notifications.
 enum NotificationToggleResult {
   enabled,
   disabled,
@@ -10,15 +10,15 @@ enum NotificationToggleResult {
   unsupportedPlatform,
 }
 
-/// Serviço central de preferências de dispositivo do PAPA:
-/// controla vibração (feedback tátil) e notificações locais diárias (Android).
+/// Central device preferences service for PAPA:
+/// manages haptic feedback (vibration) and local daily study reminders (Android).
 class DeviceFeedbackService extends ChangeNotifier {
   DeviceFeedbackService._();
 
   static final DeviceFeedbackService instance = DeviceFeedbackService._();
 
   static const MethodChannel _channel = MethodChannel(
-    'com.example.papa/device_feedback',
+    'br.uesb.papa/device_feedback',
   );
 
   static const String _prefStudyRemindersKey = 'pref_study_reminders';
@@ -44,7 +44,7 @@ class DeviceFeedbackService extends ChangeNotifier {
   bool get _isAndroidNative =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// Carrega preferências salvas e sincroniza o agendamento de lembretes.
+  /// Loads persisted preferences and synchronizes scheduled reminders.
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
@@ -61,7 +61,7 @@ class DeviceFeedbackService extends ChangeNotifier {
         if (hasPermission) {
           await _scheduleNativeReminder(_reminderHour, _reminderMinute);
         } else {
-          // O usuário revogou a permissão nas configurações do sistema
+          // User revoked notification permission in system settings
           _remindersEnabled = false;
           await prefs.setBool(_prefStudyRemindersKey, false);
         }
@@ -73,10 +73,10 @@ class DeviceFeedbackService extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Feedback tátil (vibração)
+  // Haptic feedback (vibration)
   // ---------------------------------------------------------------------------
 
-  /// Ativa ou desativa globalmente o feedback tátil do app.
+  /// Globally enables or disables haptic feedback across the app.
   Future<void> setHapticEnabled(bool enabled) async {
     _hapticEnabled = enabled;
     notifyListeners();
@@ -93,16 +93,16 @@ class DeviceFeedbackService extends ChangeNotifier {
     }
   }
 
-  /// Vibração sutil para abas, alternativas do quiz, sliders e switches.
+  /// Subtle tap for tabs, quiz options, sliders, and switches.
   Future<void> selection() => _triggerHaptic('selection');
 
-  /// Vibração leve para botões, dicas e confirmações simples.
+  /// Light tap for buttons, hints, and simple confirmations.
   Future<void> light() => _triggerHaptic('light');
 
-  /// Vibração dupla positiva para acerto de questão ou conquista.
+  /// Positive double pulse for correct answers or achievements.
   Future<void> success() => _triggerHaptic('success');
 
-  /// Vibração mais firme para erro de questão ou perda de vida.
+  /// Stronger double pulse for wrong answers or losing a life.
   Future<void> error() => _triggerHaptic('error');
 
   Future<void> _triggerHaptic(String type) async {
@@ -113,7 +113,7 @@ class DeviceFeedbackService extends ChangeNotifier {
         await _channel.invokeMethod<bool>('vibrate', {'type': type});
         return;
       } on MissingPluginException {
-        // Ambiente de teste ou plataforma sem canal nativo: cai no fallback
+        // Test environment or platform without native channel: use Flutter fallback
       } catch (e) {
         debugPrint('Aviso ao acionar vibração nativa: $e');
       }
@@ -134,10 +134,10 @@ class DeviceFeedbackService extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Notificações (Lembretes de estudo)
+  // Notifications (study reminders)
   // ---------------------------------------------------------------------------
 
-  /// Ativa (pedindo permissão no Android 13+) ou desativa os lembretes diários.
+  /// Enables (requesting permission on Android 13+) or disables daily reminders.
   Future<NotificationToggleResult> setRemindersEnabled(bool enabled) async {
     if (!enabled) {
       _remindersEnabled = false;
@@ -171,7 +171,7 @@ class DeviceFeedbackService extends ChangeNotifier {
     return NotificationToggleResult.enabled;
   }
 
-  /// Altera o horário do lembrete diário e reagenda caso esteja ativo.
+  /// Updates the daily reminder time and reschedules if currently enabled.
   Future<void> setReminderTime(int hour, int minute) async {
     _reminderHour = hour.clamp(0, 23);
     _reminderMinute = minute.clamp(0, 59);
@@ -190,7 +190,7 @@ class DeviceFeedbackService extends ChangeNotifier {
     }
   }
 
-  /// Envia uma notificação imediata para o aluno testar no aparelho.
+  /// Sends an immediate test notification so the student can verify it on device.
   Future<bool> sendTestNotification() async {
     if (!_isAndroidNative) return false;
 

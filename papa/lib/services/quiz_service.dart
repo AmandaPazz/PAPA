@@ -5,125 +5,125 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/question.dart';
 import 'progress_signal.dart';
 
-/// Resposta do aluno a uma pergunta, guardada durante o quiz.
-class RespostaPergunta {
+/// Student answer to a single question, recorded during a quiz session.
+class QuestionAnswer {
   final int questionId;
   final int selectedOption;
   final bool isCorrect;
 
-  const RespostaPergunta({
+  const QuestionAnswer({
     required this.questionId,
     required this.selectedOption,
     required this.isCorrect,
   });
 }
 
-/// Lançada quando não há aluno logado para salvar a tentativa.
-class SemUsuarioException implements Exception {
-  const SemUsuarioException();
+/// Thrown when there is no authenticated user to save an attempt.
+class UnauthenticatedUserException implements Exception {
+  const UnauthenticatedUserException();
 }
 
-/// Resumo do que foi gravado no banco ao final do quiz.
-class ResultadoSalvo {
+/// Summary of what was persisted to the database at the end of a quiz.
+class SavedQuizResult {
   final int attemptNumber;
   final double bestScore;
 
-  const ResultadoSalvo({required this.attemptNumber, required this.bestScore});
+  const SavedQuizResult({required this.attemptNumber, required this.bestScore});
 }
 
-/// Concentra o acesso ao banco usado pelo fluxo do quiz.
+/// Centralizes database access used by the quiz flow.
 class QuizService {
   final SupabaseClient _client;
 
   QuizService({SupabaseClient? client})
     : _client = client ?? Supabase.instance.client;
 
-  /// Busca as perguntas de um problema, na ordem definida em question_order.
-  Future<List<Question>> buscarPerguntas(int problemId) async {
-    final resposta = await _client
+  /// Fetches questions for a problem ordered by `question_order`.
+  Future<List<Question>> fetchQuestions(int problemId) async {
+    final response = await _client
         .from('questions')
         .select()
         .eq('problem_id', problemId)
         .order('question_order', ascending: true);
 
-    return resposta.map(Question.fromMap).toList();
+    return response.map(Question.fromMap).toList();
   }
 
-  /// Busca o texto completo (summary) do problema.
-  Future<String> buscarResumo(int problemId) async {
-    final linha = await _client
+  /// Fetches the full problem summary text.
+  Future<String> fetchSummary(int problemId) async {
+    final row = await _client
         .from('problems')
         .select('summary')
         .eq('id', problemId)
         .single();
-    return linha['summary'] as String;
+    return row['summary'] as String;
   }
 
-  /// Busca o ID do próximo problema disponível na trilha após [problemIdAtual].
-  Future<int?> buscarProximoProblemaId(int problemIdAtual) async {
-    final resposta = await _client
+  /// Fetches the next available problem ID in the track after [currentProblemId].
+  Future<int?> fetchNextProblemId(int currentProblemId) async {
+    final response = await _client
         .from('problems')
         .select('id')
-        .gt('id', problemIdAtual)
+        .gt('id', currentProblemId)
         .order('id', ascending: true)
         .limit(1);
 
-    if (resposta.isNotEmpty) {
-      return (resposta.first['id'] as num).toInt();
+    if (response.isNotEmpty) {
+      return (response.first['id'] as num).toInt();
     }
     return null;
   }
 
-  /// Salva a tentativa completa: problem_attempts, question_attempts e
-  /// o progresso consolidado em problem_progression.
-  Future<ResultadoSalvo> salvarTentativa({
+  /// Saves the complete attempt: `problem_attempts`, `question_attempts`, and
+  /// consolidated progress in `problem_progression`.
+  Future<SavedQuizResult> saveAttempt({
     required int problemId,
-    required List<RespostaPergunta> respostas,
-    required int tempoSegundos,
-    int? totalPerguntas,
-    bool concluido = true,
+    required List<QuestionAnswer> answers,
+    required int timeSeconds,
+    int? totalQuestions,
+    bool completed = true,
   }) async {
-    final usuario = _client.auth.currentUser;
-    if (usuario == null) throw const SemUsuarioException();
+    final user = _client.auth.currentUser;
+    if (user == null) throw const UnauthenticatedUserException();
 
-    final total = totalPerguntas ?? respostas.length;
-    final acertos = respostas.where((r) => r.isCorrect).length;
-    // Mesma conta do banco (score_percentage), com 2 casas decimais
-    final pontuacao = total == 0
+    final total = totalQuestions ?? answers.length;
+    final correctCount = answers.where((r) => r.isCorrect).length;
+    // Matches database `score_percentage` calculation (2 decimal places)
+    final score = total == 0
         ? 0.0
-        : double.parse((acertos / total * 100).toStringAsFixed(2));
+        : double.parse((correctCount / total * 100).toStringAsFixed(2));
 
-    // 1. Número da tentativa = tentativas anteriores do aluno nesse problema + 1
-    final anteriores = await _client
+    // 1. Attempt number = previous attempts by this student on this problem + 1
+    final previousCount = await _client
         .from('problem_attempts')
         .count(CountOption.exact)
-        .eq('user_id', usuario.id)
+        .eq('user_id', user.id)
         .eq('problem_id', problemId);
-    final numeroTentativa = anteriores + 1;
+    final attemptNumber = previousCount + 1;
 
-    // 2. Grava a tentativa (score_percentage é calculada pelo banco)
-    final agora = DateTime.now().toUtc().toIso8601String();
-    final tentativa = await _client
+    // 2. Insert attempt row (`score_percentage` is computed by the database)
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final attempt = await _client
         .from('problem_attempts')
         .insert({
-          'user_id': usuario.id,
+          'user_id': user.id,
           'problem_id': problemId,
-          'attempt_number': numeroTentativa,
-          'correct_count': acertos,
+          'attempt_number': attemptNumber,
+          'correct_count': correctCount,
           'total_questions': total,
-          'time_seconds': tempoSegundos,
-          'completed_at': agora,
+          'time_seconds': timeSeconds,
+          'completed_at': nowIso,
         })
         .select('id')
         .single();
-    final attemptId = (tentativa['id'] as num).toInt();
+    final attemptId = (attempt['id'] as num).toInt();
 
-    // 3. Grava uma linha por pergunta respondida
-    if (respostas.isNotEmpty) {
+    // 3. Insert one row per answered question
+    if (answers.isNotEmpty) {
       await _client
           .from('question_attempts')
           .insert(
-            respostas
+            answers
                 .map(
                   (r) => {
                     'attempt_id': attemptId,
@@ -136,45 +136,42 @@ class QuizService {
           );
     }
 
-    // 4. Atualiza o progresso: guarda a melhor nota e soma uma tentativa
-    final progressoAnterior = await _client
+    // 4. Upsert consolidated progression: keep best score and increment attempts
+    final previousProgression = await _client
         .from('problem_progression')
         .select('status, best_score, total_attempts')
-        .eq('user_id', usuario.id)
+        .eq('user_id', user.id)
         .eq('problem_id', problemId)
         .maybeSingle();
 
-    final statusAnterior = progressoAnterior?['status'] as String?;
-    final melhorAnterior = _paraDouble(progressoAnterior?['best_score']);
-    final totalAnterior =
-        (progressoAnterior?['total_attempts'] as num?)?.toInt() ?? 0;
-    final melhorNota = max(melhorAnterior, pontuacao);
-    final novoStatus = (concluido || statusAnterior == 'completed')
+    final previousStatus = previousProgression?['status'] as String?;
+    final previousBest = _toDouble(previousProgression?['best_score']);
+    final previousTotal =
+        (previousProgression?['total_attempts'] as num?)?.toInt() ?? 0;
+    final bestScore = max(previousBest, score);
+    final nextStatus = (completed || previousStatus == 'completed')
         ? 'completed'
         : 'in_progress';
 
     await _client.from('problem_progression').upsert({
-      'user_id': usuario.id,
+      'user_id': user.id,
       'problem_id': problemId,
-      'status': novoStatus,
-      'best_score': melhorNota,
-      'total_attempts': totalAnterior + 1,
-      'updated_at': agora,
+      'status': nextStatus,
+      'best_score': bestScore,
+      'total_attempts': previousTotal + 1,
+      'updated_at': nowIso,
     }, onConflict: 'user_id,problem_id');
 
-    // 5. Avisa as telas de progresso que há dados novos
+    // 5. Notify progress screens that new data is available
     progressSignal.value++;
 
-    return ResultadoSalvo(
-      attemptNumber: numeroTentativa,
-      bestScore: melhorNota,
-    );
+    return SavedQuizResult(attemptNumber: attemptNumber, bestScore: bestScore);
   }
 
-  /// O tipo numeric pode chegar como número ou texto, dependendo do driver.
-  double _paraDouble(dynamic valor) {
-    if (valor is num) return valor.toDouble();
-    if (valor is String) return double.tryParse(valor) ?? 0;
+  /// Numeric columns may arrive as either `num` or `String` depending on driver.
+  double _toDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? 0;
     return 0;
   }
 }

@@ -4,73 +4,75 @@ import 'lab_challenge.dart';
 import 'lab_machine.dart';
 import 'lab_program.dart';
 
-/// Turno de um salva-vidas: protege as horas de [inicio] até [fim] - 1.
-typedef Turno = ({int inicio, int fim});
+/// Lifeguard shift covering hours `[start, end - 1]`.
+typedef LifeguardShift = ({int start, int end});
 
-/// Maior tempo protegido dispensando exatamente um salva-vidas, e operações.
+/// Maximum covered time after dismissing exactly one lifeguard, plus ops count.
 ///
-/// Conta quantos salva-vidas cobrem cada hora; o total protegido são as horas
-/// com contagem > 0. Dispensar alguém perde só as horas que só ele cobre
-/// (contagem 1), então dispensa quem tem menos horas "só dele".
-({int horas, int operations}) melhorDispensando(List<Turno> turnos) {
-  final fim = turnos.fold(0, (m, t) => math.max(m, t.fim));
-  final contagem = List.filled(fim + 1, 0);
-  var operacoes = 0;
-  for (final t in turnos) {
-    for (var h = t.inicio; h < t.fim; h++) {
-      contagem[h]++;
-      operacoes++;
+/// Counts how many lifeguards cover each hour; total coverage is hours with
+/// count > 0. Dismissing someone loses only hours covered exclusively by them
+/// (count == 1), so we dismiss the lifeguard with the fewest unique hours.
+({int hours, int operations}) bestCoveredDismissingOne(
+  List<LifeguardShift> shifts,
+) {
+  final maxEnd = shifts.fold(0, (m, s) => math.max(m, s.end));
+  final counts = List.filled(maxEnd + 1, 0);
+  var operations = 0;
+  for (final s in shifts) {
+    for (var h = s.start; h < s.end; h++) {
+      counts[h]++;
+      operations++;
     }
   }
-  final total = contagem.where((c) => c > 0).length;
-  var menorPerda = fim;
-  for (final t in turnos) {
-    var perda = 0;
-    for (var h = t.inicio; h < t.fim; h++) {
-      if (contagem[h] == 1) perda++;
-      operacoes++;
+  final total = counts.where((c) => c > 0).length;
+  var minLoss = maxEnd;
+  for (final s in shifts) {
+    var loss = 0;
+    for (var h = s.start; h < s.end; h++) {
+      if (counts[h] == 1) loss++;
+      operations++;
     }
-    menorPerda = math.min(menorPerda, perda);
+    minLoss = math.min(minLoss, loss);
   }
-  return (horas: total - menorPerda, operations: operacoes);
+  return (hours: total - minLoss, operations: operations);
 }
 
-/// Força bruta (como na lógica do problema): dispensa cada um, marca a linha
-/// do tempo com os outros e conta.
-int melhorDispensandoForcaBruta(List<Turno> turnos) {
-  var melhor = 0;
-  for (var fora = 0; fora < turnos.length; fora++) {
-    final marcadas = <int>{};
-    for (final (i, t) in turnos.indexed) {
-      if (i == fora) continue;
-      for (var h = t.inicio; h < t.fim; h++) {
-        marcadas.add(h);
+/// Brute force reference: dismisses each lifeguard, marks timeline hours of
+/// the remaining ones, and takes the maximum.
+int bruteForceBestSkippingOne(List<LifeguardShift> shifts) {
+  var best = 0;
+  for (var skipped = 0; skipped < shifts.length; skipped++) {
+    final marked = <int>{};
+    for (final (i, s) in shifts.indexed) {
+      if (i == skipped) continue;
+      for (var h = s.start; h < s.end; h++) {
+        marked.add(h);
       }
     }
-    melhor = math.max(melhor, marcadas.length);
+    best = math.max(best, marked.length);
   }
-  return melhor;
+  return best;
 }
 
-/// [n] turnos aleatórios dentro de um dia (0h a 24h).
-List<Turno> turnosAleatorios(int n, math.Random r) {
-  final turnos = <Turno>[];
+/// Generates [n] random shifts within a 24-hour day (0h to 24h).
+List<LifeguardShift> randomShifts(int n, math.Random random) {
+  final shifts = <LifeguardShift>[];
   for (var i = 0; i < n; i++) {
-    final inicio = r.nextInt(24);
-    turnos.add((inicio: inicio, fim: inicio + 1 + r.nextInt(24 - inicio)));
+    final start = random.nextInt(24);
+    shifts.add((start: start, end: start + 1 + random.nextInt(24 - start)));
   }
-  return turnos;
+  return shifts;
 }
 
-/// Desafio do problema 17, Salva-Vidas.
+/// Challenge for problem 17, Salva-Vidas.
 class LifeguardsChallenge extends LabChallenge {
   const LifeguardsChallenge();
 
-  static const List<Turno> turnos = [
-    (inicio: 8, fim: 12),
-    (inicio: 10, fim: 14),
-    (inicio: 13, fim: 17),
-    (inicio: 15, fim: 16),
+  static const List<LifeguardShift> sampleShifts = [
+    (start: 8, end: 12),
+    (start: 10, end: 14),
+    (start: 13, end: 17),
+    (start: 15, end: 16),
   ];
 
   @override
@@ -87,18 +89,19 @@ class LifeguardsChallenge extends LabChallenge {
       'inicio[i] até fim[i] − 1.';
 
   @override
-  Object get example => turnos;
+  Object get example => sampleShifts;
 
-  static List<Turno> _e(Object input) => input as List<Turno>;
+  static List<LifeguardShift> _asShifts(Object input) =>
+      input as List<LifeguardShift>;
 
   @override
-  int sizeOf(Object input) => _e(input).length;
+  int sizeOf(Object input) => _asShifts(input).length;
 
   @override
   LabWorld world(Object input) => LabWorld(
     vectors: {
-      'inicio': [for (final t in _e(input)) t.inicio],
-      'fim': [for (final t in _e(input)) t.fim],
+      'inicio': [for (final s in _asShifts(input)) s.start],
+      'fim': [for (final s in _asShifts(input)) s.end],
       'contagem': List<Object>.filled(24, 0),
     },
     variables: {'total': 0, 'perda': 0, 'menor': 0, 'melhor': 0},
@@ -106,38 +109,39 @@ class LifeguardsChallenge extends LabChallenge {
   );
 
   @override
-  Object expected(Object input) => melhorDispensando(_e(input)).horas;
+  Object expected(Object input) =>
+      bestCoveredDismissingOne(_asShifts(input)).hours;
 
   @override
   Object output(LabMachine machine) => machine.vars['melhor'] ?? 0;
 
   @override
   String describeInput(Object input) {
-    final t = _e(input);
-    final mostrar = t.take(8).map((x) => '${x.inicio}h–${x.fim}h').join(', ');
-    return 'turnos: $mostrar${t.length > 8 ? '… (${t.length} turnos)' : ''}';
+    final t = _asShifts(input);
+    final preview = t.take(8).map((x) => '${x.start}h–${x.end}h').join(', ');
+    return 'turnos: $preview${t.length > 8 ? '… (${t.length} turnos)' : ''}';
   }
 
   @override
   String describeOutput(Object output) => '$output horas';
 
   @override
-  List<Object> edgeInputs() => <List<Turno>>[
-    [(inicio: 9, fim: 10)],
-    [(inicio: 0, fim: 24), (inicio: 0, fim: 24)],
-    [(inicio: 0, fim: 5), (inicio: 10, fim: 12)],
-    [(inicio: 2, fim: 20), (inicio: 5, fim: 6), (inicio: 18, fim: 23)],
+  List<Object> edgeInputs() => <List<LifeguardShift>>[
+    [(start: 9, end: 10)],
+    [(start: 0, end: 24), (start: 0, end: 24)],
+    [(start: 0, end: 5), (start: 10, end: 12)],
+    [(start: 2, end: 20), (start: 5, end: 6), (start: 18, end: 23)],
   ];
 
   @override
-  Object scalingInput(int n, math.Random random) => turnosAleatorios(n, random);
+  Object scalingInput(int n, math.Random random) => randomShifts(n, random);
 
-  /// Turnos de 4 horas alternando 8h–12h e 10h–14h: todo turno custa o
-  /// mesmo, então as contas crescem sempre no mesmo passo.
+  /// 4-hour shifts alternating 8h–12h and 10h–14h: every shift has equal cost,
+  /// so operations grow linearly with `n`.
   @override
-  Object chartInput(int n) => <Turno>[
+  Object chartInput(int n) => <LifeguardShift>[
     for (var i = 0; i < n; i++)
-      i.isEven ? (inicio: 8, fim: 12) : (inicio: 10, fim: 14),
+      i.isEven ? (start: 8, end: 12) : (start: 10, end: 14),
   ];
 
   @override
@@ -173,28 +177,28 @@ class LifeguardsChallenge extends LabChallenge {
     elementName: 'hora',
   );
 
-  static LabExpr _inicio(String k) => ItemExpr('inicio', VarExpr(k));
-  static LabExpr _ultimaHora(String k) =>
+  static LabExpr _startHour(String k) => ItemExpr('inicio', VarExpr(k));
+  static LabExpr _lastHour(String k) =>
       BinExpr('−', ItemExpr('fim', VarExpr(k)), const NumExpr(1));
-  static LabExpr _contagem(String h) => ItemExpr('contagem', VarExpr(h));
+  static LabExpr _hourCount(String h) => ItemExpr('contagem', VarExpr(h));
 
   @override
   List<LabStmt> optimalProgram() => [
     ForIndexStmt('o1', 'i', 'inicio', [
-      ForRangeStmt('o2', 'j', _inicio('i'), _ultimaHora('i'), [
+      ForRangeStmt('o2', 'j', _startHour('i'), _lastHour('i'), [
         VecAddStmt('o3', 'contagem', const VarExpr('j'), const NumExpr(1)),
       ]),
     ]),
     ForIndexStmt('o4', 'i', 'contagem', [
-      IfStmt('o5', CmpExpr('>', _contagem('i'), const NumExpr(0)), [
+      IfStmt('o5', CmpExpr('>', _hourCount('i'), const NumExpr(0)), [
         AssignStmt('o6', LabAssign.add, 'total', const NumExpr(1)),
       ]),
     ]),
     AssignStmt('o7', LabAssign.set, 'menor', const NumExpr(24)),
     ForIndexStmt('o8', 'i', 'inicio', [
       AssignStmt('o9', LabAssign.set, 'perda', const NumExpr(0)),
-      ForRangeStmt('o10', 'j', _inicio('i'), _ultimaHora('i'), [
-        IfStmt('o11', CmpExpr('=', _contagem('j'), const NumExpr(1)), [
+      ForRangeStmt('o10', 'j', _startHour('i'), _lastHour('i'), [
+        IfStmt('o11', CmpExpr('=', _hourCount('j'), const NumExpr(1)), [
           AssignStmt('o12', LabAssign.add, 'perda', const NumExpr(1)),
         ]),
       ]),
@@ -208,14 +212,14 @@ class LifeguardsChallenge extends LabChallenge {
     ),
   ];
 
-  /// O jeito da lógica do problema: para cada dispensado, marca as horas
-  /// dos outros e conta. Funciona, mas é O(n²).
-  static List<LabStmt> programaDispensandoCadaUm() => [
+  /// Brute-force approach from the problem logic: for each dismissed lifeguard,
+  /// mark all other shifts' hours and count. Works, but is O(n²).
+  static List<LabStmt> buildSkipEachProgram() => [
     ForIndexStmt('d1', 'i', 'inicio', [
       ClearMarksStmt('d2', 'horas'),
       ForIndexStmt('d3', 'j', 'inicio', [
         IfStmt('d4', CmpExpr('≠', const VarExpr('j'), const VarExpr('i')), [
-          ForRangeStmt('d5', 'k', _inicio('j'), _ultimaHora('j'), [
+          ForRangeStmt('d5', 'k', _startHour('j'), _lastHour('j'), [
             MarkStmt('d6', 'horas', const VarExpr('k')),
           ]),
         ]),

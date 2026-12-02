@@ -7,22 +7,22 @@ import 'progress_style.dart';
 import 'trail_emblem.dart';
 import 'trail_style.dart';
 
-/// De onde e para onde os pedaços de um [ConfettiPreset] saem. Distâncias e
-/// velocidades são frações da altura da área do confete.
+/// Origin and direction for particles emitted by a [ConfettiPreset]. Distances
+/// and speeds are fractions of the confetti area height.
 class ConfettiEmitter {
-  /// Ponto de saída dentro da área.
+  /// Spawn point inside the confetti area.
   final Alignment origin;
 
-  /// Direção central, em graus (0 = direita, -90 = para cima).
+  /// Central direction in degrees (0 = right, -90 = up).
   final double angle;
 
-  /// Abertura total do leque, em graus.
+  /// Total angular spread of the fan in degrees.
   final double spread;
 
   final double minSpeed;
   final double maxSpeed;
 
-  /// Largura da faixa de saída, em fração da largura da área (chuva).
+  /// Width of the spawn band as a fraction of the area width (for rain).
   final double band;
 
   const ConfettiEmitter({
@@ -35,27 +35,27 @@ class ConfettiEmitter {
   });
 }
 
-/// Configuração de um efeito de confete: quantos pedaços, de onde saem e a
-/// física (gravidade, resistência do ar, balanço).
+/// Configuration for a confetti effect: particle count, emitters, and physics
+/// (gravity, air drag, lateral wobble).
 class ConfettiPreset {
-  /// Pedaços por emissor.
+  /// Particles per emitter.
   final int count;
   final Duration duration;
   final List<ConfettiEmitter> emitters;
 
-  /// Em alturas da área por segundo².
+  /// Gravity in area heights per second squared.
   final double gravity;
 
-  /// Fração da velocidade perdida por segundo (resistência do ar).
+  /// Fraction of velocity lost per second (air drag).
   final double drag;
 
-  /// Os pedaços saem espalhados ao longo desta fração da duração.
+  /// Fraction of duration over which particles are staggered on spawn.
   final double stagger;
 
-  /// Lado médio de um pedaço, em pixels.
+  /// Average side length of a particle in pixels.
   final double size;
 
-  /// Balanço lateral, em pixels.
+  /// Lateral wobble amplitude in pixels.
   final double wobble;
 
   const ConfettiPreset({
@@ -69,7 +69,7 @@ class ConfettiPreset {
     this.wobble = 0,
   });
 
-  /// Problema concluído: estouro pequeno em volta do círculo.
+  /// Problem completed: small burst around the node circle.
   static const node = ConfettiPreset(
     count: 14,
     duration: Duration(milliseconds: 700),
@@ -81,8 +81,8 @@ class ConfettiPreset {
     size: 6,
   );
 
-  /// Trilha concluída: dois canhões nos cantos de baixo, para cima e para o
-  /// meio, cobrindo a tela.
+  /// Trail completed: two cannons at the bottom corners firing up and inward
+  /// across the screen.
   static const cannons = ConfettiPreset(
     count: 45,
     duration: Duration(milliseconds: 2200),
@@ -109,7 +109,7 @@ class ConfettiPreset {
     wobble: 6,
   );
 
-  /// Chuva leve caindo do topo por cima de tudo.
+  /// Light rain falling from the top over everything.
   static const rain = ConfettiPreset(
     count: 60,
     duration: Duration(milliseconds: 2600),
@@ -130,7 +130,7 @@ class ConfettiPreset {
     wobble: 14,
   );
 
-  /// Trilha liberada: estouro pequeno de um emblema.
+  /// Trail unlocked: small burst from an emblem.
   static const unlock = ConfettiPreset(
     count: 12,
     duration: Duration(milliseconds: 650),
@@ -142,7 +142,7 @@ class ConfettiPreset {
     size: 5,
   );
 
-  /// Pouco confete caindo do topo (trilhas liberadas).
+  /// Light confetti falling from the top (trails unlocked).
   static const sprinkle = ConfettiPreset(
     count: 18,
     duration: Duration(milliseconds: 2000),
@@ -164,24 +164,24 @@ class ConfettiPreset {
   );
 }
 
-/// Um pedaço de confete. Criado uma vez; a física só muda os números.
-class _Pedaco {
+/// A single confetti particle. Allocated once; physics mutates fields in place.
+class _ConfettiPiece {
   double x = 0;
   double y = 0;
   double vx = 0;
   double vy = 0;
-  double giro = 0;
-  double velocidadeGiro = 0;
-  double fase = 0;
-  double atraso = 0;
-  int cor = 0;
-  int forma = 0;
-  Rect retangulo = Rect.zero;
+  double angle = 0;
+  double angularVelocity = 0;
+  double phase = 0;
+  double delay = 0;
+  int colorIndex = 0;
+  int shape = 0;
+  Rect rect = Rect.zero;
 }
 
-/// Confete com física, num único CustomPainter e um único ticker. Toca uma
-/// vez, chama [onEnd] e deixa de desenhar; com animações reduzidas não toca e
-/// chama [onEnd] logo.
+/// Physics-driven confetti rendered in a single CustomPainter and ticker. Plays
+/// once, invokes [onEnd], and stops drawing; with reduced motion it skips the
+/// animation and invokes [onEnd] immediately.
 class ConfettiBurst extends StatefulWidget {
   final ConfettiPreset preset;
   final VoidCallback? onEnd;
@@ -194,99 +194,104 @@ class ConfettiBurst extends StatefulWidget {
 
 class _ConfettiBurstState extends State<ConfettiBurst>
     with SingleTickerProviderStateMixin {
-  late final _controle = AnimationController(
+  late final _controller = AnimationController(
     vsync: this,
     duration: widget.preset.duration,
-  )..addListener(_passo);
-  final _pedacos = <_Pedaco>[];
+  )..addListener(_step);
+  final _pieces = <_ConfettiPiece>[];
   Size? _area;
-  double _ultimo = 0;
-  bool _comecou = false;
+  double _lastProgress = 0;
+  bool _started = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_comecou) return;
-    _comecou = true;
+    if (_started) return;
+    _started = true;
     if (MediaQuery.disableAnimationsOf(context)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onEnd?.call();
       });
       return;
     }
-    _controle.forward().whenComplete(() {
+    _controller.forward().whenComplete(() {
       if (mounted) widget.onEnd?.call();
     });
   }
 
   @override
   void dispose() {
-    _controle.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  void _criar(Size area) {
-    final p = widget.preset;
-    final sorte = math.Random(area.width.toInt() ^ p.count);
-    for (final e in p.emitters) {
-      final saida = e.origin.alongSize(area);
-      for (var i = 0; i < p.count; i++) {
-        final angulo =
-            (e.angle + (sorte.nextDouble() - 0.5) * e.spread) * math.pi / 180;
-        final v =
-            (e.minSpeed + sorte.nextDouble() * (e.maxSpeed - e.minSpeed)) *
+  void _spawnPieces(Size area) {
+    final preset = widget.preset;
+    final random = math.Random(area.width.toInt() ^ preset.count);
+    for (final emitter in preset.emitters) {
+      final origin = emitter.origin.alongSize(area);
+      for (var i = 0; i < preset.count; i++) {
+        final angle =
+            (emitter.angle + (random.nextDouble() - 0.5) * emitter.spread) *
+            math.pi /
+            180;
+        final speed =
+            (emitter.minSpeed +
+                random.nextDouble() * (emitter.maxSpeed - emitter.minSpeed)) *
             area.height;
-        final lado = p.size * (0.7 + sorte.nextDouble() * 0.6);
-        final forma = sorte.nextInt(3);
-        _pedacos.add(
-          _Pedaco()
-            ..x = saida.dx + (sorte.nextDouble() - 0.5) * e.band * area.width
-            ..y = saida.dy
-            ..vx = math.cos(angulo) * v
-            ..vy = math.sin(angulo) * v
-            ..giro = sorte.nextDouble() * math.pi * 2
-            ..velocidadeGiro = (sorte.nextDouble() - 0.5) * 14
-            ..fase = sorte.nextDouble() * math.pi * 2
-            ..atraso = sorte.nextDouble() * p.stagger
-            ..cor = sorte.nextInt(_Cores.base.length)
-            ..forma = forma
-            ..retangulo = switch (forma) {
+        final side = preset.size * (0.7 + random.nextDouble() * 0.6);
+        final shape = random.nextInt(3);
+        _pieces.add(
+          _ConfettiPiece()
+            ..x =
+                origin.dx +
+                (random.nextDouble() - 0.5) * emitter.band * area.width
+            ..y = origin.dy
+            ..vx = math.cos(angle) * speed
+            ..vy = math.sin(angle) * speed
+            ..angle = random.nextDouble() * math.pi * 2
+            ..angularVelocity = (random.nextDouble() - 0.5) * 14
+            ..phase = random.nextDouble() * math.pi * 2
+            ..delay = random.nextDouble() * preset.stagger
+            ..colorIndex = random.nextInt(_ConfettiColors.base.length)
+            ..shape = shape
+            ..rect = switch (shape) {
               0 => Rect.fromCenter(
                 center: Offset.zero,
-                width: lado,
-                height: lado,
+                width: side,
+                height: side,
               ),
               1 => Rect.fromCenter(
                 center: Offset.zero,
-                width: lado * 1.8,
-                height: lado * 0.5,
+                width: side * 1.8,
+                height: side * 0.5,
               ),
-              _ => Rect.fromCircle(center: Offset.zero, radius: lado * 0.45),
+              _ => Rect.fromCircle(center: Offset.zero, radius: side * 0.45),
             },
         );
       }
     }
   }
 
-  /// Física: só números mudam, nada é alocado por quadro.
-  void _passo() {
+  /// Physics update: mutates numbers in place with zero per-frame allocations.
+  void _step() {
     final area = _area;
     if (area == null) return;
-    if (_pedacos.isEmpty) _criar(area);
-    final p = widget.preset;
-    final agora = _controle.value;
-    final segundos = (agora - _ultimo) * p.duration.inMicroseconds / 1e6;
-    _ultimo = agora;
-    final freio = math.pow(1 - p.drag, segundos).toDouble();
-    final g = p.gravity * area.height;
-    for (final q in _pedacos) {
-      if (agora < q.atraso) continue;
-      q
-        ..vx *= freio
-        ..vy = q.vy * freio + g * segundos
-        ..x += q.vx * segundos
-        ..y += q.vy * segundos
-        ..giro += q.velocidadeGiro * segundos;
+    if (_pieces.isEmpty) _spawnPieces(area);
+    final preset = widget.preset;
+    final now = _controller.value;
+    final dt = (now - _lastProgress) * preset.duration.inMicroseconds / 1e6;
+    _lastProgress = now;
+    final dragFactor = math.pow(1 - preset.drag, dt).toDouble();
+    final gravity = preset.gravity * area.height;
+    for (final piece in _pieces) {
+      if (now < piece.delay) continue;
+      piece
+        ..vx *= dragFactor
+        ..vy = piece.vy * dragFactor + gravity * dt
+        ..x += piece.vx * dt
+        ..y += piece.vy * dt
+        ..angle += piece.angularVelocity * dt;
     }
   }
 
@@ -295,13 +300,13 @@ class _ConfettiBurstState extends State<ConfettiBurst>
     return IgnorePointer(
       child: ExcludeSemantics(
         child: LayoutBuilder(
-          builder: (_, limites) {
-            _area = limites.biggest;
+          builder: (_, constraints) {
+            _area = constraints.biggest;
             return CustomPaint(
               size: Size.infinite,
-              painter: _ConfetePainter(
-                _controle,
-                _pedacos,
+              painter: _ConfettiPainter(
+                _controller,
+                _pieces,
                 widget.preset.wobble,
                 widget.preset.duration,
               ),
@@ -313,113 +318,116 @@ class _ConfettiBurstState extends State<ConfettiBurst>
   }
 }
 
-/// Cores do confete com a transparência em degraus, calculadas uma vez.
-abstract final class _Cores {
+/// Confetti colors with precomputed alpha steps.
+abstract final class _ConfettiColors {
   static const base = [
     ProgressStyle.blue,
     ProgressStyle.orange,
     ProgressStyle.green,
     ProgressStyle.dark,
   ];
-  static const degraus = 10;
+  static const steps = 10;
 
-  /// [cor][degrau]: degrau 0 transparente, [degraus] opaco.
-  static final tabela = [
+  /// `[colorIndex][step]`: step 0 is transparent, [steps] is opaque.
+  static final table = [
     for (final c in base)
-      [for (var i = 0; i <= degraus; i++) c.withValues(alpha: i / degraus)],
+      [for (var i = 0; i <= steps; i++) c.withValues(alpha: i / steps)],
   ];
 }
 
-class _ConfetePainter extends CustomPainter {
-  final Animation<double> animacao;
-  final List<_Pedaco> pedacos;
-  final double balanco;
-  final Duration duracao;
-  final _tinta = Paint();
+class _ConfettiPainter extends CustomPainter {
+  final Animation<double> animation;
+  final List<_ConfettiPiece> pieces;
+  final double wobble;
+  final Duration duration;
+  final _paint = Paint();
 
-  _ConfetePainter(this.animacao, this.pedacos, this.balanco, this.duracao)
-    : super(repaint: animacao);
+  _ConfettiPainter(this.animation, this.pieces, this.wobble, this.duration)
+    : super(repaint: animation);
 
   @override
-  void paint(Canvas canvas, Size tamanho) {
-    final t = animacao.value;
-    if (t == 0 || t == 1 || pedacos.isEmpty) return;
-    // Some nos últimos 25%
-    final alfa = t < 0.75 ? 1.0 : (1 - t) / 0.25;
-    final degrau = (alfa * _Cores.degraus).round();
-    final segundos = t * duracao.inMicroseconds / 1e6;
-    for (final q in pedacos) {
-      if (t < q.atraso) continue;
-      _tinta.color = _Cores.tabela[q.cor][degrau];
+  void paint(Canvas canvas, Size size) {
+    final t = animation.value;
+    if (t == 0 || t == 1 || pieces.isEmpty) return;
+    // Fade out over the final 25%.
+    final alpha = t < 0.75 ? 1.0 : (1 - t) / 0.25;
+    final step = (alpha * _ConfettiColors.steps).round();
+    final seconds = t * duration.inMicroseconds / 1e6;
+    for (final piece in pieces) {
+      if (t < piece.delay) continue;
+      _paint.color = _ConfettiColors.table[piece.colorIndex][step];
       canvas
         ..save()
-        ..translate(q.x + math.sin(q.fase + segundos * 5) * balanco, q.y)
-        ..rotate(q.giro);
-      if (q.forma == 2) {
-        canvas.drawOval(q.retangulo, _tinta);
+        ..translate(
+          piece.x + math.sin(piece.phase + seconds * 5) * wobble,
+          piece.y,
+        )
+        ..rotate(piece.angle);
+      if (piece.shape == 2) {
+        canvas.drawOval(piece.rect, _paint);
       } else {
-        // Vira no ar: a altura encolhe e volta
+        // Tumble in the air: vertical scale oscillates.
         canvas
-          ..scale(1, math.cos(q.fase + segundos * 9))
-          ..drawRect(q.retangulo, _tinta);
+          ..scale(1, math.cos(piece.phase + seconds * 9))
+          ..drawRect(piece.rect, _paint);
       }
       canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(_ConfetePainter antigo) =>
-      antigo.pedacos != pedacos || antigo.balanco != balanco;
+  bool shouldRepaint(_ConfettiPainter old) =>
+      old.pieces != pieces || old.wobble != wobble;
 }
 
-/// Aviso de uma vez só: terminar a trilha de entrada liberou as outras. Os
-/// emblemas novos começam cinza e se liberam um por um.
-Future<void> mostrarTrilhasLiberadas(BuildContext context) {
-  final novas = trilhas.skip(1).toList();
-  return _mostrarComemoracao(
+/// One-time announcement: completing the entry trail unlocked the others. The
+/// new emblems start gray and unlock one by one.
+Future<void> showUnlockedTrailsDialog(BuildContext context) {
+  final unlocked = trails.skip(1).toList();
+  return _showCelebrationDialog(
     context,
-    titulo: 'Novas trilhas liberadas!',
-    texto:
-        'Você concluiu ${trilhas.first.name}. Agora pode seguir '
-        '${novas.map((t) => t.name).join(', ')}.',
-    extra: EmblemsUnlocking(trails: novas),
-    confete: ConfettiPreset.sprinkle,
+    title: 'Novas trilhas liberadas!',
+    message:
+        'Você concluiu ${trails.first.name}. Agora pode seguir '
+        '${unlocked.map((t) => t.name).join(', ')}.',
+    extra: EmblemsUnlocking(trails: unlocked),
+    confetti: ConfettiPreset.sprinkle,
   );
 }
 
-/// Comemoração de quando o aluno termina uma trilha: chuva de confete por
-/// cima de tudo.
-Future<void> mostrarTrilhaConcluida(BuildContext context, Trail trilha) =>
-    _mostrarComemoracao(
+/// Celebration shown when the student finishes a trail: confetti rain over the
+/// dialog.
+Future<void> showCompletedTrailDialog(BuildContext context, Trail trail) =>
+    _showCelebrationDialog(
       context,
-      titulo: 'Trilha concluída!',
-      texto: 'Você dominou a trilha',
-      destaque: trilha.name,
-      confete: ConfettiPreset.rain,
+      title: 'Trilha concluída!',
+      message: 'Você dominou a trilha',
+      highlight: trail.name,
+      confetti: ConfettiPreset.rain,
     );
 
-/// Diálogo no estilo da tela de desafio concluído do Figma: entra crescendo
-/// com um leve passo além, o robô pula uma vez e o [confete] cai por cima.
-Future<void> _mostrarComemoracao(
+/// Celebration dialog styled like the completed-challenge modal: scales in with
+/// a slight overshoot, the robot jumps once, and [confetti] falls on top.
+Future<void> _showCelebrationDialog(
   BuildContext context, {
-  required String titulo,
-  required String texto,
-  required ConfettiPreset confete,
-  String? destaque,
+  required String title,
+  required String message,
+  required ConfettiPreset confetti,
+  String? highlight,
   Widget? extra,
 }) {
-  final semMovimento = MediaQuery.disableAnimationsOf(context);
+  final disableAnimations = MediaQuery.disableAnimationsOf(context);
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black54,
-    transitionDuration: semMovimento
+    transitionDuration: disableAnimations
         ? Duration.zero
         : const Duration(milliseconds: 450),
-    transitionBuilder: (_, _, _, filho) => filho,
-    pageBuilder: (context, animacao, _) {
-      final cartao = Dialog(
+    transitionBuilder: (_, _, _, child) => child,
+    pageBuilder: (context, animation, _) {
+      final card = Dialog(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -428,22 +436,22 @@ Future<void> _mostrarComemoracao(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const _RoboPulando(),
+              const _JumpingRobot(),
               const SizedBox(height: 8),
               Text(
-                titulo,
+                title,
                 textAlign: TextAlign.center,
                 style: ProgressStyle.title(22),
               ),
               const SizedBox(height: 6),
               Text(
-                texto,
+                message,
                 textAlign: TextAlign.center,
                 style: ProgressStyle.text(14, ProgressStyle.body),
               ),
-              if (destaque != null)
+              if (highlight != null)
                 Text(
-                  destaque,
+                  highlight,
                   textAlign: TextAlign.center,
                   style: ProgressStyle.title(14, ProgressStyle.blue),
                 ),
@@ -467,56 +475,56 @@ Future<void> _mostrarComemoracao(
         children: [
           FadeTransition(
             opacity: CurvedAnimation(
-              parent: animacao,
+              parent: animation,
               curve: const Interval(0, 0.5),
             ),
             child: ScaleTransition(
               scale: Tween(begin: 0.8, end: 1.0).animate(
-                CurvedAnimation(parent: animacao, curve: Curves.easeOutBack),
+                CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
               ),
-              child: cartao,
+              child: card,
             ),
           ),
-          Positioned.fill(child: _ConfeteUmaVez(confete)),
+          Positioned.fill(child: _OneShotConfetti(confetti)),
         ],
       );
     },
   );
 }
 
-/// Mostra o confete [preset] uma vez e sai da árvore quando ele termina.
-class _ConfeteUmaVez extends StatefulWidget {
+/// Renders the [preset] confetti once and removes it from the tree when done.
+class _OneShotConfetti extends StatefulWidget {
   final ConfettiPreset preset;
 
-  const _ConfeteUmaVez(this.preset);
+  const _OneShotConfetti(this.preset);
 
   @override
-  State<_ConfeteUmaVez> createState() => _ConfeteUmaVezState();
+  State<_OneShotConfetti> createState() => _OneShotConfettiState();
 }
 
-class _ConfeteUmaVezState extends State<_ConfeteUmaVez> {
-  bool _acabou = false;
+class _OneShotConfettiState extends State<_OneShotConfetti> {
+  bool _finished = false;
 
   @override
-  Widget build(BuildContext context) => _acabou
+  Widget build(BuildContext context) => _finished
       ? const SizedBox.shrink()
       : ConfettiBurst(
           preset: widget.preset,
-          onEnd: () => setState(() => _acabou = true),
+          onEnd: () => setState(() => _finished = true),
         );
 }
 
-/// O robô comemorando, que dá um pulo quando o diálogo aparece.
-class _RoboPulando extends StatefulWidget {
-  const _RoboPulando();
+/// Celebrating robot that jumps once as the dialog appears.
+class _JumpingRobot extends StatefulWidget {
+  const _JumpingRobot();
 
   @override
-  State<_RoboPulando> createState() => _RoboPulandoState();
+  State<_JumpingRobot> createState() => _JumpingRobotState();
 }
 
-class _RoboPulandoState extends State<_RoboPulando>
+class _JumpingRobotState extends State<_JumpingRobot>
     with SingleTickerProviderStateMixin {
-  late final _controle = AnimationController(
+  late final _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
   );
@@ -524,20 +532,20 @@ class _RoboPulandoState extends State<_RoboPulando>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!MediaQuery.disableAnimationsOf(context) && _controle.value == 0) {
-      _controle.forward();
+    if (!MediaQuery.disableAnimationsOf(context) && _controller.value == 0) {
+      _controller.forward();
     }
   }
 
   @override
   void dispose() {
-    _controle.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    const robo = ExcludeSemantics(
+    const robot = ExcludeSemantics(
       child: Image(
         image: AssetImage('assets/images/papa_comemorando.png'),
         width: 160,
@@ -545,27 +553,27 @@ class _RoboPulandoState extends State<_RoboPulando>
       ),
     );
     return AnimatedBuilder(
-      animation: _controle,
-      child: robo,
-      builder: (_, filho) {
-        // Espera o cartão entrar, sobe e cai uma vez
-        final u = ((_controle.value - 0.35) / 0.65).clamp(0.0, 1.0);
+      animation: _controller,
+      child: robot,
+      builder: (_, child) {
+        // Wait for the card to enter, then jump up and land once.
+        final u = ((_controller.value - 0.35) / 0.65).clamp(0.0, 1.0);
         return Transform.translate(
           offset: Offset(0, -16 * math.sin(u * math.pi)),
-          child: filho,
+          child: child,
         );
       },
     );
   }
 }
 
-/// Emblemas das trilhas recém-liberadas: começam cinza com o cadeado e, um por
-/// um, o cadeado salta fora, a cor volta e sai um estouro pequeno. Com
-/// animações reduzidas aparecem já liberados.
+/// Emblems of newly unlocked trails: start gray with a padlock, then one by one
+/// the padlock pops off, color returns, and a small confetti burst plays. With
+/// reduced motion they appear already unlocked.
 class EmblemsUnlocking extends StatefulWidget {
   final List<Trail> trails;
 
-  /// Lado de cada emblema.
+  /// Side length of each emblem.
   final double size;
 
   const EmblemsUnlocking({super.key, required this.trails, this.size = 52});
@@ -576,95 +584,96 @@ class EmblemsUnlocking extends StatefulWidget {
 
 class _EmblemsUnlockingState extends State<EmblemsUnlocking>
     with SingleTickerProviderStateMixin {
-  static const _espera = 450;
-  static const _intervalo = 450;
-  static const _troca = 260;
+  static const _initialDelayMs = 450;
+  static const _stepIntervalMs = 450;
+  static const _fadeDurationMs = 260;
 
-  late final _total =
-      _espera +
-      _intervalo * widget.trails.length +
+  late final _totalDurationMs =
+      _initialDelayMs +
+      _stepIntervalMs * widget.trails.length +
       ConfettiPreset.unlock.duration.inMilliseconds;
-  late final _controle = AnimationController(
+  late final _controller = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: _total),
+    duration: Duration(milliseconds: _totalDurationMs),
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
-      _controle.value = 1;
-    } else if (_controle.value == 0) {
-      _controle.forward();
+      _controller.value = 1;
+    } else if (_controller.value == 0) {
+      _controller.forward();
     }
   }
 
   @override
   void dispose() {
-    _controle.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final lado = widget.size;
+    final size = widget.size;
     return AnimatedBuilder(
-      animation: _controle,
+      animation: _controller,
       builder: (context, _) {
-        final agora = _controle.value * _total;
+        final elapsed = _controller.value * _totalDurationMs;
         return Wrap(
           spacing: 14,
           runSpacing: 8,
           alignment: WrapAlignment.center,
           children: [
             for (final (i, t) in widget.trails.indexed)
-              _emblema(t, lado, agora - _espera - i * _intervalo),
+              _buildEmblem(t, size, elapsed - _initialDelayMs - i * _stepIntervalMs),
           ],
         );
       },
     );
   }
 
-  /// [desde] = milissegundos desde que este emblema começou a se liberar.
-  Widget _emblema(Trail t, double lado, double desde) {
-    final f = (desde / _troca).clamp(0.0, 1.0);
-    final estourando =
-        desde >= 0 && desde < ConfettiPreset.unlock.duration.inMilliseconds;
+  /// [elapsedSinceStart] = milliseconds since this emblem started unlocking.
+  Widget _buildEmblem(Trail trail, double size, double elapsedSinceStart) {
+    final f = (elapsedSinceStart / _fadeDurationMs).clamp(0.0, 1.0);
+    final bursting =
+        elapsedSinceStart >= 0 &&
+        elapsedSinceStart < ConfettiPreset.unlock.duration.inMilliseconds;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        TrailEmblem(trail: t, size: lado),
+        TrailEmblem(trail: trail, size: size),
         if (f < 1)
           Opacity(
             opacity: 1 - f,
             child: TrailEmblem(
-              trail: t,
-              size: lado,
+              trail: trail,
+              size: size,
               locked: true,
               lockBadge: false,
             ),
           ),
         if (f < 1)
           Positioned(
-            right: -lado * 0.08,
-            bottom: -lado * 0.08,
+            right: -size * 0.08,
+            bottom: -size * 0.08,
             child: Opacity(
               opacity: 1 - f,
               child: Transform.translate(
-                offset: Offset(lado * 0.2 * f, -lado * 0.5 * f),
+                offset: Offset(size * 0.2 * f, -size * 0.5 * f),
                 child: Transform.scale(
                   scale: 1 + 0.5 * math.sin(f * math.pi),
-                  child: TrailEmblem.badge(lado),
+                  child: TrailEmblem.badge(size),
                 ),
               ),
             ),
           ),
-        if (estourando)
+        if (bursting)
           Positioned(
-            left: -lado,
-            top: -lado,
-            right: -lado,
-            bottom: -lado,
+            left: -size,
+            top: -size,
+            right: -size,
+            bottom: -size,
             child: const ConfettiBurst(preset: ConfettiPreset.unlock),
           ),
       ],

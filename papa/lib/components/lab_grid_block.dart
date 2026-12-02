@@ -5,14 +5,14 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Conteúdo de um [GridBlock]: no modo Pintar o toque pinta a célula; no
-/// modo Editar, muda o valor. Linhas e colunas com + e −.
+/// Contents of a [GridBlock]: in Paint mode, tapping toggles cell color; in
+/// Edit mode, tapping edits cell text. Rows and columns scale via + / −.
 class LabGridView extends StatefulWidget {
   final GridBlock block;
   final VoidCallback onChanged;
   final bool readOnly;
 
-  /// Cor das células pintadas.
+  /// Fill color for painted cells.
   final Color paint;
 
   const LabGridView({
@@ -28,36 +28,36 @@ class LabGridView extends StatefulWidget {
 }
 
 class _LabGridViewState extends State<LabGridView> {
-  bool _pintar = true;
+  bool _paintMode = true;
 
-  static const _lado = 36.0;
+  static const _cellSize = 36.0;
 
-  GridBlock get _grade => widget.block;
+  GridBlock get _grid => widget.block;
 
-  Future<void> _tocar(int r, int c) async {
-    if (_pintar) {
-      _grade.togglePaint(r, c);
+  Future<void> _onCellTap(int r, int c) async {
+    if (_paintMode) {
+      _grid.togglePaint(r, c);
       widget.onChanged();
       return;
     }
-    final novo = await pedirTexto(
+    final nextValue = await promptText(
       context,
-      titulo: 'Linha ${r + 1}, coluna ${c + 1}',
-      inicial: _grade.cells[r][c],
+      title: 'Linha ${r + 1}, coluna ${c + 1}',
+      initial: _grid.cells[r][c],
     );
-    if (novo == null) return;
-    _grade.cells[r][c] = novo.trim();
+    if (nextValue == null) return;
+    _grid.cells[r][c] = nextValue.trim();
     widget.onChanged();
   }
 
-  void _tamanho(int dl, int dc) {
-    _grade.resize(_grade.rowCount + dl, _grade.columnCount + dc);
+  void _resize(int deltaRows, int deltaCols) {
+    _grid.resize(_grid.rowCount + deltaRows, _grid.columnCount + deltaCols);
     widget.onChanged();
   }
 
   @override
   Widget build(BuildContext context) {
-    final duracao = labDuration(context, 220);
+    final duration = labDuration(context, 220);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -65,11 +65,11 @@ class _LabGridViewState extends State<LabGridView> {
           scrollDirection: Axis.horizontal,
           child: Column(
             children: [
-              for (var r = 0; r < _grade.rowCount; r++)
+              for (var r = 0; r < _grid.rowCount; r++)
                 Row(
                   children: [
-                    for (var c = 0; c < _grade.columnCount; c++)
-                      _celula(r, c, duracao),
+                    for (var c = 0; c < _grid.columnCount; c++)
+                      _buildCell(r, c, duration),
                   ],
                 ),
             ],
@@ -84,29 +84,29 @@ class _LabGridViewState extends State<LabGridView> {
               LabPillButton(
                 label: 'Pintar',
                 icon: Icons.format_color_fill_rounded,
-                selected: _pintar,
+                selected: _paintMode,
                 color: TrailStyle.accent,
-                onPressed: () => setState(() => _pintar = true),
+                onPressed: () => setState(() => _paintMode = true),
               ),
               LabPillButton(
                 label: 'Editar',
                 icon: Icons.edit_rounded,
-                selected: !_pintar,
-                onPressed: () => setState(() => _pintar = false),
+                selected: !_paintMode,
+                onPressed: () => setState(() => _paintMode = false),
               ),
-              _Tamanho('Linha', mais: true, onPressed: () => _tamanho(1, 0)),
-              _Tamanho(
+              _SizeButton('Linha', add: true, onPressed: () => _resize(1, 0)),
+              _SizeButton(
                 'Linha',
-                mais: false,
-                onPressed: _grade.rowCount <= 1 ? null : () => _tamanho(-1, 0),
+                add: false,
+                onPressed: _grid.rowCount <= 1 ? null : () => _resize(-1, 0),
               ),
-              _Tamanho('Coluna', mais: true, onPressed: () => _tamanho(0, 1)),
-              _Tamanho(
+              _SizeButton('Coluna', add: true, onPressed: () => _resize(0, 1)),
+              _SizeButton(
                 'Coluna',
-                mais: false,
-                onPressed: _grade.columnCount <= 1
+                add: false,
+                onPressed: _grid.columnCount <= 1
                     ? null
-                    : () => _tamanho(0, -1),
+                    : () => _resize(0, -1),
               ),
             ],
           ),
@@ -115,37 +115,37 @@ class _LabGridViewState extends State<LabGridView> {
     );
   }
 
-  Widget _celula(int r, int c, Duration duracao) {
-    final pintada = _grade.isPainted(r, c);
-    final valor = _grade.cells[r][c];
+  Widget _buildCell(int r, int c, Duration duration) {
+    final painted = _grid.isPainted(r, c);
+    final value = _grid.cells[r][c];
     return Semantics(
       container: true,
       button: !widget.readOnly,
-      selected: pintada,
-      label: 'Linha ${r + 1}, coluna ${c + 1}: $valor',
+      selected: painted,
+      label: 'Linha ${r + 1}, coluna ${c + 1}: $value',
       excludeSemantics: true,
       child: GestureDetector(
-        onTap: widget.readOnly ? null : () => _tocar(r, c),
+        onTap: widget.readOnly ? null : () => _onCellTap(r, c),
         child: AnimatedContainer(
-          duration: duracao,
-          width: _lado,
-          height: _lado,
+          duration: duration,
+          width: _cellSize,
+          height: _cellSize,
           margin: const EdgeInsets.all(1.5),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: pintada ? widget.paint : ProgressStyle.softBlue,
+            color: painted ? widget.paint : ProgressStyle.softBlue,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: valor.isEmpty
+          child: value.isEmpty
               ? null
               : FittedBox(
                   child: Padding(
                     padding: const EdgeInsets.all(3),
                     child: Text(
-                      valor,
+                      value,
                       style: ProgressStyle.strong(
                         12,
-                        pintada ? Colors.white : ProgressStyle.dark,
+                        painted ? Colors.white : ProgressStyle.dark,
                       ),
                     ),
                   ),
@@ -156,21 +156,21 @@ class _LabGridViewState extends State<LabGridView> {
   }
 }
 
-/// Pílula "+ Linha", "− Coluna"... com dica para o leitor de tela.
-class _Tamanho extends StatelessWidget {
-  final String parte;
-  final bool mais;
+/// Pill button "+ Linha", "− Coluna", etc., with a screen-reader tooltip.
+class _SizeButton extends StatelessWidget {
+  final String axisLabel;
+  final bool add;
   final VoidCallback? onPressed;
 
-  const _Tamanho(this.parte, {required this.mais, required this.onPressed});
+  const _SizeButton(this.axisLabel, {required this.add, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: '${mais ? 'Adicionar' : 'Remover'} ${parte.toLowerCase()}',
+      message: '${add ? 'Adicionar' : 'Remover'} ${axisLabel.toLowerCase()}',
       child: LabPillButton(
-        label: parte,
-        icon: mais ? Icons.add_rounded : Icons.remove_rounded,
+        label: axisLabel,
+        icon: add ? Icons.add_rounded : Icons.remove_rounded,
         onPressed: onPressed,
       ),
     );
