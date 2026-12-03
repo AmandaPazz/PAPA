@@ -11,61 +11,70 @@ import 'package:papa/models/lab_program.dart';
 
 void main() {
   group('15 Processador de Palavras', () {
-    const d = WordsChallenge();
+    const challenge = WordsChallenge();
 
-    test('exemplo: 3 linhas, a primeira com exatamente K letras', () {
-      final r = organizarPalavras(WordsChallenge.palavras, 10);
+    test('example: 3 lines, first with exactly K letters', () {
+      final r = arrangeWords(WordsChallenge.sampleWords, 10);
       expect(r.lines, ['vamos comer', 'acarajé na', 'praia hoje']);
       expect(r.operations, 6);
-      expect(d.describeOutput(d.expected(d.example)), contains('3 linhas'));
+      expect(
+        challenge.describeOutput(challenge.expected(challenge.example)),
+        contains('3 linhas'),
+      );
     });
 
-    test('igual à força bruta em entradas aleatórias', () {
-      final sorte = math.Random(15);
+    test('matches brute force on random inputs', () {
+      final random = math.Random(15);
       for (var i = 0; i < 300; i++) {
-        final e = palavrasAleatorias(1 + sorte.nextInt(100), sorte);
+        final input = randomWords(1 + random.nextInt(100), random);
         expect(
-          organizarPalavras(e.words, e.k).lines,
-          organizarPalavrasForcaBruta(e.words, e.k),
+          arrangeWords(input.words, input.k).lines,
+          bruteForceArrangeWords(input.words, input.k),
         );
       }
     });
 
-    test('estruturas: palavras, K e as linhas do texto', () {
-      final w = d.world(d.example);
-      expect(w.vectors['palavras'], WordsChallenge.palavras);
+    test('world: palavras, K, and text lines', () {
+      final w = challenge.world(challenge.example);
+      expect(w.vectors['palavras'], WordsChallenge.sampleWords);
       expect(w.variables, {'K': 10, 'letras': 0});
       expect(w.lines, isTrue);
     });
   });
 
   group('17 Salva-Vidas', () {
-    const d = LifeguardsChallenge();
+    const challenge = LifeguardsChallenge();
 
-    test('exemplo: 9 horas', () {
-      expect(melhorDispensando(LifeguardsChallenge.turnos).horas, 9);
-      expect(melhorDispensandoForcaBruta(LifeguardsChallenge.turnos), 9);
-      expect(d.describeOutput(d.expected(d.example)), '9 horas');
+    test('example: 9 hours', () {
+      expect(
+        bestCoveredDismissingOne(LifeguardsChallenge.sampleShifts).hours,
+        9,
+      );
+      expect(bruteForceBestSkippingOne(LifeguardsChallenge.sampleShifts), 9);
+      expect(
+        challenge.describeOutput(challenge.expected(challenge.example)),
+        '9 horas',
+      );
     });
 
-    test('igual à força bruta em entradas aleatórias', () {
-      final sorte = math.Random(17);
+    test('matches brute force on random inputs', () {
+      final random = math.Random(17);
       for (var i = 0; i < 300; i++) {
-        final turnos = turnosAleatorios(1 + sorte.nextInt(100), sorte);
+        final shifts = randomShifts(1 + random.nextInt(100), random);
         expect(
-          melhorDispensando(turnos).horas,
-          melhorDispensandoForcaBruta(turnos),
+          bestCoveredDismissingOne(shifts).hours,
+          bruteForceBestSkippingOne(shifts),
         );
       }
     });
 
-    test('operações: duas passadas pelas horas de cada turno', () {
-      final turnos = [(inicio: 0, fim: 3), (inicio: 2, fim: 4)];
-      expect(melhorDispensando(turnos).operations, 2 * (3 + 2));
+    test('operations: two passes over each shift hours', () {
+      final shifts = [(start: 0, end: 3), (start: 2, end: 4)];
+      expect(bestCoveredDismissingOne(shifts).operations, 2 * (3 + 2));
     });
 
-    test('estruturas: início, fim, contagem e a linha do tempo', () {
-      final w = d.world(d.example);
+    test('world: inicio, fim, contagem, and horas timeline', () {
+      final w = challenge.world(challenge.example);
       expect(w.vectors['inicio'], [8, 10, 13, 15]);
       expect(w.vectors['fim'], [12, 14, 17, 16]);
       expect(w.vectors['contagem'], List.filled(24, 0));
@@ -74,83 +83,85 @@ void main() {
   });
 
   group('18 Fogos de São João', () {
-    const d = FireworksChallenge();
+    const challenge = FireworksChallenge();
 
-    test('exemplo: começar na posição 1 estoura 5', () {
-      final r = melhorComeco(FireworksChallenge.posicoes);
+    test('example: starting at position 1 explodes 5', () {
+      final r = findBestStart(FireworksChallenge.samplePositions);
       expect((r.position, r.count), (1, 5));
-      expect(estouramForcaBruta(FireworksChallenge.posicoes, 1), 5);
-      expect(melhorTotalForcaBruta(FireworksChallenge.posicoes), 5);
-      expect(d.describeOutput(d.expected(d.example)), '5 fogos');
+      expect(bruteForceExplosionsFrom(FireworksChallenge.samplePositions, 1), 5);
+      expect(bruteForceBestTotal(FireworksChallenge.samplePositions), 5);
+      expect(
+        challenge.describeOutput(challenge.expected(challenge.example)),
+        '5 fogos',
+      );
     });
 
-    test('cada começo e o melhor batem com a força bruta', () {
-      final sorte = math.Random(18);
+    test('every start and the best start match brute force', () {
+      final random = math.Random(18);
       for (var i = 0; i < 200; i++) {
-        final pos = fogosAleatorios(1 + sorte.nextInt(60), sorte);
-        final ordenadas = [...pos]..sort();
-        for (final (s, p) in ordenadas.indexed) {
+        final pos = randomFireworks(1 + random.nextInt(60), random);
+        final sorted = [...pos]..sort();
+        for (final (s, p) in sorted.indexed) {
           expect(
-            estouramDesde(ordenadas, s, () {}),
-            estouramForcaBruta(pos, p),
+            countExplosionsFrom(sorted, s, () {}),
+            bruteForceExplosionsFrom(pos, p),
           );
         }
-        final r = melhorComeco(pos);
-        expect(r.count, melhorTotalForcaBruta(pos));
-        expect(estouramForcaBruta(pos, r.position), r.count);
+        final r = findBestStart(pos);
+        expect(r.count, bruteForceBestTotal(pos));
+        expect(bruteForceExplosionsFrom(pos, r.position), r.count);
       }
     });
 
-    test('posições juntas também encadeiam', () {
-      expect(melhorComeco([5, 1, 3, 2, 4]).count, 5);
-      expect(melhorComeco([0, 100]).count, 1);
+    test('adjacent positions chain together', () {
+      expect(findBestStart([5, 1, 3, 2, 4]).count, 5);
+      expect(findBestStart([0, 100]).count, 1);
     });
 
-    test('estruturas: posições em ordem, marcáveis', () {
-      final w = d.world(d.example);
+    test('world: sorted positions and markable pos target', () {
+      final w = challenge.world(challenge.example);
       expect(w.vectors['pos'], [1, 2, 4, 7, 11, 20]);
       expect(w.markSizes, {'pos': 6});
     });
   });
 
-  group('casos escondidos', () {
-    for (final d in labChallenges.values) {
-      test('${d.problemId}: válidos, até n = 100, com casos grandes', () {
-        final r = math.Random(1);
-        final grandes = [for (final n in d.scalingSizes) d.scalingInput(n, r)];
-        for (final e in [d.example, ...d.edgeInputs(), ...grandes]) {
-          expect(d.sizeOf(e), inInclusiveRange(1, 100));
-          // A resposta de referência existe e a descrição é legível
-          expect(d.describeOutput(d.expected(e)), isNotEmpty);
-          expect(d.describeInput(e), isNotEmpty);
+  group('hidden test cases', () {
+    for (final c in labChallenges.values) {
+      test('${c.problemId}: valid, up to n = 100, with large cases', () {
+        final random = math.Random(1);
+        final large = [for (final n in c.scalingSizes) c.scalingInput(n, random)];
+        for (final input in [c.example, ...c.edgeInputs(), ...large]) {
+          expect(c.sizeOf(input), inInclusiveRange(1, 100));
+          expect(c.describeOutput(c.expected(input)), isNotEmpty);
+          expect(c.describeInput(input), isNotEmpty);
         }
-        expect(grandes.map(d.sizeOf), d.scalingSizes);
+        expect(large.map(c.sizeOf), c.scalingSizes);
       });
     }
 
-    test('18: casos grandes com fogos juntos (reação longa)', () {
-      const d = FireworksChallenge();
-      final pos = d.scalingInput(100, math.Random(2)) as List<int>;
+    test('18: large dense firework cases (long chain reaction)', () {
+      const c = FireworksChallenge();
+      final pos = c.scalingInput(100, math.Random(2)) as List<int>;
       expect(pos, [...pos]..sort());
       expect(pos.toSet(), hasLength(100));
-      expect(melhorComeco(pos).count, greaterThan(50));
+      expect(findBestStart(pos).count, greaterThan(50));
     });
   });
 
-  test('nenhum texto cita competições', () {
-    final proibido = RegExp('usaco|bronze', caseSensitive: false);
-    for (final d in labChallenges.values) {
-      for (final t in [d.goal, d.outputHint, d.bigONote, d.slowerHint]) {
-        expect(t, isNot(matches(proibido)));
+  test('no text mentions competitions', () {
+    final forbidden = RegExp('usaco|bronze', caseSensitive: false);
+    for (final c in labChallenges.values) {
+      for (final text in [c.goal, c.outputHint, c.bigONote, c.slowerHint]) {
+        expect(text, isNot(matches(forbidden)));
       }
     }
   });
 
-  test('palavras do programa ótimo rodam no exemplo e dão 3 linhas', () {
-    const d = WordsChallenge();
-    final m = LabMachine(d.world(d.example), d.optimalProgram())..run(1000);
-    expect(d.output(m), ['vamos comer', 'acarajé na', 'praia hoje']);
-    expect(todosOsBlocos(d.optimalProgram()).length, 7);
-    expect(explicarBigO(d.optimalExponent), startsWith('O(n)'));
+  test('words optimal program runs on example and yields 3 lines', () {
+    const c = WordsChallenge();
+    final m = LabMachine(c.world(c.example), c.optimalProgram())..run(1000);
+    expect(c.output(m), ['vamos comer', 'acarajé na', 'praia hoje']);
+    expect(allBlocks(c.optimalProgram()).length, 7);
+    expect(explainBigO(c.optimalExponent), startsWith('O(n)'));
   });
 }

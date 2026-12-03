@@ -4,102 +4,102 @@ import 'lab_challenge.dart';
 import 'lab_machine.dart';
 import 'lab_program.dart';
 
-/// Melhor começo: posição do primeiro fogo, quantos estouram e operações.
-typedef MelhorComeco = ({int position, int count, int operations});
+/// Best start result: first firework position, burst count, and operations.
+typedef BestStartResult = ({int position, int count, int operations});
 
-/// Quantos estouram acendendo o fogo de índice [s] de [pos] (em ordem), com
-/// as fronteiras da esquerda e da direita andando para fora. Soma em
-/// [contar] cada comparação feita e chama [onda] depois de cada onda que
-/// acendeu fogos novos (fronteiras e o alcance que a causou).
-int estouramDesde(
-  List<int> pos,
-  int s,
-  void Function() contar, {
-  void Function(int esq, int dir, int raio)? onda,
+/// Counts how many fireworks explode when lighting index [startIndex] of sorted
+/// [positions], advancing left and right reaction fronts outward. Invokes
+/// [onCompare] for each comparison and optionally [onWave] after each wave
+/// that ignites new fireworks (`left`, `right`, and current `radius`).
+int countExplosionsFrom(
+  List<int> positions,
+  int startIndex,
+  void Function() onCompare, {
+  void Function(int left, int right, int radius)? onWave,
 }) {
-  var esq = s;
-  var dir = s;
-  var vivaEsq = true;
-  var vivaDir = true;
-  for (var raio = 1; vivaEsq || vivaDir; raio++) {
-    if (vivaDir) {
-      final alcance = pos[dir] + raio;
-      var novo = dir;
-      while (novo + 1 < pos.length && pos[novo + 1] <= alcance) {
-        contar();
-        novo++;
+  var left = startIndex;
+  var right = startIndex;
+  var leftAlive = true;
+  var rightAlive = true;
+  for (var radius = 1; leftAlive || rightAlive; radius++) {
+    if (rightAlive) {
+      final reach = positions[right] + radius;
+      var next = right;
+      while (next + 1 < positions.length && positions[next + 1] <= reach) {
+        onCompare();
+        next++;
       }
-      contar();
-      vivaDir = novo != dir;
-      dir = novo;
+      onCompare();
+      rightAlive = next != right;
+      right = next;
     }
-    if (vivaEsq) {
-      final alcance = pos[esq] - raio;
-      var novo = esq;
-      while (novo - 1 >= 0 && pos[novo - 1] >= alcance) {
-        contar();
-        novo--;
+    if (leftAlive) {
+      final reach = positions[left] - radius;
+      var next = left;
+      while (next - 1 >= 0 && positions[next - 1] >= reach) {
+        onCompare();
+        next--;
       }
-      contar();
-      vivaEsq = novo != esq;
-      esq = novo;
+      onCompare();
+      leftAlive = next != left;
+      left = next;
     }
-    if (vivaEsq || vivaDir) onda?.call(esq, dir, raio);
+    if (leftAlive || rightAlive) onWave?.call(left, right, radius);
   }
-  return dir - esq + 1;
+  return right - left + 1;
 }
 
-/// Testa cada começo com as fronteiras: no total, cerca de n² operações.
-MelhorComeco melhorComeco(List<int> posicoes) {
-  final pos = [...posicoes]..sort();
-  var operacoes = 0;
-  var melhor = (position: pos.first, count: 0);
-  for (var s = 0; s < pos.length; s++) {
-    final total = estouramDesde(pos, s, () => operacoes++);
-    if (total > melhor.count) melhor = (position: pos[s], count: total);
+/// Tests every starting position with expanding fronts: roughly n² total ops.
+BestStartResult findBestStart(List<int> positions) {
+  final sorted = [...positions]..sort();
+  var operations = 0;
+  var best = (position: sorted.first, count: 0);
+  for (var s = 0; s < sorted.length; s++) {
+    final total = countExplosionsFrom(sorted, s, () => operations++);
+    if (total > best.count) best = (position: sorted[s], count: total);
   }
   return (
-    position: melhor.position,
-    count: melhor.count,
-    operations: operacoes,
+    position: best.position,
+    count: best.count,
+    operations: operations,
   );
 }
 
-/// Força bruta (como na lógica): simula as ondas da reação com conjuntos.
-int estouramForcaBruta(List<int> posicoes, int inicio) {
-  final estourados = {inicio};
-  var onda = {inicio};
-  for (var raio = 1; onda.isNotEmpty; raio++) {
-    final r = raio;
-    final proxima = {
-      for (final p in posicoes)
-        if (!estourados.contains(p) && onda.any((q) => (p - q).abs() <= r)) p,
+/// Brute force reference: simulates reaction waves using sets.
+int bruteForceExplosionsFrom(List<int> positions, int startPos) {
+  final exploded = {startPos};
+  var wave = {startPos};
+  for (var radius = 1; wave.isNotEmpty; radius++) {
+    final r = radius;
+    final nextWave = {
+      for (final p in positions)
+        if (!exploded.contains(p) && wave.any((q) => (p - q).abs() <= r)) p,
     };
-    estourados.addAll(proxima);
-    onda = proxima;
+    exploded.addAll(nextWave);
+    wave = nextWave;
   }
-  return estourados.length;
+  return exploded.length;
 }
 
-/// Maior total entre todos os começos, pela força bruta.
-int melhorTotalForcaBruta(List<int> posicoes) =>
-    posicoes.map((p) => estouramForcaBruta(posicoes, p)).reduce(math.max);
+/// Maximum total explosions across all starting positions via brute force.
+int bruteForceBestTotal(List<int> positions) =>
+    positions.map((p) => bruteForceExplosionsFrom(positions, p)).reduce(math.max);
 
-/// [n] posições diferentes entre 0 e 2n metros (fogos próximos, quando a
-/// reação pode correr a fila inteira).
-List<int> fogosAleatorios(int n, math.Random r) {
-  final posicoes = <int>{};
-  while (posicoes.length < n) {
-    posicoes.add(r.nextInt(2 * n + 1));
+/// Generates [n] distinct positions between 0 and `2n` meters (dense fireworks
+/// where the chain reaction can sweep across the row).
+List<int> randomFireworks(int n, math.Random random) {
+  final positions = <int>{};
+  while (positions.length < n) {
+    positions.add(random.nextInt(2 * n + 1));
   }
-  return posicoes.toList();
+  return positions.toList();
 }
 
-/// Desafio do problema 18, Fogos de São João.
+/// Challenge for problem 18, Fogos de São João.
 class FireworksChallenge extends LabChallenge {
   const FireworksChallenge();
 
-  static const posicoes = [1, 2, 4, 7, 11, 20];
+  static const samplePositions = [1, 2, 4, 7, 11, 20];
 
   @override
   int get problemId => 18;
@@ -115,29 +115,29 @@ class FireworksChallenge extends LabChallenge {
       'melhor.';
 
   @override
-  Object get example => posicoes;
+  Object get example => samplePositions;
 
-  static List<int> _e(Object input) => input as List<int>;
+  static List<int> _asPositions(Object input) => input as List<int>;
 
   @override
-  int sizeOf(Object input) => _e(input).length;
+  int sizeOf(Object input) => _asPositions(input).length;
 
   @override
   LabWorld world(Object input) => LabWorld(
-    vectors: {'pos': _e(input)},
+    vectors: {'pos': _asPositions(input)},
     variables: {'raio': 1, 'melhor': 0},
-    markSizes: {'pos': _e(input).length},
+    markSizes: {'pos': _asPositions(input).length},
   );
 
   @override
-  Object expected(Object input) => melhorComeco(_e(input)).count;
+  Object expected(Object input) => findBestStart(_asPositions(input)).count;
 
   @override
   Object output(LabMachine machine) => machine.vars['melhor'] ?? 0;
 
   @override
   String describeInput(Object input) {
-    final p = _e(input);
+    final p = _asPositions(input);
     return 'posições: ${p.take(12).join(', ')}'
         '${p.length > 12 ? '… (${p.length} fogos)' : ''}';
   }
@@ -156,15 +156,15 @@ class FireworksChallenge extends LabChallenge {
 
   @override
   Object scalingInput(int n, math.Random random) {
-    // Bem juntos: a reação corre a fila e o custo de cada começo aparece
-    final posicoes = <int>{};
-    while (posicoes.length < n) {
-      posicoes.add(random.nextInt(n + n ~/ 5 + 1));
+    // Tightly packed: the reaction sweeps the row, revealing per-start cost.
+    final positions = <int>{};
+    while (positions.length < n) {
+      positions.add(random.nextInt(n + n ~/ 5 + 1));
     }
-    return posicoes.toList()..sort();
+    return positions.toList()..sort();
   }
 
-  /// Fogos de 1 em 1: qualquer começo encadeia a fila toda.
+  /// Fireworks spaced by 1m: any start triggers the whole row.
   @override
   Object chartInput(int n) => [for (var i = 0; i < n; i++) i];
 
@@ -215,23 +215,28 @@ class FireworksChallenge extends LabChallenge {
   static LabStmt _set(String id, String v, LabExpr e) =>
       AssignStmt(id, LabAssign.set, v, e);
   static LabExpr _pos(LabExpr i) => ItemExpr('pos', i);
-  static LabExpr _mais(String v, int k) =>
+  static LabExpr _offset(String v, int k) =>
       BinExpr(k < 0 ? '−' : '+', VarExpr(v), NumExpr(k.abs()));
-  static LabExpr _igual(String v, int k) =>
+  static LabExpr _equals(String v, int k) =>
       CmpExpr('=', VarExpr(v), NumExpr(k));
 
-  /// Um lado da reação: anda a fronteira [lado] enquanto o próximo fogo está
-  /// no alcance; se não andou, o lado apaga.
-  static List<LabStmt> _lado(String id, String lado, String viva, int passo) {
-    final proximo = _mais('novo', passo);
-    final dentro = passo > 0
+  /// One side of the reaction: advances frontier [sideVar] while the next
+  /// firework is within radius; if it did not advance, that side extinguishes.
+  static List<LabStmt> _buildSide(
+    String id,
+    String sideVar,
+    String aliveVar,
+    int step,
+  ) {
+    final next = _offset('novo', step);
+    final withinRange = step > 0
         ? LogicExpr(
             'e',
-            CmpExpr('<', proximo, const VecLenExpr('pos')),
+            CmpExpr('<', next, const VecLenExpr('pos')),
             CmpExpr(
               '≤',
-              _pos(proximo),
-              BinExpr('+', _pos(VarExpr(lado)), const VarExpr('raio')),
+              _pos(next),
+              BinExpr('+', _pos(VarExpr(sideVar)), const VarExpr('raio')),
             ),
           )
         : LogicExpr(
@@ -239,19 +244,19 @@ class FireworksChallenge extends LabChallenge {
             CmpExpr('>', const VarExpr('novo'), const NumExpr(0)),
             CmpExpr(
               '≥',
-              _pos(proximo),
-              BinExpr('−', _pos(VarExpr(lado)), const VarExpr('raio')),
+              _pos(next),
+              BinExpr('−', _pos(VarExpr(sideVar)), const VarExpr('raio')),
             ),
           );
     return [
-      IfStmt('${id}a', _igual(viva, 1), [
-        _set('${id}b', 'novo', VarExpr(lado)),
-        WhileStmt('${id}c', dentro, [_set('${id}d', 'novo', proximo)]),
-        IfStmt('${id}e', CmpExpr('=', const VarExpr('novo'), VarExpr(lado)), [
-          _set('${id}f', viva, const NumExpr(0)),
+      IfStmt('${id}a', _equals(aliveVar, 1), [
+        _set('${id}b', 'novo', VarExpr(sideVar)),
+        WhileStmt('${id}c', withinRange, [_set('${id}d', 'novo', next)]),
+        IfStmt('${id}e', CmpExpr('=', const VarExpr('novo'), VarExpr(sideVar)), [
+          _set('${id}f', aliveVar, const NumExpr(0)),
         ]),
-        _set('${id}g', lado, const VarExpr('novo')),
-        PointerStmt('${id}h', lado, 'pos', VarExpr(lado)),
+        _set('${id}g', sideVar, const VarExpr('novo')),
+        PointerStmt('${id}h', sideVar, 'pos', VarExpr(sideVar)),
       ]),
     ];
   }
@@ -272,8 +277,8 @@ class FireworksChallenge extends LabChallenge {
           const NumExpr(0),
         ),
         [
-          ..._lado('d', 'dir', 'vivaD', 1),
-          ..._lado('e', 'esq', 'vivaE', -1),
+          ..._buildSide('d', 'dir', 'vivaD', 1),
+          ..._buildSide('e', 'esq', 'vivaE', -1),
           AssignStmt('o8', LabAssign.add, 'raio', const NumExpr(1)),
         ],
       ),

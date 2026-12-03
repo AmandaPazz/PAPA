@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'lab_machine.dart';
 import 'lab_program.dart';
 
-/// Blocos de comando que podem aparecer na paleta.
+/// Command blocks that can appear in the palette.
 enum LabBlockType {
   forEach('Para cada elemento em...'),
   forIndex('Para cada posição em...'),
@@ -24,11 +24,11 @@ enum LabBlockType {
   const LabBlockType(this.label);
   final String label;
 
-  /// Controle (tem corpo) ou ação.
+  /// Whether this is a control-flow block (has a body) rather than an action.
   bool get isControl => index <= ifElse.index;
 }
 
-/// Blocos de valor que podem aparecer na paleta.
+/// Value blocks that can appear in the palette.
 enum LabValueType {
   number('número'),
   variable('variável'),
@@ -48,31 +48,31 @@ enum LabValueType {
   final String label;
 }
 
-/// Nomes dos laços de posição, na ordem em que se aninham (i, depois j...).
-/// Reservados: nunca são a variável principal nem o nome de uma seta.
+/// Default index-loop counter names in nesting order (`i`, then `j`...).
+/// Reserved: never used as the main variable or a pointer name.
 const labLoopNames = ['i', 'j', 'k', 'l', 'm'];
 
-/// O que o aluno pode usar num desafio e os nomes padrão dos blocos novos
-/// (aplicados pelo código comum, ver `LabProgramController.create`).
+/// Available palette items and default names for newly created blocks in a
+/// challenge (applied by common code, see `LabProgramController.create`).
 class LabPalette {
-  /// Blocos de comando oferecidos em "+ bloco".
+  /// Command blocks offered in "+ bloco".
   final List<LabBlockType> blocks;
 
-  /// Blocos de valor oferecidos nos encaixes.
+  /// Value blocks offered in expression slots.
   final List<LabValueType> values;
 
-  /// Nomes de variáveis oferecidos (o aluno pode criar outros).
+  /// Predefined variable names (students can also create their own).
   final List<String> variables;
 
-  /// Variável de trabalho principal (uma variável do mundo, ex.: letras):
-  /// padrão dos blocos "guardar em", "somar em", "guardar maior/menor em".
+  /// Main working variable (a world variable, e.g. `letras`): default target
+  /// for "store", "add", and "store max/min" blocks.
   final String mainVariable;
 
-  /// Nome do elemento em "Para cada elemento" (ex.: palavra).
+  /// Element variable name in "For each element" (e.g. `palavra`).
   final String elementName;
 
-  /// Nomes para "mover seta", na ordem de preferência; o primeiro que não
-  /// é variável nem laço vira o padrão.
+  /// Preferred names for "move pointer"; the first name not colliding with a
+  /// variable or loop counter becomes the default.
   final List<String> pointerNames;
 
   const LabPalette({
@@ -85,7 +85,7 @@ class LabPalette {
   });
 }
 
-/// Operações para uma entrada de tamanho [n].
+/// Operation count measured for an input of size [n].
 class LabComplexityPoint {
   final int n;
   final int operations;
@@ -93,90 +93,90 @@ class LabComplexityPoint {
   const LabComplexityPoint(this.n, this.operations);
 }
 
-/// Desafio preparado: o aluno monta um algoritmo em blocos que roda nas
-/// estruturas do problema e é julgado em casos escondidos.
+/// Prepared challenge: the student assembles a block algorithm that runs on
+/// the problem's data structures and is judged against hidden test cases.
 ///
-/// Modelo para novos desafios: a subclasse só declara os dados abaixo e se
-/// registra em `labChallenges`. O resto vem do código comum: o juiz
-/// ([julgar]), as medidas e os eixos dos gráficos ([medir],
-/// `LabChartAxes`), as referências e o corte da curva do aluno
-/// (`LabComplexityChart`), os nomes padrão dos blocos
-/// (`LabProgramController`), a tela e o salvamento (`LabStorage`). O teste
-/// "padrão de todos os desafios" confere essas regras para cada desafio
-/// registrado.
+/// Template for new challenges: subclasses only declare these members and
+/// register themselves in `labChallenges`. Everything else is shared: judging
+/// ([judgeProgram]), complexity measurement and chart axes ([measureComplexity],
+/// `LabChartAxes`), curve clipping and references (`LabComplexityChart`),
+/// default block names (`LabProgramController`), screen UI, and persistence
+/// (`LabStorage`). The standard challenge test suite verifies these invariants
+/// for every registered challenge.
 abstract class LabChallenge {
   const LabChallenge();
 
-  /// Id do problema no banco (o mesmo da trilha).
+  /// Problem ID in the database (matches the trail).
   int get problemId;
 
-  /// Objetivo curto ("Descubra...").
+  /// Short goal summary ("Descubra...").
   String get goal;
 
-  /// Onde o programa deve deixar a resposta.
+  /// Where the program should leave its answer.
   String get outputHint;
 
-  /// Entrada do exemplo do enunciado.
+  /// Sample input from the problem statement.
   Object get example;
 
-  /// Tamanho n de uma entrada.
+  /// Input size `n`.
   int sizeOf(Object input);
 
-  /// Estruturas montadas para a entrada.
+  /// Initial data structures built for [input].
   LabWorld world(Object input);
 
-  /// Resposta certa para a entrada (pelas soluções de referência).
+  /// Expected answer for [input] (computed by reference solutions).
   Object expected(Object input);
 
-  /// Resposta que o programa deixou nas estruturas.
+  /// Output extracted from the machine's data structures after execution.
   Object output(LabMachine machine);
 
-  /// Entrada em texto curto, para o "menor caso que falhou".
+  /// Short text representation of [input] for the smallest failing test case.
   String describeInput(Object input);
 
-  /// Resposta em texto curto; duas respostas são iguais se os textos são.
+  /// Short text representation of [output]; two answers match iff their
+  /// descriptions are equal.
   String describeOutput(Object output);
 
-  /// Casos escondidos pequenos e de borda (os grandes vêm de [scalingInput]).
+  /// Small and edge hidden test cases (large ones come from [scalingInput]).
   List<Object> edgeInputs();
 
-  /// Entrada aleatória válida de tamanho [n], perto do pior caso (só para
-  /// conferir a resposta; não entra nos gráficos).
+  /// Valid random input of size [n], near worst case (used only to verify
+  /// correctness; excluded from complexity charts).
   Object scalingInput(int n, math.Random random);
 
-  /// Entrada fixa de tamanho [n] para os gráficos (e também julgada): sempre
-  /// a mesma estrutura, de modo que todo passo custe igual. Assim O(n) vira
-  /// reta e O(n²) uma parábola limpa.
+  /// Fixed input of size [n] for complexity charts (also judged): always the
+  /// same structure so every step has uniform cost, making O(n) linear and
+  /// O(n²) a clean parabola.
   Object chartInput(int n);
 
-  /// Tamanhos usados para medir a complexidade.
+  /// Input sizes used to measure time complexity.
   List<int> get scalingSizes => const [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
-  /// Blocos, valores e nomes padrão do desafio (ver [LabPalette]).
+  /// Blocks, values, and default names for the challenge (see [LabPalette]).
   LabPalette get palette;
 
-  /// Algoritmo ótimo em blocos: dá os eixos dos gráficos e é mostrado em
-  /// "Ver solução ótima" (só para ver e rodar). Precisa passar no juiz.
+  /// Optimal block algorithm: defines chart axes and is shown in "Ver solução
+  /// ótima" (read-only and runnable). Must pass the judge.
   List<LabStmt> optimalProgram();
 
-  /// Expoente da solução ótima: 1 para O(n), 2 para O(n²)...
+  /// Exponent of the optimal solution: 1 for O(n), 2 for O(n²), etc.
   int get optimalExponent;
 
-  /// Frase curta explicando a notação O(...) para este problema.
+  /// Short sentence explaining big-O notation for this problem.
   String get bigONote;
 
-  /// Dica de onde vem o custo extra quando o aluno fica acima do ótimo.
+  /// Hint explaining where extra cost comes from when above optimal complexity.
   String get slowerHint;
 
-  /// Limite de operações por caso de teste.
+  /// Maximum operations allowed per test case.
   int get budget => 3000000;
 }
 
-/// Número com ponto de milhar, como em 3.000.000.
-String milhares(int n) =>
+/// Formats an integer with dot thousands separators, e.g. `3.000.000`.
+String formatThousands(int n) =>
     n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '.');
 
-/// Notação O(...) para o expoente [e].
+/// Big-O notation for exponent [e].
 String bigO(int e) => switch (e) {
   <= 0 => 'O(1)',
   1 => 'O(n)',
@@ -186,28 +186,28 @@ String bigO(int e) => switch (e) {
   _ => 'O(n^$e)',
 };
 
-/// Inclinação da reta log(operações) × log(n) (mínimos quadrados).
-double inclinacao(List<LabComplexityPoint> pontos) {
-  final xs = [for (final p in pontos) math.log(p.n)];
-  final ys = [for (final p in pontos) math.log(math.max(p.operations, 1))];
-  final mx = xs.reduce((a, b) => a + b) / xs.length;
-  final my = ys.reduce((a, b) => a + b) / ys.length;
-  var cima = 0.0;
-  var baixo = 0.0;
+/// Slope of log(operations) vs. log(n) via least squares regression.
+double logLogSlope(List<LabComplexityPoint> points) {
+  final xs = [for (final p in points) math.log(p.n)];
+  final ys = [for (final p in points) math.log(math.max(p.operations, 1))];
+  final meanX = xs.reduce((a, b) => a + b) / xs.length;
+  final meanY = ys.reduce((a, b) => a + b) / ys.length;
+  var numerator = 0.0;
+  var denominator = 0.0;
   for (var i = 0; i < xs.length; i++) {
-    cima += (xs[i] - mx) * (ys[i] - my);
-    baixo += (xs[i] - mx) * (xs[i] - mx);
+    numerator += (xs[i] - meanX) * (ys[i] - meanY);
+    denominator += (xs[i] - meanX) * (xs[i] - meanX);
   }
-  return baixo == 0 ? 0 : cima / baixo;
+  return denominator == 0 ? 0 : numerator / denominator;
 }
 
-/// Expoente estimado: a inclinação arredondada (abaixo de 0,5 é O(1)).
-int estimarExpoente(List<LabComplexityPoint> pontos) {
-  final s = inclinacao(pontos);
-  return s < 0.5 ? 0 : s.round();
+/// Estimated complexity exponent: rounded log-log slope (below 0.5 is O(1)).
+int estimateExponent(List<LabComplexityPoint> points) {
+  final slope = logLogSlope(points);
+  return slope < 0.5 ? 0 : slope.round();
 }
 
-/// Resultado do juiz.
+/// Judge verdict outcome.
 enum LabVerdictKind {
   accepted('Aceito'),
   wrongAnswer('Resposta errada'),
@@ -218,8 +218,8 @@ enum LabVerdictKind {
   final String label;
 }
 
-/// Veredito com os detalhes do primeiro caso que falhou (o menor) ou, se
-/// aceito, as medições de complexidade.
+/// Judge verdict with details of the first (smallest) failing case or, when
+/// accepted, the measured complexity points.
 class LabVerdict {
   final LabVerdictKind kind;
   final int? n;
@@ -249,105 +249,110 @@ class LabVerdict {
 
   bool get accepted => kind == LabVerdictKind.accepted;
 
-  /// Aceito e com a mesma complexidade (ou melhor) que a solução ótima.
+  /// Accepted with the same (or better) complexity as the optimal solution.
   bool get optimal => accepted && exponent! <= optimalExponent;
 }
 
-/// Entradas de escala de [d], sempre as mesmas (semente fixa), com o n.
-Map<Object, int> entradasDeEscala(LabChallenge d) {
-  final r = math.Random(42);
-  final entradas = Map<Object, int>.identity();
-  for (final n in d.scalingSizes) {
-    entradas[d.scalingInput(n, r)] = n;
+/// Deterministic scaling inputs for [challenge] (fixed seed), mapped to `n`.
+Map<Object, int> scaleInputs(LabChallenge challenge) {
+  final random = math.Random(42);
+  final inputs = Map<Object, int>.identity();
+  for (final n in challenge.scalingSizes) {
+    inputs[challenge.scalingInput(n, random)] = n;
   }
-  return entradas;
+  return inputs;
 }
 
-/// Entradas fixas dos gráficos de [d] ([LabChallenge.chartInput]), com o n.
-Map<Object, int> entradasDoGrafico(LabChallenge d) =>
+/// Fixed chart inputs for [challenge] ([LabChallenge.chartInput]), mapped to `n`.
+Map<Object, int> chartInputs(LabChallenge challenge) =>
     Map.identity()
-      ..addAll({for (final n in d.scalingSizes) d.chartInput(n): n});
+      ..addAll({for (final n in challenge.scalingSizes) challenge.chartInput(n): n});
 
-/// Operações de [programa] nas entradas dos gráficos de [d]; nulo se algum
-/// caso não termina bem. A análise e a solução ótima usam os mesmos pontos.
-List<LabComplexityPoint>? medir(LabChallenge d, List<LabStmt> programa) {
-  final pontos = <LabComplexityPoint>[];
-  for (final MapEntry(key: entrada, value: n) in entradasDoGrafico(d).entries) {
-    final m = LabMachine(d.world(entrada), programa);
-    if (!m.run(d.budget) || m.error != null) return null;
-    pontos.add(LabComplexityPoint(n, m.ops));
+/// Measures operation counts of [program] on [challenge]'s chart inputs;
+/// returns null if any run fails to finish cleanly. Used identically for
+/// student submissions and the optimal reference.
+List<LabComplexityPoint>? measureComplexity(
+  LabChallenge challenge,
+  List<LabStmt> program,
+) {
+  final points = <LabComplexityPoint>[];
+  for (final MapEntry(key: input, value: n)
+      in chartInputs(challenge).entries) {
+    final machine = LabMachine(challenge.world(input), program);
+    if (!machine.run(challenge.budget) || machine.error != null) return null;
+    points.add(LabComplexityPoint(n, machine.ops));
   }
-  return pontos;
+  return points;
 }
 
-/// Julga [programa] como num juiz de programação: exemplo, casos de borda,
-/// casos grandes aleatórios e as entradas dos gráficos, do menor para o
-/// maior; o primeiro que falha decide. Os pontos (e o O(...)) vêm das
-/// entradas dos gráficos.
-LabVerdict julgar(LabChallenge d, List<LabStmt> programa) {
-  final grafico = entradasDoGrafico(d);
-  final casos = [
-    d.example,
-    ...d.edgeInputs(),
-    ...entradasDeEscala(d).keys,
-    ...grafico.keys,
-  ]..sort((a, b) => d.sizeOf(a).compareTo(d.sizeOf(b)));
-  final pontos = <LabComplexityPoint>[];
+/// Judges [program] like an online judge: example, edge cases, random large
+/// cases, and chart inputs sorted smallest-to-largest; the first failure stops
+/// judging. Complexity points and O(...) come from chart inputs.
+LabVerdict judgeProgram(LabChallenge challenge, List<LabStmt> program) {
+  final chart = chartInputs(challenge);
+  final cases = [
+    challenge.example,
+    ...challenge.edgeInputs(),
+    ...scaleInputs(challenge).keys,
+    ...chart.keys,
+  ]..sort((a, b) => challenge.sizeOf(a).compareTo(challenge.sizeOf(b)));
+  final points = <LabComplexityPoint>[];
 
-  for (final entrada in casos) {
-    final n = d.sizeOf(entrada);
-    final m = LabMachine(d.world(entrada), programa);
-    final terminou = m.run(d.budget);
-    final erro = m.error;
-    if (erro != null) {
+  for (final input in cases) {
+    final n = challenge.sizeOf(input);
+    final machine = LabMachine(challenge.world(input), program);
+    final finished = machine.run(challenge.budget);
+    final error = machine.error;
+    if (error != null) {
       return LabVerdict(
         LabVerdictKind.runtimeError,
         n: n,
-        input: d.describeInput(entrada),
-        message: erro.message,
-        blockId: erro.blockId,
-        optimalExponent: d.optimalExponent,
+        input: challenge.describeInput(input),
+        message: error.message,
+        blockId: error.blockId,
+        optimalExponent: challenge.optimalExponent,
       );
     }
-    if (!terminou) {
+    if (!finished) {
       return LabVerdict(
         LabVerdictKind.timeLimit,
         n: n,
-        input: d.describeInput(entrada),
+        input: challenge.describeInput(input),
         message:
-            'Passou de ${milhares(d.budget)} operações com n = $n. Pode ser um laço '
-            'que não termina ou trabalho repetido demais.',
-        blockId: m.currentBlock,
-        optimalExponent: d.optimalExponent,
+            'Passou de ${formatThousands(challenge.budget)} operações com n = $n. '
+            'Pode ser um laço que não termina ou trabalho repetido demais.',
+        blockId: machine.currentBlock,
+        optimalExponent: challenge.optimalExponent,
       );
     }
-    final certo = d.describeOutput(d.expected(entrada));
-    final obtido = d.describeOutput(d.output(m));
-    if (certo != obtido) {
+    final expectedText = challenge.describeOutput(challenge.expected(input));
+    final obtainedText = challenge.describeOutput(challenge.output(machine));
+    if (expectedText != obtainedText) {
       return LabVerdict(
         LabVerdictKind.wrongAnswer,
         n: n,
-        input: d.describeInput(entrada),
-        expected: certo,
-        obtained: obtido,
-        optimalExponent: d.optimalExponent,
+        input: challenge.describeInput(input),
+        expected: expectedText,
+        obtained: obtainedText,
+        optimalExponent: challenge.optimalExponent,
       );
     }
-    final medido = grafico[entrada];
-    if (medido != null) pontos.add(LabComplexityPoint(medido, m.ops));
+    final chartN = chart[input];
+    if (chartN != null) points.add(LabComplexityPoint(chartN, machine.ops));
   }
-  pontos.sort((a, b) => a.n.compareTo(b.n));
+  points.sort((a, b) => a.n.compareTo(b.n));
   return LabVerdict(
     LabVerdictKind.accepted,
-    points: pontos,
-    optimalPoints: medir(d, d.optimalProgram()) ?? const [],
-    exponent: estimarExpoente(pontos),
-    optimalExponent: d.optimalExponent,
+    points: points,
+    optimalPoints:
+        measureComplexity(challenge, challenge.optimalProgram()) ?? const [],
+    exponent: estimateExponent(points),
+    optimalExponent: challenge.optimalExponent,
   );
 }
 
-/// Frase curta para iniciantes sobre o que [bigO] de [e] significa.
-String explicarBigO(int e) => switch (e) {
+/// Short beginner-friendly explanation of what `bigO(e)` means.
+String explainBigO(int e) => switch (e) {
   <= 0 => '${bigO(e)}: o trabalho quase não muda quando a entrada cresce.',
   1 => '${bigO(e)}: com o dobro de dados, mais ou menos o dobro de operações.',
   2 => '${bigO(e)}: com o dobro de dados, umas 4 vezes mais operações.',

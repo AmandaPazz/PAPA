@@ -4,7 +4,7 @@ import '../models/progress_summary.dart';
 import 'progress_charts.dart';
 import 'progress_style.dart';
 
-/// Radar das áreas e lista expansível de tópicos de raciocínio lógico.
+/// Skill area radar chart paired with an expandable list of reasoning topics.
 class SkillMap extends StatefulWidget {
   final ProgressSummary summary;
 
@@ -15,22 +15,23 @@ class SkillMap extends StatefulWidget {
 }
 
 class _SkillMapState extends State<SkillMap> {
-  int? _aberta;
-  final Map<int, GlobalKey> _chaves = {};
+  int? _expandedIndex;
+  final Map<int, GlobalKey> _rowKeys = {};
 
-  void _alternar(int i) => setState(() => _aberta = _aberta == i ? null : i);
+  void _toggleArea(int index) =>
+      setState(() => _expandedIndex = _expandedIndex == index ? null : index);
 
-  void _abrirPeloRadar(int i) {
-    if (_aberta != i) setState(() => _aberta = i);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _mostrar(i));
+  void _openFromRadar(int index) {
+    if (_expandedIndex != index) setState(() => _expandedIndex = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToRow(index));
   }
 
-  void _mostrar(int i) {
-    final linha = _chaves[i]?.currentContext;
-    if (linha == null) return;
+  void _scrollToRow(int index) {
+    final rowContext = _rowKeys[index]?.currentContext;
+    if (rowContext == null) return;
     Scrollable.ensureVisible(
-      linha,
-      duration: _duracao(context),
+      rowContext,
+      duration: _animationDuration(context),
       alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
     );
   }
@@ -44,19 +45,19 @@ class _SkillMapState extends State<SkillMap> {
       children: [
         AreaRadar(
           areas: areas,
-          selected: _aberta,
-          onSelect: _abrirPeloRadar,
+          selected: _expandedIndex,
+          onSelect: _openFromRadar,
           trigger: widget.summary,
         ),
         const SizedBox(height: 12),
         for (final (i, area) in areas.indexed) ...[
           if (i > 0) const Divider(height: 12, color: ProgressStyle.border),
-          _LinhaArea(
-            key: _chaves.putIfAbsent(i, GlobalKey.new),
+          _SkillAreaRow(
+            key: _rowKeys.putIfAbsent(i, GlobalKey.new),
             area: area,
-            aberta: i == _aberta,
+            isExpanded: i == _expandedIndex,
             trigger: widget.summary,
-            onTap: () => _alternar(i),
+            onTap: () => _toggleArea(i),
           ),
         ],
       ],
@@ -64,35 +65,35 @@ class _SkillMapState extends State<SkillMap> {
   }
 }
 
-Duration _duracao(BuildContext context) =>
+Duration _animationDuration(BuildContext context) =>
     Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 1 : 250);
 
-/// Uma área de raciocínio lógico, com os tópicos logo abaixo quando aberta.
-class _LinhaArea extends StatelessWidget {
+/// Single logical reasoning area row with expandable topic breakdown.
+class _SkillAreaRow extends StatelessWidget {
   final SkillArea area;
-  final bool aberta;
+  final bool isExpanded;
   final Object? trigger;
   final VoidCallback onTap;
 
-  const _LinhaArea({
+  const _SkillAreaRow({
     super.key,
     required this.area,
-    required this.aberta,
+    required this.isExpanded,
     required this.trigger,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final nomeAmigavel = ProgressStyle.areaLabel(area.key, area.label);
-    final corArea = ProgressStyle.area(area.key);
+    final friendlyName = ProgressStyle.areaLabel(area.key, area.label);
+    final areaColor = ProgressStyle.area(area.key);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           button: true,
-          expanded: aberta,
+          expanded: isExpanded,
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(12),
@@ -103,19 +104,19 @@ class _LinhaArea extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: _Acerto(
-                        label: nomeAmigavel,
+                      child: _AccuracyBarRow(
+                        label: friendlyName,
                         attempted: area.attempted,
                         accuracy: area.accuracy,
                         trigger: trigger,
-                        color: corArea,
-                        highlighted: aberta,
+                        color: areaColor,
+                        highlighted: isExpanded,
                       ),
                     ),
                     const SizedBox(width: 8),
                     AnimatedRotation(
-                      turns: aberta ? 0.5 : 0,
-                      duration: _duracao(context),
+                      turns: isExpanded ? 0.5 : 0,
+                      duration: _animationDuration(context),
                       child: const Icon(
                         Icons.expand_more_rounded,
                         color: ProgressStyle.muted,
@@ -128,10 +129,10 @@ class _LinhaArea extends StatelessWidget {
           ),
         ),
         AnimatedSize(
-          duration: _duracao(context),
+          duration: _animationDuration(context),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
-          child: aberta
+          child: isExpanded
               ? Container(
                   margin: const EdgeInsets.only(top: 6, bottom: 8),
                   padding: const EdgeInsets.all(12),
@@ -139,7 +140,7 @@ class _LinhaArea extends StatelessWidget {
                     color: ProgressStyle.neutral,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: _topicos(nomeAmigavel),
+                  child: _buildTopics(friendlyName),
                 )
               : const SizedBox(width: double.infinity),
         ),
@@ -147,10 +148,10 @@ class _LinhaArea extends StatelessWidget {
     );
   }
 
-  Widget _topicos(String nomeAmigavel) {
+  Widget _buildTopics(String friendlyName) {
     if (area.topics.isEmpty) {
       return Text(
-        'Ainda não há problemas de $nomeAmigavel.',
+        'Ainda não há problemas de $friendlyName.',
         style: ProgressStyle.text(13),
       );
     }
@@ -159,7 +160,7 @@ class _LinhaArea extends StatelessWidget {
       spacing: 12,
       children: [
         for (final (i, t) in area.topics.indexed)
-          _Acerto(
+          _AccuracyBarRow(
             label: t.label,
             attempted: t.attempted,
             accuracy: t.accuracy,
@@ -171,7 +172,7 @@ class _LinhaArea extends StatelessWidget {
   }
 }
 
-class _Acerto extends StatelessWidget {
+class _AccuracyBarRow extends StatelessWidget {
   final String label;
   final int attempted;
   final double accuracy;
@@ -179,7 +180,7 @@ class _Acerto extends StatelessWidget {
   final Color color;
   final bool highlighted;
 
-  const _Acerto({
+  const _AccuracyBarRow({
     required this.label,
     required this.attempted,
     required this.accuracy,
@@ -206,7 +207,7 @@ class _Acerto extends StatelessWidget {
               ),
             ),
             Text(
-              attempted == 0 ? 'Sem notas' : formatarPorcentagem(accuracy),
+              attempted == 0 ? 'Sem notas' : formatPercentage(accuracy),
               style: attempted == 0
                   ? ProgressStyle.text(12.5)
                   : ProgressStyle.strong(13.5, ProgressStyle.dark),

@@ -1,4 +1,4 @@
-/// Situação do aluno em um problema.
+/// Student status on a problem.
 enum ProgressStatus {
   notStarted('Não iniciado'),
   inProgress('Em andamento'),
@@ -6,70 +6,71 @@ enum ProgressStatus {
 
   const ProgressStatus(this.label);
 
-  /// Texto pronto para a tela.
+  /// Display text for the UI.
   final String label;
 }
 
-/// Nível de domínio de um problema, definido pela melhor nota.
+/// Mastery level for a problem, determined by the best score.
 enum ProgressLevel {
-  /// Nenhuma tentativa ainda.
+  /// No attempts yet.
   none('Sem nota'),
 
-  /// Melhor nota abaixo de 70.
+  /// Best score below 70.
   practice('Praticar'),
 
-  /// Melhor nota de 70 até menos de 100.
+  /// Best score from 70 up to below 100.
   good('Bom'),
 
-  /// Melhor nota igual a 100.
+  /// Best score equal to 100.
   mastered('Dominado');
 
   const ProgressLevel(this.label);
 
-  /// Texto pronto para a tela.
+  /// Display text for the UI.
   final String label;
 }
 
-/// Progresso do aluno em um problema (item da lista).
+/// Student progress for a single problem (list item).
 class ProblemProgress {
-  /// Id do problema, para abrir a tela de detalhe.
+  /// Problem ID used to open the detail screen.
   final int problemId;
 
-  /// Título do problema.
+  /// Problem title.
   final String title;
 
-  /// Frase curta que apresenta o problema; vazia se não houver no banco.
+  /// Short introductory sentence; empty if absent in the database.
   final String description;
 
-  /// Valor do banco: 'easy', 'medium' ou 'hard'.
+  /// Database value: `'easy'`, `'medium'`, or `'hard'`.
   final String difficulty;
 
-  /// 'Fácil', 'Médio' ou 'Difícil'.
+  /// Localized label: `'Fácil'`, `'Médio'`, or `'Difícil'`.
   final String difficultyLabel;
 
-  /// Valor do banco, ex.: 'ad_hoc'.
+  /// Database value, e.g., `'ad_hoc'`.
   final String topic;
 
-  /// Texto para a tela, ex.: 'Ad hoc'.
+  /// Localized topic label, e.g., `'Ad hoc'`.
   final String topicLabel;
 
-  /// Não iniciado, em andamento ou concluído (use status.label na tela).
+  /// Not started, in progress, or completed (use `status.label` in the UI).
   final ProgressStatus status;
 
-  /// Melhor nota (0..100); nula se nunca tentou.
+  /// Best score (0..100); null if never attempted.
   final double? bestScore;
 
-  /// Tentativas feitas nesse problema.
+  /// Number of attempts made on this problem.
   final int attempts;
 
-  /// Data e hora local da última tentativa; nula se nunca tentou.
+  /// Local date and time of the latest attempt; null if never attempted.
   final DateTime? lastAttemptAt;
 
-  /// Acerto (true) ou erro (false) na última tentativa, na ordem das perguntas.
-  /// Vazia se nunca tentou; menor que o quiz se as vidas acabaram antes do fim.
+  /// Correct (`true`) or wrong (`false`) answers in the latest attempt, in
+  /// question order. Empty if never attempted; shorter than the quiz if lives
+  /// ran out before completion.
   final List<bool> lastAttemptResults;
 
-  /// Nível de domínio pela melhor nota (use level.label na tela).
+  /// Mastery level based on the best score (use `level.label` in the UI).
   final ProgressLevel level;
 
   const ProblemProgress({

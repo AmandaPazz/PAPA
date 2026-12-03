@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Resultado padronizado das operações de login e cadastro.
+/// Standardized outcome for sign-in, sign-up, and profile update operations.
 class AuthResult {
   final bool success;
   final String? errorMessage;
@@ -22,7 +22,7 @@ class AuthResult {
       requiresEmailConfirmation = false;
 }
 
-/// Dados básicos do perfil do aluno armazenados em public.users.
+/// Basic student profile data stored in `public.users`.
 class UserProfile {
   final String id;
   final String name;
@@ -36,14 +36,14 @@ class UserProfile {
     required this.email,
   });
 
-  /// Retorna apenas o primeiro nome para deixar a saudação da Home mais natural.
+  /// Returns only the first name for a more natural Home greeting.
   String get firstName {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return 'Estudante';
     return trimmed.split(RegExp(r'\s+')).first;
   }
 
-  /// Prioriza o nome de usuário escolhido no cadastro (ou usa o primeiro nome).
+  /// Prioritizes the chosen username (falling back to the first name).
   String get displayUsername {
     final trimmedUsername = username.trim();
     if (trimmedUsername.isNotEmpty) return trimmedUsername;
@@ -51,7 +51,7 @@ class UserProfile {
   }
 }
 
-/// Serviço central de autenticação integrado ao Supabase.
+/// Central authentication service backed by Supabase Auth.
 class AuthService {
   static const String resetPasswordRedirectUrl =
       'io.supabase.papa://reset-password';
@@ -69,7 +69,7 @@ class AuthService {
     return session != null && user != null && !user.isAnonymous;
   }
 
-  /// Verifica no banco (via função RPC) se o nome de usuário já está ocupado.
+  /// Checks via RPC whether the given username is available.
   Future<bool> isUsernameAvailable(String username) async {
     final normalized = username.trim().toLowerCase();
     final response = await _client.rpc(
@@ -79,7 +79,7 @@ class AuthService {
     return response == true;
   }
 
-  /// Faz login com e-mail e senha.
+  /// Signs in with email and password.
   Future<AuthResult> signIn({
     required String email,
     required String password,
@@ -100,8 +100,8 @@ class AuthService {
     }
   }
 
-  /// Cria uma conta nova no auth.users enviando name e username nos metadados
-  /// para que a Trigger do banco crie automaticamente a linha em public.users.
+  /// Creates a new account in `auth.users` passing `name` and `username` in
+  /// metadata so the database trigger inserts the matching `public.users` row.
   Future<AuthResult> signUp({
     required String name,
     required String username,
@@ -113,7 +113,7 @@ class AuthService {
     final normalizedEmail = email.trim().toLowerCase();
 
     try {
-      // 1. Checa antes se o @username está disponível para dar um erro claro
+      // 1. Check username availability upfront for a clear error message
       final available = await isUsernameAvailable(normalizedUsername);
       if (!available) {
         return const AuthResult.error(
@@ -121,15 +121,15 @@ class AuthService {
         );
       }
 
-      // 2. Cria o usuário no Supabase Auth levando name e username na "bagagem" (data)
+      // 2. Create user in Supabase Auth carrying name and username in metadata
       final response = await _client.auth.signUp(
         email: normalizedEmail,
         password: password,
         data: {'name': normalizedName, 'username': normalizedUsername},
       );
 
-      // Proteção para o caso de confirmação de e-mail ativada com e-mail já existente:
-      // o Supabase retorna um user com lista de identities vazia em vez de lançar erro.
+      // Guard for when email confirmation is enabled with an existing email:
+      // Supabase returns a user with an empty identities list instead of throwing.
       final identities = response.user?.identities;
       if (response.user != null && identities != null && identities.isEmpty) {
         return const AuthResult.error(
@@ -137,7 +137,7 @@ class AuthService {
         );
       }
 
-      // Se a confirmação de e-mail estiver ligada no painel, session vem null
+      // Session is null when email confirmation is required by project settings
       if (response.session == null) {
         return const AuthResult.ok(requiresEmailConfirmation: true);
       }
@@ -153,7 +153,7 @@ class AuthService {
     }
   }
 
-  /// Envia o e-mail de recuperação com o link que abre o app.
+  /// Sends a password recovery email containing the app deep-link.
   Future<AuthResult> sendPasswordResetEmail(String email) async {
     try {
       await _client.auth.resetPasswordForEmail(
@@ -171,7 +171,7 @@ class AuthService {
     }
   }
 
-  /// Salva a nova senha depois que o aluno volta pelo link do e-mail.
+  /// Saves the new password after the student returns via the recovery link.
   Future<AuthResult> updatePassword(String newPassword) async {
     try {
       await _client.auth.updateUser(UserAttributes(password: newPassword));
@@ -186,8 +186,8 @@ class AuthService {
     }
   }
 
-  /// Busca a ficha do aluno em public.users.
-  /// Se estiver sem internet, usa os dados salvos na própria sessão como plano B.
+  /// Fetches the student profile from `public.users`, falling back to auth
+  /// session metadata when offline.
   Future<UserProfile?> getCurrentUserProfile() async {
     final user = currentUser;
     if (user == null) return null;
@@ -226,8 +226,7 @@ class AuthService {
     );
   }
 
-  /// Atualiza nome de usuário e/ou nome de exibição em public.users e nos
-  /// metadados do Supabase Auth.
+  /// Updates `username` and/or display `name` in `public.users` and Auth metadata.
   Future<AuthResult> updateProfile({String? username, String? name}) async {
     final user = currentUser;
     if (user == null) {
@@ -289,12 +288,12 @@ class AuthService {
     }
   }
 
-  /// Encerra a sessão do aluno no aparelho e no Supabase.
+  /// Signs out the student locally and on Supabase.
   Future<void> signOut() async {
     await _client.auth.signOut();
   }
 
-  /// Traduz mensagens técnicas do Supabase Auth para português claro.
+  /// Translates technical Supabase Auth errors into user-facing Portuguese.
   String _translateAuthError(AuthException e) {
     final msg = e.message.toLowerCase();
 

@@ -1,31 +1,30 @@
 import '../models/problem_progress_detail.dart';
 import '../models/profile_data.dart';
 import '../services/progress_service.dart';
-import '../services/quiz_service.dart' show SemUsuarioException;
+import '../services/quiz_service.dart' show UnauthenticatedUserException;
 import 'progress_mock.dart';
 
-/// Serviço de exemplo para abrir as telas sem login nem internet:
-/// `ProgressController(service: ProgressServiceMock())`. Escolha o [cenario]
-/// para ver as trilhas em outro estado.
+/// Mock progress service for previewing screens without login or network:
+/// `ProgressController(service: ProgressServiceMock())`.
 class ProgressServiceMock implements ProgressService {
-  final CenarioMock cenario;
-  bool _saiu = false;
+  final MockScenario scenario;
+  bool _signedOut = false;
 
-  ProgressServiceMock({this.cenario = CenarioMock.padrao});
+  ProgressServiceMock({this.scenario = MockScenario.standard});
 
   @override
-  Future<ProfileData> buscarPerfil() async {
-    if (_saiu) throw const SemUsuarioException();
-    return ProgressMock.perfil(cenario: cenario);
+  Future<ProfileData> fetchProfile() async {
+    if (_signedOut) throw const UnauthenticatedUserException();
+    return ProgressMock.buildProfile(scenario: scenario);
   }
 
   @override
-  Future<ProblemProgressDetail> buscarDetalhe(int problemId) async =>
-      ProgressMock.detalhe(problemId, cenario: cenario);
+  Future<ProblemProgressDetail> fetchDetail(int problemId) async =>
+      ProgressMock.buildDetail(problemId, scenario: scenario);
 
   @override
-  Future<void> salvarMetaDiaria(int minutos) async {}
+  Future<void> saveDailyGoal(int minutes) async {}
 
   @override
-  Future<void> sair() async => _saiu = true;
+  Future<void> signOut() async => _signedOut = true;
 }

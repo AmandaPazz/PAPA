@@ -7,8 +7,8 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Cartão do Laboratório na aba Problemas, abaixo das trilhas (compacto,
-/// para não empurrar a lista de problemas).
+/// Compact Logic Lab card shown on the Problems tab below the trails (kept
+/// compact so it does not push the problem list down).
 class LabEntryCard extends StatelessWidget {
   const LabEntryCard({super.key});
 
@@ -49,7 +49,6 @@ class LabEntryCard extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text('Oficina', style: ProgressStyle.title(16)),
-                      betaPill,
                       TrailTag(
                         text: '${labChallengeIds.length} desafios',
                         color: TrailStyle.accent,
@@ -74,8 +73,8 @@ class LabEntryCard extends StatelessWidget {
   }
 }
 
-/// Põe o atalho do Laboratório (frasco) no canto do cartão [child] dos
-/// problemas com desafio preparado.
+/// Overlays the Logic Lab shortcut icon on the corner of [child] for problems
+/// that have a prepared challenge.
 class LabProblemBadge extends StatelessWidget {
   final Map<String, dynamic> problem;
   final Widget child;

@@ -7,7 +7,7 @@ import 'container_dot.dart';
 import 'progress_style.dart';
 import 'progress_widgets.dart';
 
-/// Aba "Problemas" da tela de progresso: os problemas já respondidos.
+/// "Problemas" tab on the progress screen listing already answered problems.
 class ProgressProblemsTab extends StatelessWidget {
   final ProgressSummary summary;
   final Future<void> Function() onRefresh;
@@ -24,12 +24,12 @@ class ProgressProblemsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final problemas = summary.answeredProblems;
+    final problems = summary.answeredProblems;
 
     return ProgressPage(
       onRefresh: onRefresh,
       children: [
-        if (problemas.isEmpty)
+        if (problems.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 48),
             child: ProgressMessage(
@@ -38,7 +38,7 @@ class ProgressProblemsTab extends StatelessWidget {
               text: 'Seus problemas aparecem aqui depois do primeiro quiz.',
             ),
           ),
-        for (final p in problemas)
+        for (final p in problems)
           AnsweredProblemCard(
             key: ValueKey(p.problemId),
             problem: p,
@@ -50,7 +50,7 @@ class ProgressProblemsTab extends StatelessWidget {
   }
 }
 
-/// Cartão de um problema respondido; tocar abre o histórico.
+/// Expandable card for an answered problem; tapping reveals attempt history.
 class AnsweredProblemCard extends StatefulWidget {
   final ProblemProgress problem;
   final Future<ProblemProgressDetail> Function(int problemId) loadDetail;
@@ -68,45 +68,45 @@ class AnsweredProblemCard extends StatefulWidget {
 }
 
 class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
-  bool _aberto = false;
-  Future<ProblemProgressDetail>? _detalhe;
+  bool _isExpanded = false;
+  Future<ProblemProgressDetail>? _detailFuture;
 
-  ProblemProgress get _problema => widget.problem;
+  ProblemProgress get _problem => widget.problem;
 
   @override
-  void didUpdateWidget(AnsweredProblemCard antigo) {
-    super.didUpdateWidget(antigo);
-    if (antigo.problem != widget.problem) {
-      _detalhe = _aberto ? _buscar() : null;
+  void didUpdateWidget(AnsweredProblemCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.problem != widget.problem) {
+      _detailFuture = _isExpanded ? _fetchDetail() : null;
     }
   }
 
-  Future<ProblemProgressDetail> _buscar() =>
-      widget.loadDetail(_problema.problemId);
+  Future<ProblemProgressDetail> _fetchDetail() =>
+      widget.loadDetail(_problem.problemId);
 
-  void _alternar() => setState(() {
-    _aberto = !_aberto;
-    if (_aberto) _detalhe ??= _buscar();
+  void _toggleExpanded() => setState(() {
+    _isExpanded = !_isExpanded;
+    if (_isExpanded) _detailFuture ??= _fetchDetail();
   });
 
   @override
   Widget build(BuildContext context) {
-    final semAnimacao = MediaQuery.disableAnimationsOf(context);
-    final isPraticar = _problema.level == ProgressLevel.practice;
-    final corBorda = (_aberto && isPraticar)
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isPractice = _problem.level == ProgressLevel.practice;
+    final borderColor = (_isExpanded && isPractice)
         ? ProgressStyle.orange
         : ProgressStyle.border;
 
     return Material(
-      color: _aberto
+      color: _isExpanded
           ? Colors.white
           : ProgressStyle.softBlue.withValues(alpha: 0.45),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-          color: corBorda,
-          width: (_aberto && isPraticar) ? 1.8 : 1.5,
+          color: borderColor,
+          width: (_isExpanded && isPractice) ? 1.8 : 1.5,
         ),
       ),
       child: Column(
@@ -114,23 +114,23 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
         children: [
           Semantics(
             button: true,
-            expanded: _aberto,
+            expanded: _isExpanded,
             child: InkWell(
-              onTap: _alternar,
+              onTap: _toggleExpanded,
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: _resumo(semAnimacao),
+                child: _buildSummary(disableAnimations),
               ),
             ),
           ),
           AnimatedSize(
-            duration: Duration(milliseconds: semAnimacao ? 1 : 250),
+            duration: Duration(milliseconds: disableAnimations ? 1 : 250),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
-            child: _aberto
+            child: _isExpanded
                 ? Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: _historico(),
+                    child: _buildHistory(),
                   )
                 : const SizedBox(width: double.infinity),
           ),
@@ -139,25 +139,25 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
     );
   }
 
-  /// Mostra [filho] no tamanho natural; só encolhe (escala) se passar de
-  /// [maxWidth], em tela estreita ou texto grande, em vez de estourar a linha.
-  static Widget _encolhe(Widget filho, {double maxWidth = 110}) =>
+  /// Displays [child] at natural size, scaling down only when exceeding
+  /// [maxWidth] on narrow screens or large font scales.
+  static Widget _fitMaxWidth(Widget child, {double maxWidth = 110}) =>
       ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
-        child: FittedBox(fit: BoxFit.scaleDown, child: filho),
+        child: FittedBox(fit: BoxFit.scaleDown, child: child),
       );
 
-  Widget _resumo(bool semAnimacao) {
-    final p = _problema;
-    final corNivel = ProgressStyle.level(p.level);
+  Widget _buildSummary(bool disableAnimations) {
+    final p = _problem;
+    final levelColor = ProgressStyle.level(p.level);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Linha superior: Dificuldade + Tópico à esquerda, Selo Sólido à direita
+        // Top row: Difficulty + Topic on the left, Mastery badge on the right
         Row(
           children: [
-            _encolhe(
+            _fitMaxWidth(
               PillLabel(
                 text: p.difficultyLabel,
                 color: ProgressStyle.difficulty(p.difficulty),
@@ -172,87 +172,99 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
                 style: ProgressStyle.text(12, ProgressStyle.body),
               ),
             ),
-            if (p.level != ProgressLevel.none)
-              _encolhe(
+            if (p.level != ProgressLevel.none) ...[
+              const SizedBox(width: 8),
+              _fitMaxWidth(
+                maxWidth: 96,
                 Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: corNivel,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: levelColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   child: Text(
                     p.level.label,
                     style: ProgressStyle.strong(11, Colors.white),
                   ),
                 ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 10),
 
-        // Título do problema
+        // Problem title
         Text(p.title, style: ProgressStyle.title(15)),
         const SizedBox(height: 4),
 
-        // Subtítulo: Melhor nota • tentativas • data
+        // Subtitle: Best score • attempts • date
         Text(
           [
-            'Melhor nota: ${formatarNota(p.bestScore ?? 0)}',
-            formatarQuantidade(p.attempts, 'tentativa', 'tentativas'),
-            if (p.lastAttemptAt != null) formatarData(p.lastAttemptAt!),
+            'Melhor nota: ${formatScore(p.bestScore ?? 0)}',
+            formatQuantity(p.attempts, 'tentativa', 'tentativas'),
+            if (p.lastAttemptAt != null) formatDate(p.lastAttemptAt!),
           ].join(' • '),
           style: ProgressStyle.text(12, ProgressStyle.body),
         ),
         const SizedBox(height: 12),
 
-        // Linha inferior: Bolinhas da última tentativa + "Ver histórico ›"
-        Row(
+        // Bottom row: Latest attempt dots + "Ver histórico ›"
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            if (p.lastAttemptResults.isNotEmpty) ...[
-              _encolhe(
-                maxWidth: 80,
-                Text('Última:', style: ProgressStyle.strong(12)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Semantics(
-                  label:
-                      'Última tentativa: '
-                      '${p.lastAttemptResults.where((r) => r).length} de '
-                      '${p.lastAttemptResults.length} respostas certas',
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final certa in p.lastAttemptResults)
-                        ContainerDot(
-                          color: certa
-                              ? ProgressStyle.green
-                              : ProgressStyle.red,
-                          size: 10,
-                        ),
-                    ],
+            if (p.lastAttemptResults.isNotEmpty)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _fitMaxWidth(
+                    maxWidth: 80,
+                    Text('Última:', style: ProgressStyle.strong(12)),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Semantics(
+                      label:
+                          'Última tentativa: '
+                          '${p.lastAttemptResults.where((r) => r).length} de '
+                          '${p.lastAttemptResults.length} respostas certas',
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final isCorrect in p.lastAttemptResults)
+                            ContainerDot(
+                              color: isCorrect
+                                  ? ProgressStyle.green
+                                  : ProgressStyle.red,
+                              size: 10,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ] else
-              const Spacer(),
-            _encolhe(
+            _fitMaxWidth(
               maxWidth: 140,
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _aberto ? 'Ocultar' : 'Ver histórico',
+                    _isExpanded ? 'Ocultar' : 'Ver histórico',
                     style: ProgressStyle.strong(12, ProgressStyle.blue),
                   ),
                   const SizedBox(width: 2),
                   AnimatedRotation(
-                    turns: _aberto ? 0.25 : 0,
-                    duration: Duration(milliseconds: semAnimacao ? 0 : 250),
+                    turns: _isExpanded ? 0.25 : 0,
+                    duration: Duration(
+                      milliseconds: disableAnimations ? 0 : 250,
+                    ),
                     child: const Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
@@ -268,9 +280,9 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
     );
   }
 
-  Widget _historico() {
+  Widget _buildHistory() {
     return FutureBuilder(
-      future: _detalhe,
+      future: _detailFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Padding(
@@ -278,19 +290,19 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-        final detalhe = snapshot.data;
-        final errada = detalhe?.mostMissedQuestion;
-        final temErro = errada != null;
+        final detail = snapshot.data;
+        final mostMissed = detail?.mostMissedQuestion;
+        final hasMistake = mostMissed != null;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (detalhe == null)
+            if (detail == null)
               TextButton(
                 onPressed: () {
-                  final detalhe = _buscar();
+                  final nextDetail = _fetchDetail();
                   setState(() {
-                    _detalhe = detalhe;
+                    _detailFuture = nextDetail;
                   });
                 },
                 child: const Text(
@@ -302,7 +314,7 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: temErro
+                  color: hasMistake
                       ? ProgressStyle.softOrange
                       : ProgressStyle.softBlue,
                   borderRadius: BorderRadius.circular(14),
@@ -310,27 +322,27 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (temErro) ...[
+                    if (hasMistake) ...[
                       Text(
-                        'Atenção: Etapa ${errada.questionOrder} com maior erro '
-                        '(${errada.timesWrong}x)',
+                        'Atenção: Etapa ${mostMissed.questionOrder} com maior erro '
+                        '(${mostMissed.timesWrong}x)',
                         style: ProgressStyle.strong(12, ProgressStyle.orange),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        errada.statement,
+                        mostMissed.statement,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: ProgressStyle.text(12, ProgressStyle.body),
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (detalhe.attempts.isNotEmpty) ...[
+                    if (detail.attempts.isNotEmpty) ...[
                       Text(
-                        detalhe.attempts.length == 1
-                            ? '1ª tentativa: nota ${formatarNota(detalhe.attempts.first.score)}'
-                            : 'Evolução: começou com ${formatarNota(detalhe.attempts.first.score)} '
-                                  'e chegou a ${formatarNota(detalhe.attempts.last.score)}',
+                        detail.attempts.length == 1
+                            ? '1ª tentativa: nota ${formatScore(detail.attempts.first.score)}'
+                            : 'Evolução: começou com ${formatScore(detail.attempts.first.score)} '
+                                  'e chegou a ${formatScore(detail.attempts.last.score)}',
                         style: ProgressStyle.strong(12, ProgressStyle.dark),
                       ),
                       const SizedBox(height: 8),
@@ -338,17 +350,15 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          for (final (i, a) in detalhe.attempts.indexed)
-                            _chipTentativa(i + 1, a.score),
+                          for (final (i, a) in detail.attempts.indexed)
+                            _buildAttemptChip(i + 1, a.score),
                         ],
                       ),
                       const SizedBox(height: 12),
                     ],
                     InkWell(
-                      onTap: () => widget.onOpenQuiz(
-                        _problema.problemId,
-                        _problema.title,
-                      ),
+                      onTap: () =>
+                          widget.onOpenQuiz(_problem.problemId, _problem.title),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -379,10 +389,10 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
     );
   }
 
-  Widget _chipTentativa(int numero, double nota) {
-    final cor = nota >= 80
+  Widget _buildAttemptChip(int attemptIndex, double score) {
+    final color = score >= 80
         ? ProgressStyle.green
-        : nota >= 50
+        : score >= 50
         ? ProgressStyle.blue
         : ProgressStyle.orange;
 
@@ -391,16 +401,16 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: cor.withValues(alpha: 0.35)),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
-      child: RichText(
-        text: TextSpan(
+      child: Text.rich(
+        TextSpan(
           style: ProgressStyle.text(11.5, ProgressStyle.muted),
           children: [
-            TextSpan(text: '$numeroª: '),
+            TextSpan(text: '$attemptIndexª: '),
             TextSpan(
-              text: formatarNota(nota),
-              style: ProgressStyle.strong(11.5, cor),
+              text: formatScore(score),
+              style: ProgressStyle.strong(11.5, color),
             ),
           ],
         ),

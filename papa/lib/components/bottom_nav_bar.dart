@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import '../services/device_feedback_service.dart';
 import 'progress_style.dart';
 
-/// Barra de navegação flutuante: cápsula limpa acima da borda inferior.
-/// Use com `Scaffold(extendBody: true)`.
+/// Floating bottom navigation bar: clean capsule above the bottom edge.
+/// Use with `Scaffold(extendBody: true)`.
 class CustomBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -17,7 +17,7 @@ class CustomBottomNavBar extends StatelessWidget {
     required this.onTap,
   });
 
-  static const _itens = [
+  static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Início'),
     (Icons.extension_outlined, Icons.extension_rounded, 'Problemas'),
     (Icons.person_outline_rounded, Icons.person_rounded, 'Perfil'),
@@ -25,8 +25,8 @@ class CustomBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final semAnimacao = MediaQuery.disableAnimationsOf(context);
-    final raio = BorderRadius.circular(34);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final borderRadius = BorderRadius.circular(34);
 
     return SafeArea(
       minimum: const EdgeInsets.fromLTRB(24, 8, 24, 16),
@@ -36,7 +36,7 @@ class CustomBottomNavBar extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 420),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: raio,
+              borderRadius: borderRadius,
               boxShadow: [
                 BoxShadow(
                   color: ProgressStyle.dark.withValues(alpha: 0.08),
@@ -46,24 +46,26 @@ class CustomBottomNavBar extends StatelessWidget {
               ],
             ),
             child: ClipRRect(
-              borderRadius: raio,
+              borderRadius: borderRadius,
               child: Container(
                 height: 66,
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.96),
-                  borderRadius: raio,
+                  borderRadius: borderRadius,
                   border: Border.all(color: ProgressStyle.border, width: 1.5),
                 ),
                 child: Stack(
                   children: [
-                    // Pílula que desliza atrás da aba selecionada
+                    // Sliding highlight pill behind the active tab
                     AnimatedAlign(
                       alignment: Alignment(currentIndex - 1.0, 0),
-                      duration: Duration(milliseconds: semAnimacao ? 0 : 320),
+                      duration: Duration(
+                        milliseconds: disableAnimations ? 0 : 320,
+                      ),
                       curve: Curves.easeOutCubic,
                       child: FractionallySizedBox(
-                        widthFactor: 1 / _itens.length,
+                        widthFactor: 1 / _items.length,
                         heightFactor: 1,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
@@ -75,7 +77,7 @@ class CustomBottomNavBar extends StatelessWidget {
                     ),
                     Row(
                       children: [
-                        for (final (i, item) in _itens.indexed)
+                        for (final (i, item) in _items.indexed)
                           Expanded(
                             child: NavItem(
                               icon: item.$1,
@@ -98,7 +100,8 @@ class CustomBottomNavBar extends StatelessWidget {
   }
 }
 
-/// Uma aba da barra: ícone com "pulinho" ao tocar e rótulo quando selecionada.
+/// Single navigation tab item: icon bounces lightly on tap and shows label
+/// when selected.
 class NavItem extends StatefulWidget {
   final IconData icon;
   final IconData selectedIcon;
@@ -120,73 +123,78 @@ class NavItem extends StatefulWidget {
 }
 
 class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
-  late final _pulo = AnimationController(
+  late final _bounceController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 260),
   );
 
-  void _tocar() {
+  void _handleTap() {
     DeviceFeedbackService.instance.selection();
-    if (!MediaQuery.disableAnimationsOf(context)) _pulo.forward(from: 0);
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _bounceController.forward(from: 0);
+    }
     widget.onTap();
   }
 
   @override
   void dispose() {
-    _pulo.dispose();
+    _bounceController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final semAnimacao = MediaQuery.disableAnimationsOf(context);
-    final duracao = Duration(milliseconds: semAnimacao ? 0 : 220);
-    final selecionada = widget.isSelected;
-    final cor = selecionada ? ProgressStyle.blue : ProgressStyle.muted;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final duration = Duration(milliseconds: disableAnimations ? 0 : 220);
+    final selected = widget.isSelected;
+    final color = selected ? ProgressStyle.blue : ProgressStyle.muted;
 
     return Semantics(
       button: true,
-      selected: selecionada,
+      selected: selected,
       label: widget.label,
-      onTap: _tocar,
+      onTap: _handleTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _tocar,
+        onTap: _handleTap,
         child: AnimatedBuilder(
-          animation: _pulo,
+          animation: _bounceController,
           builder: (_, child) => Transform.scale(
-            scale: 1 + 0.12 * math.sin(math.pi * _pulo.value),
+            scale: 1 + 0.12 * math.sin(math.pi * _bounceController.value),
             child: child,
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedSwitcher(
-                duration: duracao,
+                duration: duration,
                 child: Icon(
-                  selecionada ? widget.selectedIcon : widget.icon,
-                  key: ValueKey(selecionada),
+                  selected ? widget.selectedIcon : widget.icon,
+                  key: ValueKey(selected),
                   size: 22,
-                  color: cor,
+                  color: color,
                 ),
               ),
               AnimatedAlign(
                 alignment: Alignment.topCenter,
-                heightFactor: selecionada ? 1 : 0,
-                duration: duracao,
+                heightFactor: selected ? 1 : 0,
+                duration: duration,
                 curve: Curves.easeOut,
                 child: AnimatedOpacity(
-                  opacity: selecionada ? 1 : 0,
-                  duration: duracao,
+                  opacity: selected ? 1 : 0,
+                  duration: duration,
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      textScaler: MediaQuery.textScalerOf(context)
-                          .clamp(maxScaleFactor: 1.3),
-                      style: ProgressStyle.strong(11, cor),
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        textScaler: MediaQuery.textScalerOf(context)
+                            .clamp(maxScaleFactor: 1.3),
+                        style: ProgressStyle.strong(11, color),
+                      ),
                     ),
                   ),
                 ),

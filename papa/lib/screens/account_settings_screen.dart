@@ -11,8 +11,8 @@ import '../services/progress_signal.dart';
 import 'login_screen.dart';
 import 'onboarding_screen.dart';
 
-/// Tela de gerenciamento da conta e configurações do aplicativo, acessível
-/// ao tocar no card do aluno na aba Perfil.
+/// Account management and app settings screen, opened by tapping the student
+/// profile card on the Profile tab.
 class AccountSettingsScreen extends StatefulWidget {
   final ProgressController controller;
   final AuthService? authService;
@@ -46,37 +46,37 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     _feedback.init();
   }
 
-  Future<void> _alternarLembretes(bool valor) async {
+  Future<void> _toggleReminders(bool enabled) async {
     if (_isUpdatingReminders) return;
     _feedback.selection();
     setState(() => _isUpdatingReminders = true);
 
-    final resultado = await _feedback.setRemindersEnabled(valor);
+    final result = await _feedback.setRemindersEnabled(enabled);
     if (!mounted) return;
     setState(() => _isUpdatingReminders = false);
 
-    switch (resultado) {
+    switch (result) {
       case NotificationToggleResult.enabled:
-        _mostrarAviso(
+        _showToast(
           'Lembrete diário ativado para as ${_feedback.formattedReminderTime}!',
         );
       case NotificationToggleResult.disabled:
-        _mostrarAviso('Lembretes de estudo desativados.');
+        _showToast('Lembretes de estudo desativados.');
       case NotificationToggleResult.permissionDenied:
-        _mostrarAviso(
+        _showToast(
           'Permissão de notificações negada. Ative nas configurações do celular.',
-          erro: true,
+          isError: true,
         );
       case NotificationToggleResult.unsupportedPlatform:
-        _mostrarAviso(
+        _showToast(
           'Preferência salva! Alertas locais funcionam no app Android.',
         );
     }
   }
 
-  Future<void> _escolherHorarioLembrete() async {
+  Future<void> _pickReminderTime() async {
     _feedback.selection();
-    final escolhido = await showTimePicker(
+    final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(
         hour: _feedback.reminderHour,
@@ -100,40 +100,40 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       },
     );
 
-    if (escolhido == null || !mounted) return;
-    await _feedback.setReminderTime(escolhido.hour, escolhido.minute);
+    if (picked == null || !mounted) return;
+    await _feedback.setReminderTime(picked.hour, picked.minute);
     _feedback.success();
-    _mostrarAviso(
+    _showToast(
       'Horário do lembrete atualizado para ${_feedback.formattedReminderTime}!',
     );
   }
 
-  Future<void> _testarNotificacao() async {
+  Future<void> _sendTestNotification() async {
     _feedback.light();
-    final enviou = await _feedback.sendTestNotification();
+    final sent = await _feedback.sendTestNotification();
     if (!mounted) return;
-    if (enviou) {
-      _mostrarAviso('Notificação de teste enviada! Confira a barra do celular.');
+    if (sent) {
+      _showToast('Notificação de teste enviada! Confira a barra do celular.');
     } else {
-      _mostrarAviso(
+      _showToast(
         'Não foi possível exibir a notificação. Verifique a permissão no Android.',
-        erro: true,
+        isError: true,
       );
     }
   }
 
-  Future<void> _alternarFeedbackTatil(bool valor) async {
-    await _feedback.setHapticEnabled(valor);
+  Future<void> _toggleHaptics(bool enabled) async {
+    await _feedback.setHapticEnabled(enabled);
   }
 
-  void _mostrarAviso(String mensagem, {bool erro = false}) {
+  void _showToast(String message, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: erro ? ProgressStyle.red : ProgressStyle.dark,
+        backgroundColor: isError ? ProgressStyle.red : ProgressStyle.dark,
         content: Text(
-          mensagem,
+          message,
           style: GoogleFonts.inter(
             color: Colors.white,
             fontSize: 13,
@@ -144,16 +144,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     );
   }
 
-  Future<void> _abrirModalEditarUsername(ProfileData perfil) async {
+  Future<void> _openEditUsernameSheet(ProfileData profile) async {
     final formKey = GlobalKey<FormState>();
-    final usernameController = TextEditingController(text: perfil.username);
-    bool usarComoNomeExibicao = true;
-    bool salvando = false;
-    String? erroInline;
+    final usernameController = TextEditingController(text: profile.username);
+    bool useAsDisplayName = true;
+    bool isSaving = false;
+    String? inlineError;
 
-    final salvou = await showModalBottomSheet<bool>(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -161,28 +162,28 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            Future<void> salvar() async {
-              if (salvando) return;
+            Future<void> submit() async {
+              if (isSaving) return;
               if (!(formKey.currentState?.validate() ?? false)) return;
 
-              final novoUsername = usernameController.text.trim().toLowerCase();
+              final nextUsername = usernameController.text.trim().toLowerCase();
               setModalState(() {
-                salvando = true;
-                erroInline = null;
+                isSaving = true;
+                inlineError = null;
               });
 
-              final resultado = await _authService.updateProfile(
-                username: novoUsername,
-                name: usarComoNomeExibicao ? novoUsername : null,
+              final result = await _authService.updateProfile(
+                username: nextUsername,
+                name: useAsDisplayName ? nextUsername : null,
               );
 
               if (!context.mounted) return;
 
-              if (!resultado.success) {
+              if (!result.success) {
                 setModalState(() {
-                  salvando = false;
-                  erroInline =
-                      resultado.errorMessage ??
+                  isSaving = false;
+                  inlineError =
+                      result.errorMessage ??
                       'Não foi possível atualizar o nome de usuário.';
                 });
                 return;
@@ -191,14 +192,16 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               Navigator.of(context).pop(true);
             }
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                12,
-                20,
-                24 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: Form(
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  12,
+                  20,
+                  24 + MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: Form(
                 key: formKey,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -225,7 +228,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                       style: ProgressStyle.text(13),
                     ),
                     const SizedBox(height: 16),
-                    if (erroInline != null) ...[
+                    if (inlineError != null) ...[
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
@@ -234,7 +237,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          erroInline!,
+                          inlineError!,
                           style: GoogleFonts.inter(
                             color: ProgressStyle.red,
                             fontSize: 12.5,
@@ -246,7 +249,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     ],
                     TextFormField(
                       controller: usernameController,
-                      enabled: !salvando,
+                      enabled: !isSaving,
                       autofocus: true,
                       autocorrect: false,
                       textInputAction: TextInputAction.done,
@@ -271,15 +274,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                         }
                         return null;
                       },
-                      onFieldSubmitted: (_) => salvar(),
+                      onFieldSubmitted: (_) => submit(),
                     ),
                     const SizedBox(height: 12),
                     InkWell(
-                      onTap: salvando
+                      onTap: isSaving
                           ? null
                           : () => setModalState(
-                              () =>
-                                  usarComoNomeExibicao = !usarComoNomeExibicao,
+                              () => useAsDisplayName = !useAsDisplayName,
                             ),
                       borderRadius: BorderRadius.circular(10),
                       child: Padding(
@@ -290,15 +292,15 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                               width: 22,
                               height: 22,
                               child: Checkbox(
-                                value: usarComoNomeExibicao,
+                                value: useAsDisplayName,
                                 activeColor: ProgressStyle.blue,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(6),
                                 ),
-                                onChanged: salvando
+                                onChanged: isSaving
                                     ? null
                                     : (v) => setModalState(
-                                        () => usarComoNomeExibicao = v ?? true,
+                                        () => useAsDisplayName = v ?? true,
                                       ),
                               ),
                             ),
@@ -319,18 +321,22 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
-                      height: 50,
                       child: ElevatedButton(
-                        onPressed: salvando ? null : salvar,
+                        onPressed: isSaving ? null : submit,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: ProgressStyle.blue,
                           foregroundColor: Colors.white,
                           elevation: 0,
+                          minimumSize: const Size.fromHeight(50),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        child: salvando
+                        child: isSaving
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
@@ -341,12 +347,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                               )
                             : Text(
                                 'Salvar nome de usuário',
+                                textAlign: TextAlign.center,
                                 style: ProgressStyle.strong(14, Colors.white),
                               ),
                       ),
                     ),
                   ],
                 ),
+              ),
               ),
             );
           },
@@ -356,22 +364,23 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
     usernameController.dispose();
 
-    if (salvou == true) {
+    if (saved == true) {
       progressSignal.value++;
       await _controller.refresh();
-      _mostrarAviso('Nome de usuário atualizado com sucesso!');
+      _showToast('Nome de usuário atualizado com sucesso!');
     }
   }
 
-  Future<void> _abrirModalEditarNome(ProfileData perfil) async {
+  Future<void> _openEditDisplayNameSheet(ProfileData profile) async {
     final formKey = GlobalKey<FormState>();
-    final nameController = TextEditingController(text: perfil.displayName);
-    bool salvando = false;
-    String? erroInline;
+    final nameController = TextEditingController(text: profile.displayName);
+    bool isSaving = false;
+    String? inlineError;
 
-    final salvou = await showModalBottomSheet<bool>(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -379,27 +388,25 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            Future<void> salvar() async {
-              if (salvando) return;
+            Future<void> submit() async {
+              if (isSaving) return;
               if (!(formKey.currentState?.validate() ?? false)) return;
 
-              final novoNome = nameController.text.trim();
+              final nextName = nameController.text.trim();
               setModalState(() {
-                salvando = true;
-                erroInline = null;
+                isSaving = true;
+                inlineError = null;
               });
 
-              final resultado = await _authService.updateProfile(
-                name: novoNome,
-              );
+              final result = await _authService.updateProfile(name: nextName);
 
               if (!context.mounted) return;
 
-              if (!resultado.success) {
+              if (!result.success) {
                 setModalState(() {
-                  salvando = false;
-                  erroInline =
-                      resultado.errorMessage ??
+                  isSaving = false;
+                  inlineError =
+                      result.errorMessage ??
                       'Não foi possível atualizar o nome.';
                 });
                 return;
@@ -408,14 +415,16 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               Navigator.of(context).pop(true);
             }
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                12,
-                20,
-                24 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: Form(
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  12,
+                  20,
+                  24 + MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: Form(
                 key: formKey,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -442,7 +451,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                       style: ProgressStyle.text(13),
                     ),
                     const SizedBox(height: 16),
-                    if (erroInline != null) ...[
+                    if (inlineError != null) ...[
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
@@ -451,7 +460,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          erroInline!,
+                          inlineError!,
                           style: GoogleFonts.inter(
                             color: ProgressStyle.red,
                             fontSize: 12.5,
@@ -463,7 +472,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     ],
                     TextFormField(
                       controller: nameController,
-                      enabled: !salvando,
+                      enabled: !isSaving,
                       autofocus: true,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.done,
@@ -482,23 +491,27 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                         }
                         return null;
                       },
-                      onFieldSubmitted: (_) => salvar(),
+                      onFieldSubmitted: (_) => submit(),
                     ),
                     const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
-                      height: 50,
                       child: ElevatedButton(
-                        onPressed: salvando ? null : salvar,
+                        onPressed: isSaving ? null : submit,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: ProgressStyle.blue,
                           foregroundColor: Colors.white,
                           elevation: 0,
+                          minimumSize: const Size.fromHeight(50),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        child: salvando
+                        child: isSaving
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
@@ -509,12 +522,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                               )
                             : Text(
                                 'Salvar nome',
+                                textAlign: TextAlign.center,
                                 style: ProgressStyle.strong(14, Colors.white),
                               ),
                       ),
                     ),
                   ],
                 ),
+              ),
               ),
             );
           },
@@ -524,23 +539,24 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
     nameController.dispose();
 
-    if (salvou == true) {
+    if (saved == true) {
       progressSignal.value++;
       await _controller.refresh();
-      _mostrarAviso('Nome de exibição atualizado!');
+      _showToast('Nome de exibição atualizado!');
     }
   }
 
-  Future<void> _solicitarRedefinicaoSenha(String email) async {
+  Future<void> _requestPasswordReset(String email) async {
     if (_isSendingReset) return;
     if (email.trim().isEmpty) {
-      _mostrarAviso('Nenhum e-mail vinculado a esta conta.', erro: true);
+      _showToast('Nenhum e-mail vinculado a esta conta.', isError: true);
       return;
     }
 
-    final confirmar = await showDialog<bool>(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('Redefinir senha?', style: ProgressStyle.title(17)),
@@ -569,7 +585,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       ),
     );
 
-    if (confirmar != true) return;
+    if (confirmed != true) return;
 
     setState(() => _isSendingReset = true);
     final result = await _authService.sendPasswordResetEmail(email);
@@ -577,53 +593,61 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     setState(() => _isSendingReset = false);
 
     if (result.success) {
-      _mostrarAviso('Link de redefinição enviado para $email.');
+      _showToast('Link de redefinição enviado para $email.');
     } else {
-      _mostrarAviso(
+      _showToast(
         result.errorMessage ?? 'Não foi possível enviar o link agora.',
-        erro: true,
+        isError: true,
       );
     }
   }
 
-  Future<void> _abrirModalMetaDiaria() async {
+  Future<void> _openDailyGoalSheet() async {
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(99),
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              ListenableBuilder(
-                listenable: _controller,
-                builder: (context, _) => DailyGoalCard(controller: _controller),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 48,
-                child: ElevatedButton(
+                const SizedBox(height: 18),
+                ListenableBuilder(
+                  listenable: _controller,
+                  builder: (context, _) =>
+                      DailyGoalCard(controller: _controller),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
                   onPressed: () => Navigator.of(sheetContext).pop(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: ProgressStyle.blue,
                     foregroundColor: Colors.white,
                     elevation: 0,
+                    minimumSize: const Size.fromHeight(48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -633,15 +657,15 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     style: ProgressStyle.strong(14, Colors.white),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
     );
   }
 
-  void _reverOnboarding() {
+  void _replayOnboarding() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (routeContext) => OnboardingScreen(
@@ -651,34 +675,31 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     );
   }
 
-  void _mostrarSobreApp() {
+  void _showAboutDialog() {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: ProgressStyle.softBlue,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.smart_toy_rounded,
-                color: ProgressStyle.blue,
-                size: 20,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                'assets/images/app_icon.png',
+                width: 36,
+                height: 36,
+                fit: BoxFit.cover,
               ),
             ),
             const SizedBox(width: 10),
-            Text('Sobre o PAPA', style: ProgressStyle.title(17)),
+            Expanded(child: Text('Sobre o PAPA', style: ProgressStyle.title(17))),
           ],
         ),
         content: Text(
           'O PAPA ajuda estudantes a desenvolverem raciocínio lógico e '
-          'algorítmico passo a passo com desafios inspirados na trilha USACO Bronze.\n\n'
+          'algorítmico passo a passo com desafios progressivos.\n\n'
           'Versão 1.0.0',
           style: ProgressStyle.text(13.5, ProgressStyle.body),
         ),
@@ -700,12 +721,13 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     );
   }
 
-  Future<void> _confirmarLogout() async {
+  Future<void> _confirmSignOut() async {
     if (_isSigningOut) return;
 
-    final confirmar = await showDialog<bool>(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('Sair da conta?', style: ProgressStyle.title(17)),
@@ -734,7 +756,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       ),
     );
 
-    if (confirmar != true) return;
+    if (confirmed != true) return;
 
     setState(() => _isSigningOut = true);
     await _controller.signOut();
@@ -759,10 +781,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         fontSize: 14.5,
         fontWeight: FontWeight.w600,
       ),
-      hintStyle: GoogleFonts.inter(
-        color: ProgressStyle.muted,
-        fontSize: 14,
-      ),
+      hintStyle: GoogleFonts.inter(color: ProgressStyle.muted, fontSize: 14),
       filled: true,
       fillColor: ProgressStyle.softBlue,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
@@ -794,42 +813,52 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: Column(
-          children: [
-            // Cabeçalho no mesmo padrão visual da tela Meu Progresso
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-              child: Row(
-                children: [
-                  InkWell(
-                    onTap: () => Navigator.maybePop(context),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: ProgressStyle.softBlue,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: Column(
+              children: [
+                // Header matching the ProgressScreen visual style
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                  child: Row(
+                    children: [
+                      InkWell(
+                        onTap: () => Navigator.maybePop(context),
                         borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: ProgressStyle.softBlue,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.chevron_left_rounded,
+                            color: ProgressStyle.dark,
+                            size: 24,
+                          ),
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.chevron_left_rounded,
-                        color: ProgressStyle.dark,
-                        size: 24,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Minha Conta',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ProgressStyle.title(20),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Text('Minha Conta', style: ProgressStyle.title(20)),
-                ],
-              ),
-            ),
+                ),
 
             Expanded(
               child: ListenableBuilder(
                 listenable: Listenable.merge([_controller, _feedback]),
                 builder: (context, _) {
-                  final perfil = _controller.profile;
-                  if (perfil == null) {
+                  final profile = _controller.profile;
+                  if (profile == null) {
                     return const Center(
                       child: CircularProgressIndicator(
                         color: ProgressStyle.blue,
@@ -840,31 +869,31 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                   return ListView(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                     children: [
-                      _resumoConta(perfil),
+                      _buildAccountSummary(profile),
                       const SizedBox(height: 24),
 
                       Text('Dados da conta', style: ProgressStyle.title(15)),
                       const SizedBox(height: 10),
-                      _grupoConfiguracoes([
-                        _itemAcao(
+                      _buildSettingsGroup([
+                        _buildActionRow(
                           icon: Icons.alternate_email_rounded,
-                          titulo: 'Nome de usuário',
-                          subtitulo: perfil.username.isNotEmpty
-                              ? '@${perfil.username}'
+                          title: 'Nome de usuário',
+                          subtitle: profile.username.isNotEmpty
+                              ? '@${profile.username}'
                               : 'Definir nome de usuário',
-                          onTap: () => _abrirModalEditarUsername(perfil),
+                          onTap: () => _openEditUsernameSheet(profile),
                         ),
-                        _itemAcao(
+                        _buildActionRow(
                           icon: Icons.badge_outlined,
-                          titulo: 'Nome de exibição',
-                          subtitulo: perfil.displayName,
-                          onTap: () => _abrirModalEditarNome(perfil),
+                          title: 'Nome de exibição',
+                          subtitle: profile.displayName,
+                          onTap: () => _openEditDisplayNameSheet(profile),
                         ),
-                        _itemAcao(
+                        _buildActionRow(
                           icon: Icons.mail_outline_rounded,
-                          titulo: 'E-mail',
-                          subtitulo: perfil.email.isNotEmpty
-                              ? perfil.email
+                          title: 'E-mail',
+                          subtitle: profile.email.isNotEmpty
+                              ? profile.email
                               : 'Não informado',
                           trailing: Container(
                             padding: const EdgeInsets.symmetric(
@@ -884,84 +913,84 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                             ),
                           ),
                         ),
-                        _itemAcao(
+                        _buildActionRow(
                           icon: Icons.lock_outline_rounded,
-                          titulo: 'Redefinir senha',
-                          subtitulo: _isSendingReset
+                          title: 'Redefinir senha',
+                          subtitle: _isSendingReset
                               ? 'Enviando link...'
                               : 'Enviar link de recuperação por e-mail',
-                          onTap: () => _solicitarRedefinicaoSenha(perfil.email),
+                          onTap: () => _requestPasswordReset(profile.email),
                         ),
                       ]),
                       const SizedBox(height: 24),
 
                       Text('Preferências', style: ProgressStyle.title(15)),
                       const SizedBox(height: 10),
-                      _grupoConfiguracoes([
-                        _itemAcao(
+                      _buildSettingsGroup([
+                        _buildActionRow(
                           icon: Icons.flag_outlined,
-                          titulo: 'Meta diária de estudo',
-                          subtitulo:
+                          title: 'Meta diária de estudo',
+                          subtitle:
                               '${_controller.dailyGoalMinutes} min por dia',
-                          onTap: _abrirModalMetaDiaria,
+                          onTap: _openDailyGoalSheet,
                         ),
-                        _itemSwitch(
+                        _buildSwitchRow(
                           icon: Icons.notifications_none_rounded,
-                          titulo: 'Lembretes de estudo',
-                          subtitulo: _feedback.isRemindersEnabled
+                          title: 'Lembretes de estudo',
+                          subtitle: _feedback.isRemindersEnabled
                               ? 'Ativo diariamente às ${_feedback.formattedReminderTime}'
                               : 'Avisos para manter sua ofensiva ativa',
                           value: _feedback.isRemindersEnabled,
-                          onChanged: _alternarLembretes,
+                          onChanged: _toggleReminders,
                         ),
                         if (_feedback.isRemindersEnabled) ...[
-                          _itemAcao(
+                          _buildActionRow(
                             icon: Icons.schedule_rounded,
-                            titulo: 'Horário do lembrete',
-                            subtitulo:
+                            title: 'Horário do lembrete',
+                            subtitle:
                                 'Todos os dias às ${_feedback.formattedReminderTime}',
-                            onTap: _escolherHorarioLembrete,
+                            onTap: _pickReminderTime,
                           ),
-                          _itemAcao(
+                          _buildActionRow(
                             icon: Icons.notifications_active_outlined,
-                            titulo: 'Testar notificação agora',
-                            subtitulo:
+                            title: 'Testar notificação agora',
+                            subtitle:
                                 'Enviar um alerta de teste para este aparelho',
-                            onTap: _testarNotificacao,
+                            onTap: _sendTestNotification,
                           ),
                         ],
-                        _itemSwitch(
+                        _buildSwitchRow(
                           icon: Icons.vibration_rounded,
-                          titulo: 'Feedback tátil',
-                          subtitulo: _feedback.isHapticEnabled
+                          title: 'Feedback tátil',
+                          subtitle: _feedback.isHapticEnabled
                               ? 'Vibração ativa em quizzes, abas e sliders'
                               : 'Vibração do aplicativo desativada',
                           value: _feedback.isHapticEnabled,
-                          onChanged: _alternarFeedbackTatil,
+                          onChanged: _toggleHaptics,
                         ),
                       ]),
                       const SizedBox(height: 24),
 
                       Text('Sobre o PAPA', style: ProgressStyle.title(15)),
                       const SizedBox(height: 10),
-                      _grupoConfiguracoes([
-                        _itemAcao(
+                      _buildSettingsGroup([
+                        _buildActionRow(
                           icon: Icons.smart_toy_outlined,
-                          titulo: 'Rever introdução',
-                          subtitulo: 'Ver novamente a apresentação do app',
-                          onTap: _reverOnboarding,
+                          title: 'Rever introdução',
+                          subtitle: 'Ver novamente a apresentação do app',
+                          onTap: _replayOnboarding,
                         ),
-                        _itemAcao(
+                        _buildActionRow(
                           icon: Icons.info_outline_rounded,
-                          titulo: 'Sobre o aplicativo',
-                          subtitulo: 'Versão 1.0.0 • Trilha Lógica Bronze',
-                          onTap: _mostrarSobreApp,
+                          title: 'Sobre o aplicativo',
+                          subtitle: 'Versão 1.0.0 • Trilha Lógica Bronze',
+                          onTap: _showAboutDialog,
                         ),
                       ]),
                       const SizedBox(height: 28),
 
                       OutlinedButton.icon(
-                        onPressed: _isSigningOut ? null : _confirmarLogout,
+                        onPressed: _isSigningOut ? null : _confirmSignOut,
                         icon: _isSigningOut
                             ? const SizedBox(
                                 width: 18,
@@ -994,12 +1023,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ),
             ),
           ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _resumoConta(ProfileData perfil) {
+  Widget _buildAccountSummary(ProfileData profile) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -1012,7 +1043,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             radius: 30,
             backgroundColor: ProgressStyle.blue,
             child: Text(
-              perfil.initials,
+              profile.initials,
               textScaler: TextScaler.noScaling,
               style: ProgressStyle.title(20, Colors.white),
             ),
@@ -1022,18 +1053,18 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(perfil.displayName, style: ProgressStyle.title(17)),
-                if (perfil.username.isNotEmpty) ...[
+                Text(profile.displayName, style: ProgressStyle.title(17)),
+                if (profile.username.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
-                    '@${perfil.username}',
+                    '@${profile.username}',
                     style: ProgressStyle.strong(12.5, ProgressStyle.blue),
                   ),
                 ],
-                if (perfil.email.isNotEmpty) ...[
+                if (profile.email.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
-                    perfil.email,
+                    profile.email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ProgressStyle.text(12.5),
@@ -1058,7 +1089,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                         style: ProgressStyle.strong(11, Colors.white),
                       ),
                     ),
-                    if (perfil.memberSince != null)
+                    if (profile.memberSince != null)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -1069,7 +1100,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          'Desde ${formatarData(perfil.memberSince!)}',
+                          'Desde ${formatDate(profile.memberSince!)}',
                           style: ProgressStyle.strong(11, ProgressStyle.body),
                         ),
                       ),
@@ -1083,7 +1114,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     );
   }
 
-  Widget _grupoConfiguracoes(List<Widget> itens) {
+  Widget _buildSettingsGroup(List<Widget> items) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1093,9 +1124,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          for (int i = 0; i < itens.length; i++) ...[
-            itens[i],
-            if (i < itens.length - 1)
+          for (int i = 0; i < items.length; i++) ...[
+            items[i],
+            if (i < items.length - 1)
               const Divider(
                 height: 1,
                 thickness: 1.2,
@@ -1108,10 +1139,10 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     );
   }
 
-  Widget _itemAcao({
+  Widget _buildActionRow({
     required IconData icon,
-    required String titulo,
-    required String subtitulo,
+    required String title,
+    required String subtitle,
     VoidCallback? onTap,
     Widget? trailing,
   }) {
@@ -1137,10 +1168,10 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(titulo, style: ProgressStyle.strong(14)),
+                    Text(title, style: ProgressStyle.strong(14)),
                     const SizedBox(height: 2),
                     Text(
-                      subtitulo,
+                      subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ProgressStyle.text(12.5),
@@ -1164,10 +1195,10 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     );
   }
 
-  Widget _itemSwitch({
+  Widget _buildSwitchRow({
     required IconData icon,
-    required String titulo,
-    required String subtitulo,
+    required String title,
+    required String subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
@@ -1189,9 +1220,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(titulo, style: ProgressStyle.strong(14)),
+                Text(title, style: ProgressStyle.strong(14)),
                 const SizedBox(height: 2),
-                Text(subtitulo, style: ProgressStyle.text(12.5)),
+                Text(subtitle, style: ProgressStyle.text(12.5)),
               ],
             ),
           ),

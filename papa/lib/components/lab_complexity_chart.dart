@@ -6,85 +6,85 @@ import '../models/lab_challenge.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Cores das curvas de referência O(n), O(n²) e O(n³).
-const _corDaReferencia = {
+/// Colors for reference complexity curves O(n), O(n²), and O(n³).
+const _referenceColors = {
   1: ProgressStyle.green,
   2: Color(0xFF7C3AED),
   3: Color(0xFFBE185D),
 };
 
-/// Cores das curvas do aluno e da solução ótima.
+/// Colors for the student's curve and the optimal reference curve.
 abstract final class LabChartColors {
   static const student = TrailStyle.accent;
   static const optimal = ProgressStyle.blue;
 }
 
-/// Topo e passo "redondos" do eixo y: o menor topo ≥ [maior] com 3 a 6
-/// linhas de grade e passo 1, 2, 2,5 ou 5 × 10^k (no empate, o passo maior).
-(int topo, int passo) escalaDoGrafico(num maior) {
-  final alvo = math.max(maior, 1);
-  (int, int)? melhor;
+/// Round top bound and step size for the y-axis: smallest top `>= maxVal`
+/// with 3 to 6 grid lines and step `1, 2, 2.5, or 5 * 10^k` (largest step on
+/// ties).
+(int top, int step) computeChartScale(num maxVal) {
+  final target = math.max(maxVal, 1);
+  (int, int)? best;
   for (var k = 0; k < 12; k++) {
     for (final m in const [10, 20, 25, 50]) {
-      if (k == 0 && m == 25) continue; // 2,5 não é inteiro
-      final passo = m * math.pow(10, k) ~/ 10;
-      final linhas = math.max((alvo / passo).ceil(), 3);
-      if (linhas > 6) continue;
-      final topo = passo * linhas;
-      if (melhor == null ||
-          topo < melhor.$1 ||
-          (topo == melhor.$1 && passo > melhor.$2)) {
-        melhor = (topo, passo);
+      if (k == 0 && m == 25) continue; // 2.5 is not an integer.
+      final step = m * math.pow(10, k) ~/ 10;
+      final lines = math.max((target / step).ceil(), 3);
+      if (lines > 6) continue;
+      final top = step * lines;
+      if (best == null ||
+          top < best.$1 ||
+          (top == best.$1 && step > best.$2)) {
+        best = (top, step);
       }
     }
   }
-  return melhor!;
+  return best!;
 }
 
-/// "30" para fatores grandes, "2,5" para pequenos.
-String _fator(double f) =>
+/// Formats `"30"` for large ratios and `"2,5"` for small ratios.
+String _formatFactor(double f) =>
     f >= 10 ? '${f.round()}' : f.toStringAsFixed(1).replaceAll('.', ',');
 
-/// Uma curva medida, desenhada em escala real.
+/// A measured complexity curve drawn at true linear scale.
 class LabChartCurve {
   final String name;
   final Color color;
 
-  /// Medidas reais, do menor ao maior n.
+  /// Measured points, ordered from smallest to largest `n`.
   final List<LabComplexityPoint> measured;
 
   const LabChartCurve._(this.name, this.color, this.measured);
 
-  /// Pontos desenhados (n, operações reais).
+  /// Plotted `(n, operations)` pairs.
   List<(int, double)> get drawn => [
     for (final p in measured) (p.n, p.operations.toDouble()),
   ];
 }
 
-/// Gráfico de crescimento comum a todo desafio e a todo lugar (solução
-/// ótima e análise do aluno), em números reais:
-/// - x: tamanho n de 0 ao maior n; y: operações reais, de 0 até um pouco
-///   acima da maior medida (do aluno ou da ótima). Nada é ampliado.
-/// - Referências O(n), O(n²) (e O(n³) se alguma curva precisar) saem do
-///   primeiro ponto medido da solução ótima e crescem dali: com n 10× maior,
-///   O(n) fica 10× maior e O(n²) 100×. A que passa do topo é cortada na
-///   borda com a marca "continua subindo" ([exitN]).
+/// Growth chart shared across all challenges and views (optimal solution and
+/// student analysis), plotted in real operation counts:
+/// - x: input size `n` from 0 to `nMax`; y: real operations from 0 to just above
+///   the highest measured value (no distortion).
+/// - Reference curves O(n), O(n²) (and O(n³) if needed) anchor at the optimal
+///   solution's first measured point and grow proportionally. Any curve that
+///   exceeds `top` is clipped at the top border with "continua subindo" ([exitN]).
 class LabChartModel {
   final int nMax;
 
-  /// Primeiro ponto medido da solução ótima: onde as referências começam.
+  /// First measured point of the optimal solution: anchor for reference curves.
   final int startN;
   final double startOps;
 
-  /// Maior medida de todas as curvas.
+  /// Highest measured value across all curves.
   final int peak;
   final int top;
   final int step;
 
-  /// Curvas medidas, a do aluno primeiro (se houver).
+  /// Measured curves, with the student's curve first (when present).
   final List<LabChartCurve> curves;
 
-  /// Expoentes das referências tracejadas.
+  /// Exponents of the dashed reference curves.
   final List<int> references;
 
   const LabChartModel._(
@@ -102,18 +102,23 @@ class LabChartModel {
     List<LabComplexityPoint> optimal, [
     List<LabComplexityPoint>? student,
   ]) {
-    final seu = student != null && student.length >= 2 ? student : null;
+    final studentPoints =
+        student != null && student.length >= 2 ? student : null;
     final peak = [
       ...optimal,
-      ...?seu,
+      ...?studentPoints,
     ].map((p) => p.operations).reduce(math.max);
     final curves = [
-      if (seu != null)
-        LabChartCurve._('Seu algoritmo', LabChartColors.student, seu),
+      if (studentPoints != null)
+        LabChartCurve._(
+          'Seu algoritmo',
+          LabChartColors.student,
+          studentPoints,
+        ),
       LabChartCurve._('Solução ótima', LabChartColors.optimal, optimal),
     ];
-    final precisaCubo = curves.any((c) => estimarExpoente(c.measured) >= 3);
-    final (top, step) = escalaDoGrafico(peak * 1.05);
+    final needsCubic = curves.any((c) => estimateExponent(c.measured) >= 3);
+    final (top, step) = computeChartScale(peak * 1.05);
     return LabChartModel._(
       optimal.last.n,
       optimal.first.n,
@@ -122,69 +127,68 @@ class LabChartModel {
       top,
       step,
       curves,
-      [1, 2, if (precisaCubo) 3],
+      [1, 2, if (needsCubic) 3],
     );
   }
 
-  /// Marcas do eixo x: 0, ¼, ½, ¾ e o maior n.
+  /// X-axis ticks: 0, 1/4, 1/2, 3/4, and `nMax`.
   List<int> get xTicks => [for (var t = 0; t <= 4; t++) (nMax * t / 4).round()];
 
-  /// Marcas do eixo y: de 0 ao topo, de [step] em [step].
+  /// Y-axis ticks: from 0 to `top` in increments of `step`.
   List<int> get yTicks => [for (var v = 0; v <= top; v += step) v];
 
-  /// Valor em n da referência O(n^[e]): parte de ([startN], [startOps]).
+  /// Value at `n` for reference `O(n^e)`, anchored at `([startN], [startOps])`.
   double reference(int e, num n) =>
       startOps * math.pow(n / startN, e).toDouble();
 
-  /// n em que a referência O(n^[e]) chega ao topo, ou null se ela cabe
-  /// inteira no gráfico.
+  /// `n` where reference `O(n^e)` reaches `top`, or null if it stays within
+  /// the chart bounds.
   double? exitN(int e) => reference(e, nMax) <= top
       ? null
       : startN * math.pow(top / startOps, 1 / e).toDouble();
 
-  /// O aluno faz quantas vezes as operações da ótima no maior n (null sem
-  /// aluno).
+  /// Ratio of student operations to optimal operations at `nMax` (null if no
+  /// student curve).
   double? get ratio => curves.length < 2
       ? null
       : curves.first.measured.last.operations /
             math.max(curves.last.measured.last.operations, 1);
 
-  /// Frase para quando a curva do aluno sobe muito mais que a ótima.
+  /// Note shown when the student curve rises much faster than the optimal one.
   static const slowNote =
       'A solução ótima quase não sobe: ela cresce muito mais devagar.';
 
-  /// Mostra [slowNote]: o aluno faz 3× ou mais operações.
+  /// Shows [slowNote] when the student performs at least 3x more operations.
   bool get showsSlowNote => (ratio ?? 0) >= 3;
 
-  /// Nota mostrada quando a solução ótima se afasta da sua referência.
+  /// Note shown when the optimal curve deviates visually from its reference.
   static const deviationNote =
       'A curva da solução ótima não fica exatamente em cima da referência '
       'do seu Big O: o Big O olha só para a parte que mais cresce e ignora '
       'o resto.';
 
-  /// Se a solução ótima se afasta visivelmente da referência do seu O(...)
-  /// estimado: algum ponto visível a mais de 1,5% da altura do gráfico.
+  /// Whether the optimal curve deviates visibly from its estimated Big-O
+  /// reference (any visible point off by more than 1.5% of the chart height).
   bool get deviates {
-    final otima = curves.last;
-    final e = estimarExpoente(otima.measured);
+    final optimalCurve = curves.last;
+    final e = estimateExponent(optimalCurve.measured);
     if (e < 1) return false;
-    return otima.drawn.any((p) {
+    return optimalCurve.drawn.any((p) {
       final ref = reference(e, p.$1);
       return ref <= top && (p.$2 - ref).abs() > 0.015 * top;
     });
   }
 
-  /// Totais reais no maior n ("Seu algoritmo: 21.350 operações · ... ·
-  /// ≈ 30x mais").
+  /// Totals at `nMax` (e.g. `"Seu algoritmo: 21.350 operações · ... · ≈ 30x mais"`).
   String get totals => [
     for (final c in curves)
-      '${c.name}: ${milhares(c.measured.last.operations)} operações',
-    if ((ratio ?? 0) >= 1.2) '≈ ${_fator(ratio!)}x mais',
+      '${c.name}: ${formatThousands(c.measured.last.operations)} operações',
+    if ((ratio ?? 0) >= 1.2) '≈ ${_formatFactor(ratio!)}x mais',
   ].join(' · ');
 }
 
-/// O gráfico de [LabChartModel] com a linha de totais, a legenda e, quando
-/// valem, [LabChartModel.slowNote] e [LabChartModel.deviationNote].
+/// Complexity chart widget displaying [LabChartModel], totals, legend, and
+/// optional [LabChartModel.slowNote] / [LabChartModel.deviationNote].
 class LabComplexityChart extends StatelessWidget {
   final List<LabComplexityPoint> optimal;
   final List<LabComplexityPoint>? student;
@@ -208,9 +212,17 @@ class LabComplexityChart extends StatelessWidget {
         children: [
           Text('Operações × tamanho n', style: ProgressStyle.text(11)),
           const SizedBox(height: 12),
-          AspectRatio(
-            aspectRatio: 1.3,
-            child: CustomPaint(painter: _ChartPainter(m)),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
+            child: AspectRatio(
+              aspectRatio: 1.3,
+              child: CustomPaint(
+                painter: _ChartPainter(
+                  m,
+                  MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -227,12 +239,12 @@ class LabComplexityChart extends StatelessWidget {
             runSpacing: 6,
             children: [
               for (final c in m.curves)
-                _Legenda(c.name, c.color, tracejada: false),
+                _LegendItem(c.name, c.color, dashed: false),
               for (final e in m.references)
-                _Legenda(
+                _LegendItem(
                   'Referência ${bigO(e)}',
-                  _corDaReferencia[e] ?? ProgressStyle.muted,
-                  tracejada: true,
+                  _referenceColors[e] ?? ProgressStyle.muted,
+                  dashed: true,
                 ),
             ],
           ),
@@ -246,12 +258,12 @@ class LabComplexityChart extends StatelessWidget {
   }
 }
 
-class _Legenda extends StatelessWidget {
-  final String texto;
-  final Color cor;
-  final bool tracejada;
+class _LegendItem extends StatelessWidget {
+  final String label;
+  final Color color;
+  final bool dashed;
 
-  const _Legenda(this.texto, this.cor, {required this.tracejada});
+  const _LegendItem(this.label, this.color, {required this.dashed});
 
   @override
   Widget build(BuildContext context) {
@@ -260,16 +272,16 @@ class _Legenda extends StatelessWidget {
       children: [
         Container(
           width: 18,
-          height: tracejada ? 2 : 4,
+          height: dashed ? 2 : 4,
           decoration: BoxDecoration(
-            color: cor,
+            color: color,
             borderRadius: BorderRadius.circular(2),
           ),
         ),
         const SizedBox(width: 6),
         Flexible(
           child: Text(
-            texto,
+            label,
             style: ProgressStyle.strong(12, ProgressStyle.body),
           ),
         ),
@@ -278,143 +290,166 @@ class _Legenda extends StatelessWidget {
   }
 }
 
-/// Desenha o gráfico (estático: só repinta quando os dados mudam).
+/// Static chart painter (repaints only when curve data changes).
 class _ChartPainter extends CustomPainter {
   final LabChartModel m;
+  final TextScaler textScaler;
 
-  _ChartPainter(this.m);
+  _ChartPainter(this.m, this.textScaler);
 
-  static const _margemBaixo = 20.0;
-  static const _margemTopo = 8.0;
-  static const _amostras = 40;
+  static const _topMargin = 8.0;
+  static const _samples = 40;
 
-  static TextPainter _rotulo(String s) => TextPainter(
-    text: TextSpan(text: s, style: ProgressStyle.text(10)),
+  TextPainter _layoutLabel(String text) => TextPainter(
+    text: TextSpan(text: text, style: ProgressStyle.text(10)),
     textDirection: TextDirection.ltr,
+    textScaler: textScaler,
   )..layout();
 
   @override
-  void paint(Canvas canvas, Size tamanho) {
-    final rotulosY = [for (final v in m.yTicks) (v, _rotulo(milhares(v)))];
-    final margemEsq = rotulosY.last.$2.width + 8;
+  void paint(Canvas canvas, Size size) {
+    final yLabels = [
+      for (final v in m.yTicks) (v, _layoutLabel(formatThousands(v))),
+    ];
+    final xSample = _layoutLabel('n = ${m.nMax}');
+    final bottomMargin = xSample.height + 8;
+    xSample.dispose();
+
+    final leftMargin = yLabels.last.$2.width + 8;
     final area = Rect.fromLTRB(
-      margemEsq,
-      _margemTopo,
-      tamanho.width - 12,
-      tamanho.height - _margemBaixo,
+      leftMargin,
+      _topMargin,
+      size.width - 12,
+      size.height - bottomMargin,
     );
 
-    Offset ponto(num n, num ops) => Offset(
+    Offset toPoint(num n, num ops) => Offset(
       area.left + n / m.nMax * area.width,
       area.bottom - ops / m.top * area.height,
     );
 
-    final grade = Paint()
+    final gridPaint = Paint()
       ..color = ProgressStyle.border
       ..strokeWidth = 1;
-    for (final (v, tp) in rotulosY) {
-      final y = ponto(0, v).dy;
-      canvas.drawLine(Offset(area.left, y), Offset(area.right, y), grade);
+    for (final (v, tp) in yLabels) {
+      final y = toPoint(0, v).dy;
+      canvas.drawLine(Offset(area.left, y), Offset(area.right, y), gridPaint);
       tp.paint(canvas, Offset(area.left - 6 - tp.width, y - tp.height / 2));
       tp.dispose();
     }
-    for (final n in m.xTicks) {
-      final tp = _rotulo(n == m.nMax ? 'n = $n' : '$n');
-      final x = ponto(n, 0).dx - tp.width / 2;
+    final visibleXTicks = area.width < 220 && m.xTicks.length > 3
+        ? [m.xTicks.first, m.xTicks[m.xTicks.length ~/ 2], m.xTicks.last]
+        : m.xTicks;
+    for (final n in visibleXTicks) {
+      final tp = _layoutLabel(n == m.nMax ? 'n = $n' : '$n');
+      final x = toPoint(n, 0).dx - tp.width / 2;
       tp.paint(
         canvas,
         Offset(
-          x.clamp(area.left - 6, tamanho.width - tp.width),
+          x.clamp(area.left - 6, math.max(area.left - 6, size.width - tp.width)),
           area.bottom + 5,
         ),
       );
       tp.dispose();
     }
 
-    // Referências tracejadas: saem do primeiro ponto da ótima e, se passam
-    // do topo, param na borda com a marca "continua subindo"
-    var saidas = 0;
+    // Dashed references: start at the optimal curve's first point and stop at
+    // the top border with "continua subindo" if they overflow.
+    var clippedCount = 0;
     for (final e in m.references) {
-      final cor = _corDaReferencia[e] ?? ProgressStyle.muted;
-      final saida = m.exitN(e);
-      final fimN = saida ?? m.nMax.toDouble();
-      final caminho = Path();
-      for (var i = 0; i <= _amostras; i++) {
-        final n = m.startN + (fimN - m.startN) * i / _amostras;
-        final p = ponto(n, math.min(m.reference(e, n), m.top.toDouble()));
-        i == 0 ? caminho.moveTo(p.dx, p.dy) : caminho.lineTo(p.dx, p.dy);
+      final color = _referenceColors[e] ?? ProgressStyle.muted;
+      final exitN = m.exitN(e);
+      final endN = exitN ?? m.nMax.toDouble();
+      final path = Path();
+      for (var i = 0; i <= _samples; i++) {
+        final n = m.startN + (endN - m.startN) * i / _samples;
+        final p = toPoint(n, math.min(m.reference(e, n), m.top.toDouble()));
+        i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
       }
-      final tinta = Paint()
-        ..color = cor
+      final paint = Paint()
+        ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2;
-      for (final metrica in caminho.computeMetrics()) {
-        for (var d = 0.0; d < metrica.length; d += 10) {
-          canvas.drawPath(metrica.extractPath(d, d + 6), tinta);
+      for (final metric in path.computeMetrics()) {
+        for (var d = 0.0; d < metric.length; d += 10) {
+          canvas.drawPath(metric.extractPath(d, d + 6), paint);
         }
       }
-      if (saida != null) {
-        _continuaSubindo(canvas, ponto(saida, m.top), cor, area, saidas++);
+      if (exitN != null) {
+        _drawContinuesUp(
+          canvas,
+          toPoint(exitN, m.top),
+          color,
+          area,
+          clippedCount++,
+        );
       }
     }
 
-    // Ótima embaixo, a do aluno por cima (fica visível quando coincidem)
+    // Draw optimal curve underneath and student curve on top.
     for (final c in m.curves.reversed) {
-      final linha = Path();
+      final line = Path();
       for (final (i, (n, y)) in c.drawn.indexed) {
-        final o = ponto(n, y);
-        i == 0 ? linha.moveTo(o.dx, o.dy) : linha.lineTo(o.dx, o.dy);
+        final pt = toPoint(n, y);
+        i == 0 ? line.moveTo(pt.dx, pt.dy) : line.lineTo(pt.dx, pt.dy);
       }
       canvas.drawPath(
-        linha,
+        line,
         Paint()
           ..color = c.color
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3
           ..strokeJoin = StrokeJoin.round,
       );
-      final bolinha = Paint()..color = c.color;
+      final dotPaint = Paint()..color = c.color;
       for (final (n, y) in c.drawn.skip(1)) {
-        canvas.drawCircle(ponto(n, y), 3.5, bolinha);
+        canvas.drawCircle(toPoint(n, y), 3.5, dotPaint);
       }
     }
   }
 
-  /// Seta para cima na borda e o texto "continua subindo" ao lado; com mais
-  /// de uma referência cortada, os textos descem um pouco cada.
-  void _continuaSubindo(
+  /// Upward arrow on the top border with "continua subindo" beside it;
+  /// staggers labels vertically when multiple references are clipped.
+  void _drawContinuesUp(
     Canvas canvas,
-    Offset borda,
-    Color cor,
+    Offset edge,
+    Color color,
     Rect area,
-    int ordem,
+    int order,
   ) {
-    final seta = Path()
-      ..moveTo(borda.dx, borda.dy - 4)
-      ..lineTo(borda.dx - 5, borda.dy + 4)
-      ..lineTo(borda.dx + 5, borda.dy + 4)
+    final arrow = Path()
+      ..moveTo(edge.dx, edge.dy - 4)
+      ..lineTo(edge.dx - 5, edge.dy + 4)
+      ..lineTo(edge.dx + 5, edge.dy + 4)
       ..close();
-    canvas.drawPath(seta, Paint()..color = cor);
+    canvas.drawPath(arrow, Paint()..color = color);
     final tp = TextPainter(
       text: TextSpan(
         text: 'continua subindo',
-        style: ProgressStyle.strong(9.5, cor),
+        style: ProgressStyle.strong(9.5, color),
       ),
       textDirection: TextDirection.ltr,
+      textScaler: textScaler,
     )..layout();
-    // À direita da seta se couber; senão, à esquerda
-    final x = borda.dx + 8 + tp.width <= area.right
-        ? borda.dx + 8
-        : borda.dx - 8 - tp.width;
-    tp.paint(canvas, Offset(x, borda.dy + 2 + ordem * (tp.height + 2)));
+    // Place to the right of the arrow if it fits, otherwise to the left,
+    // staying inside the chart plot bounds.
+    final rawX = edge.dx + 8 + tp.width <= area.right
+        ? edge.dx + 8
+        : edge.dx - 8 - tp.width;
+    final x = rawX.clamp(
+      area.left + 2,
+      math.max<double>(area.left + 2, area.right - tp.width),
+    );
+    tp.paint(canvas, Offset(x, edge.dy + 2 + order * (tp.height + 2)));
     tp.dispose();
   }
 
   @override
-  bool shouldRepaint(_ChartPainter antigo) =>
-      antigo.m.curves.length != m.curves.length ||
+  bool shouldRepaint(_ChartPainter old) =>
+      old.textScaler != textScaler ||
+      old.m.curves.length != m.curves.length ||
       [
         for (final (i, c) in m.curves.indexed)
-          identical(antigo.m.curves[i].measured, c.measured),
+          identical(old.m.curves[i].measured, c.measured),
       ].contains(false);
 }

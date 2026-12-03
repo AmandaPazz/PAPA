@@ -7,7 +7,7 @@ import 'progress_style.dart';
 import 'progress_widgets.dart';
 import 'study_calendar.dart';
 
-/// Aba "Evolução" da tela de progresso.
+/// "Evolução" tab on the progress screen.
 class ProgressEvolutionTab extends StatelessWidget {
   final ProgressSummary summary;
   final Future<void> Function() onRefresh;
@@ -20,19 +20,19 @@ class ProgressEvolutionTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final evolucao = summary.scoreEvolution;
+    final evolution = summary.scoreEvolution;
 
     return ProgressPage(
       onRefresh: onRefresh,
       children: [
         ProgressCard(
           title: 'Notas por Tentativa',
-          info: explicarNotas(summary),
-          trailing: evolucao == null
+          info: explainScores(summary),
+          trailing: evolution == null
               ? null
               : PillLabel(
-                  text: '${formatarEvolucao(evolucao)} evolução',
-                  color: evolucao < 0
+                  text: '${formatEvolution(evolution)} evolução',
+                  color: evolution < 0
                       ? ProgressStyle.orange
                       : ProgressStyle.green,
                 ),

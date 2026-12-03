@@ -7,20 +7,20 @@ import '../models/lab_block.dart';
 import '../models/lab_challenge.dart';
 import '../models/lab_program.dart';
 
-/// Situação de um desafio preparado do Laboratório.
+/// Persisted status of a guided Logic Lab challenge.
 class LabChallengeStats {
-  /// Já teve um programa aceito.
+  /// Whether at least one program was accepted.
   final bool solved;
 
-  /// Quantas vezes o programa foi analisado.
+  /// Number of times the program was evaluated.
   final int attempts;
   final int hints;
   final bool solutionViewed;
 
-  /// Melhor veredito até agora (aceito vence os outros).
+  /// Best verdict achieved so far (accepted overrides all others).
   final LabVerdictKind? bestVerdict;
 
-  /// Menor expoente de complexidade alcançado num programa aceito.
+  /// Lowest complexity exponent achieved in an accepted program.
   final int? exponent;
 
   const LabChallengeStats({
@@ -32,7 +32,7 @@ class LabChallengeStats {
     this.exponent,
   });
 
-  /// Algo já foi feito no desafio.
+  /// Whether the student has interacted with this challenge.
   bool get started => solved || attempts > 0 || hints > 0 || solutionViewed;
 
   LabChallengeStats copyWith({
@@ -51,16 +51,20 @@ class LabChallengeStats {
     exponent: exponent ?? this.exponent,
   );
 
-  /// Soma uma análise com o veredito [v]: guarda o melhor resultado.
-  LabChallengeStats withVerdict(LabVerdict v) => LabChallengeStats(
-    solved: solved || v.accepted,
+  /// Records a new evaluation with [verdict], keeping the best outcome.
+  LabChallengeStats withVerdict(LabVerdict verdict) => LabChallengeStats(
+    solved: solved || verdict.accepted,
     attempts: attempts + 1,
     hints: hints,
     solutionViewed: solutionViewed,
-    // Uma vez aceito, fica aceito; senão vale o último veredito
-    bestVerdict: solved || v.accepted ? LabVerdictKind.accepted : v.kind,
-    exponent: v.accepted
-        ? (exponent == null ? v.exponent : math.min(exponent!, v.exponent!))
+    // Once accepted, keep accepted status; otherwise keep latest verdict
+    bestVerdict: solved || verdict.accepted
+        ? LabVerdictKind.accepted
+        : verdict.kind,
+    exponent: verdict.accepted
+        ? (exponent == null
+              ? verdict.exponent
+              : math.min(exponent!, verdict.exponent!))
         : exponent,
   );
 
@@ -73,131 +77,132 @@ class LabChallengeStats {
     'exponent': exponent,
   };
 
-  factory LabChallengeStats.fromJson(Map<String, dynamic> j) =>
+  factory LabChallengeStats.fromJson(Map<String, dynamic> json) =>
       LabChallengeStats(
-        solved: j['solved'] as bool? ?? false,
-        attempts: j['attempts'] as int? ?? 0,
-        hints: j['hints'] as int? ?? 0,
-        solutionViewed: j['solutionViewed'] as bool? ?? false,
-        bestVerdict: switch (j['bestVerdict']) {
-          final String nome => LabVerdictKind.values.byName(nome),
+        solved: json['solved'] as bool? ?? false,
+        attempts: json['attempts'] as int? ?? 0,
+        hints: json['hints'] as int? ?? 0,
+        solutionViewed: json['solutionViewed'] as bool? ?? false,
+        bestVerdict: switch (json['bestVerdict']) {
+          final String name => LabVerdictKind.values.byName(name),
           _ => null,
         },
-        exponent: j['exponent'] as int?,
+        exponent: json['exponent'] as int?,
       );
 }
 
-/// Melhor resultado no "Monte os passos" de um problema.
+/// Best result achieved in the "Order the Steps" activity for a problem.
 class LabStepsBest {
   final int checks;
   final int hints;
 
   const LabStepsBest(this.checks, this.hints);
 
-  /// Menos dicas é melhor; no empate, menos verificações.
-  bool betterThan(LabStepsBest outro) =>
-      hints < outro.hints || (hints == outro.hints && checks < outro.checks);
+  /// Fewer hints is better; ties are broken by fewer checks.
+  bool betterThan(LabStepsBest other) =>
+      hints < other.hints || (hints == other.hints && checks < other.checks);
 }
 
-/// Tudo do Laboratório fica no aparelho (shared_preferences), por problema.
+/// Local device storage (`SharedPreferences`) for Logic Lab progress per problem.
 class LabStorage {
   const LabStorage();
 
-  static String _area(int id) => 'lab_area_$id';
-  static String _desafio(int id) => 'lab_desafio_$id';
-  static String _passos(int id) => 'lab_passos_$id';
-  static String _programa(int id) => 'lab_programa_$id';
-  static String _variaveis(int id) => 'lab_variaveis_$id';
+  // Storage keys kept unchanged for backward compatibility with existing installs
+  static String _workspaceKey(int id) => 'lab_area_$id';
+  static String _challengeKey(int id) => 'lab_desafio_$id';
+  static String _stepsKey(int id) => 'lab_passos_$id';
+  static String _programKey(int id) => 'lab_programa_$id';
+  static String _variablesKey(int id) => 'lab_variaveis_$id';
 
-  /// Último programa do aluno no desafio [problemId]; nulo se não há ou se
-  /// foi salvo num formato que não se lê mais (o aluno recomeça vazio).
+  /// Loads the student's last program for [problemId]; returns null if absent or
+  /// stored in an obsolete format (allowing a clean restart).
   Future<List<LabStmt>?> loadProgram(int problemId) async {
     final prefs = await SharedPreferences.getInstance();
-    final texto = prefs.getString(_programa(problemId));
-    if (texto == null) return null;
+    final raw = prefs.getString(_programKey(problemId));
+    if (raw == null) return null;
     try {
-      return LabStmt.listFromJson(jsonDecode(texto));
+      return LabStmt.listFromJson(jsonDecode(raw));
     } on Object {
       return null;
     }
   }
 
-  /// Salva o programa e as [variables] criadas pelo aluno.
+  /// Saves the [program] and student-created [variables].
   Future<void> saveProgram(
     int problemId,
-    List<LabStmt> programa, [
+    List<LabStmt> program, [
     List<String> variables = const [],
   ]) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      _programa(problemId),
-      jsonEncode(LabStmt.listToJson(programa)),
+      _programKey(problemId),
+      jsonEncode(LabStmt.listToJson(program)),
     );
-    await prefs.setStringList(_variaveis(problemId), variables);
+    await prefs.setStringList(_variablesKey(problemId), variables);
   }
 
-  /// Variáveis criadas pelo aluno no desafio [problemId].
+  /// Loads student-created variables for [problemId].
   Future<List<String>> loadVariables(int problemId) async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_variaveis(problemId)) ?? const [];
+    return prefs.getStringList(_variablesKey(problemId)) ?? const [];
   }
 
-  /// Blocos salvos do problema [problemId]; nulo se nunca salvou.
+  /// Loads saved workspace blocks for [problemId]; returns null if never saved.
   Future<List<LabBlock>?> loadWorkspace(int problemId) async {
     final prefs = await SharedPreferences.getInstance();
-    final texto = prefs.getString(_area(problemId));
-    if (texto == null) return null;
+    final raw = prefs.getString(_workspaceKey(problemId));
+    if (raw == null) return null;
     return [
-      for (final b in jsonDecode(texto) as List)
+      for (final b in jsonDecode(raw) as List)
         LabBlock.fromJson(b as Map<String, dynamic>),
     ];
   }
 
-  Future<void> saveWorkspace(int problemId, List<LabBlock> blocos) async {
+  Future<void> saveWorkspace(int problemId, List<LabBlock> blocks) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      _area(problemId),
-      jsonEncode([for (final b in blocos) b.toJson()]),
+      _workspaceKey(problemId),
+      jsonEncode([for (final b in blocks) b.toJson()]),
     );
   }
 
   Future<void> clearWorkspace(int problemId) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_area(problemId));
+    await prefs.remove(_workspaceKey(problemId));
   }
 
   Future<LabChallengeStats> loadChallenge(int problemId) async {
     final prefs = await SharedPreferences.getInstance();
-    final texto = prefs.getString(_desafio(problemId));
-    return texto == null
+    final raw = prefs.getString(_challengeKey(problemId));
+    return raw == null
         ? const LabChallengeStats()
-        : LabChallengeStats.fromJson(jsonDecode(texto) as Map<String, dynamic>);
+        : LabChallengeStats.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   }
 
   Future<void> saveChallenge(int problemId, LabChallengeStats stats) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_desafio(problemId), jsonEncode(stats.toJson()));
+    await prefs.setString(_challengeKey(problemId), jsonEncode(stats.toJson()));
   }
 
   Future<LabStepsBest?> loadStepsBest(int problemId) async {
     final prefs = await SharedPreferences.getInstance();
-    final valores = prefs.getStringList(_passos(problemId));
-    if (valores == null || valores.length != 2) return null;
-    return LabStepsBest(int.parse(valores[0]), int.parse(valores[1]));
+    final values = prefs.getStringList(_stepsKey(problemId));
+    if (values == null || values.length != 2) return null;
+    return LabStepsBest(int.parse(values[0]), int.parse(values[1]));
   }
 
-  /// Guarda [resultado] se for melhor que o salvo; devolve o melhor.
+  /// Saves [result] if it improves on the previous best; returns the best.
   Future<LabStepsBest> saveStepsResult(
     int problemId,
-    LabStepsBest resultado,
+    LabStepsBest result,
   ) async {
-    final antes = await loadStepsBest(problemId);
-    if (antes != null && !resultado.betterThan(antes)) return antes;
+    final previous = await loadStepsBest(problemId);
+    if (previous != null && !result.betterThan(previous)) return previous;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_passos(problemId), [
-      '${resultado.checks}',
-      '${resultado.hints}',
+    await prefs.setStringList(_stepsKey(problemId), [
+      '${result.checks}',
+      '${result.hints}',
     ]);
-    return resultado;
+    return result;
   }
 }

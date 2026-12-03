@@ -8,6 +8,7 @@ import '../components/header_widget.dart';
 import '../components/home_loading_view.dart';
 import '../components/problem_card_widget.dart';
 import '../components/progress_card_widget.dart';
+import '../components/progress_style.dart';
 import '../components/section_title_widget.dart';
 import '../components/trail_cards.dart';
 import '../components/welcome_card_widget.dart';
@@ -15,14 +16,21 @@ import '../controllers/progress_controller.dart';
 import '../controllers/trail_progress.dart';
 import '../models/problem_progress.dart';
 import '../services/auth_service.dart';
+import '../services/progress_calculator.dart';
 import 'login_screen.dart';
 import 'problem_detail_screen.dart';
+import 'problems_screen.dart';
 import 'progress_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final ProgressController? progressController;
+  final VoidCallback? onOpenProblems;
 
-  const HomeScreen({super.key, this.progressController});
+  const HomeScreen({
+    super.key,
+    this.progressController,
+    this.onOpenProblems,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -33,37 +41,35 @@ class _HomeScreenState extends State<HomeScreen> {
   late final ProgressController _progressController =
       widget.progressController ?? ProgressController();
 
-  late Future<List<dynamic>> _problemasFuture;
+  late Future<List<dynamic>> _problemsFuture;
   String _userName = 'Estudante';
 
-  // A tela inteira mostra o carregamento até a lista, o perfil, o progresso e
-  // as trilhas chegarem (com sucesso ou erro): "Estudante" não pisca
-  bool _perfilPronto = false;
-  bool _problemasProntos = false;
+  // Show the full-screen loading skeleton until problems, profile, progress,
+  // and trails have settled so fallback text never flickers.
+  bool _isProfileReady = false;
+  bool _areProblemsReady = false;
 
-  bool get _inicioPronto {
-    bool pronto(ProgressController c) =>
-        c.profile != null || c.errorMessage != null;
-    return _perfilPronto &&
-        _problemasProntos &&
-        pronto(_progressController) &&
-        pronto(trailProgress);
+  bool get _isHomeReady {
+    bool isLoaded(ProgressController controller) =>
+        controller.profile != null || controller.errorMessage != null;
+    return _isProfileReady &&
+        _areProblemsReady &&
+        isLoaded(_progressController) &&
+        isLoaded(trailProgress);
   }
 
   @override
   void initState() {
     super.initState();
-    _carregarProblemas();
-    _problemasFuture.then<void>((_) {}, onError: (Object _) {}).whenComplete(
-      () {
-        if (mounted) {
-          setState(() {
-            _problemasProntos = true;
-          });
-        }
-      },
-    );
-    _carregarPerfil();
+    _loadProblems();
+    _problemsFuture.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (mounted) {
+        setState(() {
+          _areProblemsReady = true;
+        });
+      }
+    });
+    _loadProfile();
     _progressController.load();
     trailProgress.load();
   }
@@ -76,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _abrirProgresso() {
+  void _openProgress() {
     Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -85,13 +91,13 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _carregarProblemas() {
+  void _loadProblems() {
     setState(() {
-      _problemasFuture = buscarProblemas();
+      _problemsFuture = fetchProblems();
     });
   }
 
-  Future<void> _carregarPerfil() async {
+  Future<void> _loadProfile() async {
     UserProfile? profile;
     try {
       profile = await _authService.getCurrentUserProfile();
@@ -99,16 +105,17 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         setState(() {
           if (profile != null) _userName = profile.displayUsername;
-          _perfilPronto = true;
+          _isProfileReady = true;
         });
       }
     }
   }
 
-  Future<void> _confirmarLogout() async {
-    final confirmar = await showDialog<bool>(
+  Future<void> _confirmSignOut() async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         title: const Text('Sair da conta?'),
         content: const Text(
@@ -131,7 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
 
-    if (confirmar != true) return;
+    if (confirmed != true) return;
 
     await _authService.signOut();
     if (!mounted) return;
@@ -142,30 +149,30 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<List<dynamic>> buscarProblemas() async {
+  Future<List<dynamic>> fetchProblems() async {
     final prefs = await SharedPreferences.getInstance();
 
     try {
-      final resposta = await Supabase.instance.client
+      final response = await Supabase.instance.client
           .from('problems')
           .select('id, title, difficulty, topic, summary, logic')
           .order('id', ascending: true);
 
-      await prefs.setString('cache_problemas', jsonEncode(resposta));
-      return resposta;
-    } catch (erro) {
-      debugPrint('Erro ao buscar problemas no Supabase: $erro');
-      final dadosSalvos = prefs.getString('cache_problemas');
+      await prefs.setString('cache_problemas', jsonEncode(response));
+      return response;
+    } catch (error) {
+      debugPrint('Error fetching problems from Supabase: $error');
+      final cachedData = prefs.getString('cache_problemas');
 
-      if (dadosSalvos != null) {
-        return jsonDecode(dadosSalvos);
+      if (cachedData != null) {
+        return jsonDecode(cachedData);
       } else {
         rethrow;
       }
     }
   }
 
-  // Traduz e define a cor da tag pelo nível de dificuldade do problema
+  // Maps database difficulty values to localized labels and tag colors
   ({String label, Color textColor, Color bgColor}) _difficultyTagStyle(
     String? difficulty,
   ) {
@@ -173,23 +180,19 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'easy':
         return (
           label: 'Fácil',
-          textColor: const Color(
-            0xFF16A34A,
-          ), // Verde (como "Concluído" no Figma)
+          textColor: const Color(0xFF16A34A),
           bgColor: Colors.white,
         );
       case 'medium':
         return (
           label: 'Médio',
-          textColor: const Color(
-            0xFFFF4D00,
-          ), // Laranja (como "Em andamento" no Figma)
+          textColor: const Color(0xFFFF4D00),
           bgColor: Colors.white,
         );
       case 'hard':
         return (
           label: 'Difícil',
-          textColor: const Color(0xFFDC2626), // Vermelho para nível difícil
+          textColor: const Color(0xFFDC2626),
           bgColor: Colors.white,
         );
       default:
@@ -201,27 +204,53 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Formata o tópico vindo do banco para português
-  String _formatTopic(String? rawTopic) {
-    if (rawTopic == null || rawTopic.trim().isEmpty) {
-      return 'Lógica Geral';
+  void _openProblemsCatalog() {
+    if (widget.onOpenProblems != null) {
+      widget.onOpenProblems!();
+      return;
     }
-    const topicMap = {
-      'simulation': 'Simulação passo a passo',
-      'sorting': 'Ordenação de dados',
-      'complete_search': 'Busca completa',
-      'two_pointers': 'Dois ponteiros',
-      'prefix_sum': 'Soma de prefixos',
-      'ad_hoc': 'Geometria básica e áreas',
-      'greedy': 'Estratégia gulosa',
-      'recursion': 'Recursão',
-      'other': 'Raciocínio lógico',
-    };
-    final key = rawTopic.trim().toLowerCase();
-    return topicMap[key] ?? rawTopic;
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ProblemsScreen()));
   }
 
-  // Conta quantas etapas existem na coluna 'logic' para exibir "X etapas" como no Figma
+  Widget _buildCuratedProblemCard(
+    Map<String, dynamic> problem, {
+    bool inProgress = false,
+  }) {
+    final int? problemId = (problem['id'] as num?)?.toInt();
+    final title = (problem['title'] ?? 'Sem título').toString();
+    final tagStyle = _difficultyTagStyle(problem['difficulty']?.toString());
+    final areaKey = ProgressCalculator.areaOf(problem['topic']?.toString());
+    final categoryLabel = ProgressStyle.areaLabel(areaKey);
+    final stepCount = _countLogicSteps(problem['logic']?.toString());
+    final subtitle = inProgress
+        ? 'Em andamento • $categoryLabel • $stepCount etapas'
+        : '$categoryLabel • $stepCount etapas';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12.0),
+      child: ProblemCardWidget(
+        status: tagStyle.label,
+        statusColor: tagStyle.textColor,
+        statusBgColor: tagStyle.bgColor,
+        title: problemId != null ? '$problemId. $title' : title,
+        description: subtitle,
+        onTap: () {
+          if (problemId != null) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ProblemDetailScreen(problemId: problemId),
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  // Counts non-empty lines in the `logic` column to display step count
   int _countLogicSteps(String? rawLogic) {
     if (rawLogic == null || rawLogic.trim().isEmpty) return 3;
     final normalized = rawLogic.replaceAll(r'\n', '\n');
@@ -240,17 +269,20 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          // O padding inferior inclui a barra de navegação flutuante
+          // Bottom padding accommodates the floating navigation bar
           padding: EdgeInsets.fromLTRB(
             20,
             16,
             20,
             16 + MediaQuery.paddingOf(context).bottom,
           ),
-          child: ListenableBuilder(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: ListenableBuilder(
             listenable: Listenable.merge([_progressController, trailProgress]),
             builder: (context, _) {
-              if (!_inicioPronto) return const HomeLoadingView();
+              if (!_isHomeReady) return const HomeLoadingView();
               final summary = _progressController.summary;
               final profileUsername =
                   _progressController.profile?.username.trim() ?? '';
@@ -277,13 +309,13 @@ class _HomeScreenState extends State<HomeScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 1. Cabeçalho (Logo, Streak real e botão de Sair)
+                  // 1. Header (Logo, live streak, and sign-out button)
                   Row(
                     children: [
                       Expanded(child: HeaderWidget(streakDays: streakDays)),
                       const SizedBox(width: 8),
                       IconButton(
-                        onPressed: _confirmarLogout,
+                        onPressed: _confirmSignOut,
                         tooltip: 'Sair da conta',
                         style: IconButton.styleFrom(
                           backgroundColor: const Color(0xFFEEF3FF),
@@ -295,19 +327,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // 2. Card de Boas-vindas com o Robô Animado
+                  // 2. Welcome card with animated robot mascot
                   WelcomeCardWidget(
                     userName: greetingName,
-                    userSubtitle: 'Vamos destravar\nmais um raciocínio hoje?',
+                    userSubtitle: 'Vamos destravar mais um raciocínio hoje?',
                     buttonText: 'PAPA Bronze',
                   ),
                   const SizedBox(height: 24),
 
-                  // Trilhas (lib/components/trail_cards.dart)
+                  // Learning trails highlight card
                   const TrailHomeCard(),
                   const SizedBox(height: 24),
 
-                  // 3. Seção de Progresso (conectada ao ProgressController + clicável)
+                  // 3. Progress section (bound to ProgressController and clickable)
                   const SectionTitleWidget(title: 'Seu progresso'),
                   const SizedBox(height: 12),
                   ProgressCardWidget(
@@ -316,125 +348,173 @@ class _HomeScreenState extends State<HomeScreen> {
                     progressValue: completionRate,
                     completedText: completedText,
                     inProgressText: inProgressText,
-                    onTap: _abrirProgresso,
+                    onTap: _openProgress,
                   ),
                   const SizedBox(height: 24),
 
-              // 4. Seção de Problemas Disponíveis (Dinâmica via Supabase)
-              const SectionTitleWidget(title: 'Problemas disponíveis'),
-              const SizedBox(height: 12),
-
-              FutureBuilder<List<dynamic>>(
-                future: _problemasFuture,
-                builder: (context, snapshot) {
-                  // Estado A: Carregando
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(20.0),
-                        child: CircularProgressIndicator(
-                          color: Color(0xFF0047FF),
-                        ),
+                  // 4. Curated action-focused problems (in-progress + 5 recommendations)
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: SectionTitleWidget(title: 'Para você hoje'),
                       ),
-                    );
-                  }
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: _openProblemsCatalog,
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF0047FF),
+                          textStyle: ProgressStyle.strong(
+                            13,
+                            const Color(0xFF0047FF),
+                          ),
+                        ),
+                        child: const Text('Ver todos'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
 
-                  // Estado B: Erro (Com estratégia de Retry)
-                  if (snapshot.hasError) {
-                    return Padding(
-                      padding: const EdgeInsets.all(12.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Ops! Tivemos um problema de conexão.',
-                            style: TextStyle(
-                              color: Colors.red,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
+                  FutureBuilder<List<dynamic>>(
+                    future: _problemsFuture,
+                    builder: (context, snapshot) {
+                      // State A: Loading
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(20.0),
+                            child: CircularProgressIndicator(
+                              color: Color(0xFF0047FF),
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          ElevatedButton.icon(
-                            onPressed: _carregarProblemas,
-                            icon: const Icon(Icons.refresh, size: 16),
-                            label: const Text('Tentar novamente'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0047FF),
-                              foregroundColor: Colors.white,
+                        );
+                      }
+
+                      // State B: Error (with retry button)
+                      if (snapshot.hasError) {
+                        return Padding(
+                          padding: const EdgeInsets.all(12.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Ops! Tivemos um problema de conexão.',
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              ElevatedButton.icon(
+                                onPressed: _loadProblems,
+                                icon: const Icon(Icons.refresh, size: 16),
+                                label: const Text('Tentar novamente'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0047FF),
+                                  foregroundColor: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
+                      final problems = snapshot.data;
+
+                      // State C: Empty
+                      if (problems == null || problems.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsets.all(12.0),
+                          child: Text(
+                            'Nenhum problema encontrado no momento.',
+                            style: TextStyle(
+                              color: Color(0xFF64748B),
+                              fontSize: 13,
+                            ),
+                          ),
+                        );
+                      }
+
+                      // State D: Success - render in-progress + up to 5 recommendations
+                      final problemMaps = problems
+                          .whereType<Map>()
+                          .map((e) => Map<String, dynamic>.from(e))
+                          .toList();
+                      final curated = ProgressCalculator.curateHomeProblems(
+                        problemMaps,
+                        summary,
+                        recommendationLimit: 5,
+                      );
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (curated.inProgress.isNotEmpty) ...[
+                            Text(
+                              'Em andamento (${curated.inProgress.length})',
+                              style: ProgressStyle.strong(
+                                13.5,
+                                const Color(0xFFFF4D00),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            for (final problem in curated.inProgress)
+                              _buildCuratedProblemCard(
+                                problem,
+                                inProgress: true,
+                              ),
+                            if (curated.recommended.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                'Recomendados para você',
+                                style: ProgressStyle.strong(
+                                  13.5,
+                                  const Color(0xFF475569),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                          ],
+                          for (final problem in curated.recommended)
+                            _buildCuratedProblemCard(problem),
+                          const SizedBox(height: 4),
+                          OutlinedButton.icon(
+                            onPressed: _openProblemsCatalog,
+                            icon: const Icon(Icons.grid_view_rounded, size: 18),
+                            label: Text(
+                              'Explorar todos os ${problemMaps.length} problemas por categoria',
+                              textAlign: TextAlign.center,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0047FF),
+                              side: const BorderSide(
+                                color: Color(0xFFDBEAFE),
+                                width: 1.5,
+                              ),
+                              backgroundColor: const Color(0xFFEEF3FF),
+                              minimumSize: const Size.fromHeight(48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              textStyle: ProgressStyle.strong(
+                                13,
+                                const Color(0xFF0047FF),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             ),
                           ),
                         ],
-                      ),
-                    );
-                  }
-
-                  final problemas = snapshot.data;
-
-                  // Estado C: Vazio
-                  if (problemas == null || problemas.isEmpty) {
-                    return const Padding(
-                      padding: EdgeInsets.all(12.0),
-                      child: Text(
-                        'Nenhum problema encontrado no momento.',
-                        style: TextStyle(
-                          color: Color(0xFF64748B),
-                          fontSize: 13,
-                        ),
-                      ),
-                    );
-                  }
-
-                  // Estado D: Sucesso - Renderiza os cards fieis ao Figma
-                  return ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: problemas.length,
-                    itemBuilder: (context, index) {
-                      final problema = problemas[index];
-                      final int? problemId = (problema['id'] as num?)?.toInt();
-
-                      final titulo = (problema['title'] ?? 'Sem título')
-                          .toString();
-                      final tagStyle = _difficultyTagStyle(
-                        problema['difficulty']?.toString(),
-                      );
-                      final topicoFormatado = _formatTopic(
-                        problema['topic']?.toString(),
-                      );
-                      final etapas = _countLogicSteps(
-                        problema['logic']?.toString(),
-                      );
-                      final subtitulo = '$topicoFormatado • $etapas etapas';
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12.0),
-                        child: ProblemCardWidget(
-                          status: tagStyle.label,
-                          statusColor: tagStyle.textColor,
-                          statusBgColor: tagStyle.bgColor,
-                          title: '${problemId ?? (index + 1)}. $titulo',
-                          description: subtitulo,
-                          onTap: () {
-                            if (problemId != null) {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      ProblemDetailScreen(problemId: problemId),
-                                ),
-                              );
-                            }
-                          },
-                        ),
                       );
                     },
-                  );
-                },
-              ),
-            ],
-          );
+                  ),
+                ],
+              );
             },
+          ),
+          ),
           ),
         ),
       ),

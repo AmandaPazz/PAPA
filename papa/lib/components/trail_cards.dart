@@ -15,18 +15,18 @@ import 'trail_emblem.dart';
 import 'trail_style.dart';
 import 'trail_toast.dart';
 
-/// Dica das trilhas fechadas.
-final dicaTrilhaFechada = 'Conclua ${trilhas.first.name} para liberar';
+/// Hint shown when tapping a locked trail.
+final lockedTrailHint = 'Conclua ${trails.first.name} para liberar';
 
-/// Abre a tela da trilha; fechada, só mostra a dica.
-void abrirTrilha(
+/// Opens the trail screen, or shows a hint toast if the trail is locked.
+void openTrail(
   BuildContext context,
-  TrailProgress trilha,
+  TrailProgress trailProgressItem,
   ProgressController controller,
   Object heroTag,
 ) {
-  if (trilha.locked) {
-    showTrailToast(context, dicaTrilhaFechada);
+  if (trailProgressItem.locked) {
+    showTrailToast(context, lockedTrailHint);
     return;
   }
   Navigator.push(
@@ -34,7 +34,7 @@ void abrirTrilha(
     MaterialPageRoute(
       settings: const RouteSettings(name: TrailScreen.routeName),
       builder: (_) => TrailScreen(
-        trailId: trilha.trail.id,
+        trailId: trailProgressItem.trail.id,
         controller: controller,
         heroTag: heroTag,
       ),
@@ -42,21 +42,21 @@ void abrirTrilha(
   );
 }
 
-/// Abre o detalhe do problema (o mesmo fluxo do resto do app).
-void abrirProblema(BuildContext context, int problemId) => Navigator.push(
+/// Opens the problem detail screen (matching the rest of the app).
+void openProblem(BuildContext context, int problemId) => Navigator.push(
   context,
   MaterialPageRoute(builder: (_) => ProblemDetailScreen(problemId: problemId)),
 );
 
-/// Carrega o progresso e monta [builder] com as trilhas; enquanto isso mostra
-/// um bloco cinza, e um aviso se der erro.
+/// Loads student progress and builds [builder] with computed trails, showing
+/// a placeholder while loading or a retry banner on error.
 class TrailsLoader extends StatefulWidget {
-  /// Por padrão, o progresso compartilhado das trilhas.
+  /// Defaults to the shared trail progress controller.
   final ProgressController? controller;
   final double placeholderHeight;
   final Widget Function(
     BuildContext context,
-    List<TrailProgress> trilhas,
+    List<TrailProgress> trailList,
     ProgressController controller,
   )
   builder;
@@ -78,8 +78,7 @@ class _TrailsLoaderState extends State<TrailsLoader> {
   @override
   void initState() {
     super.initState();
-    // Depois do build: o load avisa os ouvintes na hora, e quem está em volta
-    // (o início) também ouve este controller
+    // Run after build so surrounding listeners (like HomeScreen) also observe updates
     Future.microtask(_controller.load);
   }
 
@@ -88,11 +87,11 @@ class _TrailsLoaderState extends State<TrailsLoader> {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
-        final resumo = _controller.summary;
-        if (resumo != null) {
+        final summary = _controller.summary;
+        if (summary != null) {
           return widget.builder(
             context,
-            calcularTrilhas(resumo.problems),
+            computeTrails(summary.problems),
             _controller,
           );
         }
@@ -108,29 +107,37 @@ class _TrailsLoaderState extends State<TrailsLoader> {
             ),
           );
         }
-        final saiu = _controller.isSignedOut;
+        final signedOut = _controller.isSignedOut;
         return Container(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
           decoration: BoxDecoration(
             color: ProgressStyle.neutral,
             borderRadius: BorderRadius.circular(18),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.route_rounded, color: ProgressStyle.muted),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  saiu
-                      ? 'Entre na sua conta para seguir as trilhas.'
-                      : 'Não foi possível carregar suas trilhas.',
-                  style: ProgressStyle.text(13, ProgressStyle.dark),
-                ),
+              Row(
+                children: [
+                  const Icon(Icons.route_rounded, color: ProgressStyle.muted),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      signedOut
+                          ? 'Entre na sua conta para seguir as trilhas.'
+                          : 'Não foi possível carregar suas trilhas.',
+                      style: ProgressStyle.text(13, ProgressStyle.dark),
+                    ),
+                  ),
+                ],
               ),
-              if (!saiu)
-                TextButton(
-                  onPressed: _controller.refresh,
-                  child: const Text('Tentar de novo'),
+              if (!signedOut)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _controller.refresh,
+                    child: const Text('Tentar de novo'),
+                  ),
                 ),
             ],
           ),
@@ -140,14 +147,14 @@ class _TrailsLoaderState extends State<TrailsLoader> {
   }
 }
 
-/// Cartão grande de uma trilha (lista horizontal da aba Problemas).
+/// Horizontal carousel card representing a single learning trail.
 class TrailCard extends StatelessWidget {
   final TrailProgress progress;
   final Object heroTag;
   final Object? trigger;
   final VoidCallback onTap;
 
-  /// Trilha em foco (a atual ou a próxima): borda azul fina.
+  /// Whether this trail is currently in focus (thin blue border).
   final bool focused;
 
   const TrailCard({
@@ -161,47 +168,49 @@ class TrailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = progress.trail;
-    final proximo = progress.next;
-    final raio = BorderRadius.circular(22);
+    final trail = progress.trail;
+    final nextProblem = progress.next;
+    final borderRadius = BorderRadius.circular(22);
 
-    final cor = progress.locked ? ProgressStyle.muted : TrailStyle.of(progress);
-    // Concluída: borda, anel, etiqueta e visto verdes para destacar
-    final concluida = progress.finished && progress.nodes.isNotEmpty;
+    final color = progress.locked
+        ? ProgressStyle.muted
+        : TrailStyle.of(progress);
+    // Completed trail: green border, ring, tag, and checkmark
+    final isCompleted = progress.finished && progress.nodes.isNotEmpty;
 
-    final Widget rodape;
+    final Widget footer;
     if (progress.locked) {
-      rodape = _Linha(
+      footer = _StatusRow(
         Icons.lock_rounded,
-        dicaTrilhaFechada,
+        lockedTrailHint,
         ProgressStyle.muted,
       );
     } else if (progress.finished) {
-      rodape = const TrailTag(
+      footer = const TrailTag(
         text: 'Concluída',
         color: ProgressStyle.green,
         icon: Icons.check_rounded,
       );
     } else {
-      rodape = _Linha(
+      footer = _StatusRow(
         Icons.play_circle_fill_rounded,
-        'Próximo: ${proximo?.title ?? ''}',
+        'Próximo: ${nextProblem?.title ?? ''}',
         TrailStyle.accent,
       );
     }
 
-    // Fechada: o cartão balança de lado antes do aviso
-    return _Tremor(
-      ativo: progress.locked,
+    // Locked trail shakes horizontally before invoking onTap
+    return _LockedShake(
+      enabled: progress.locked,
       onTap: onTap,
-      builder: (tocar) => PressScale(
-        // Cartão branco "flutuando": a sombra fica fora do recorte do toque
+      builder: (handleTap) => PressScale(
+        // Floating white card: keep shadow outside InkWell clip
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: raio,
+            borderRadius: borderRadius,
             boxShadow: TrailStyle.floatingShadow,
-            border: concluida
+            border: isCompleted
                 ? Border.all(color: ProgressStyle.green, width: 2)
                 : focused
                 ? Border.all(color: ProgressStyle.blue, width: 1.5)
@@ -209,10 +218,10 @@ class TrailCard extends StatelessWidget {
           ),
           child: Material(
             color: Colors.transparent,
-            borderRadius: raio,
+            borderRadius: borderRadius,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: tocar,
+              onTap: handleTap,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -224,17 +233,17 @@ class TrailCard extends StatelessWidget {
                         Hero(
                           tag: heroTag,
                           child: TrailEmblem(
-                            trail: t,
+                            trail: trail,
                             size: 60,
                             locked: progress.locked,
-                            done: concluida,
+                            done: isCompleted,
                           ),
                         ),
                         const Spacer(),
                         if (!progress.locked)
                           TrailRing(
                             value: progress.fraction,
-                            color: cor,
+                            color: color,
                             label:
                                 '${progress.completed}/${progress.nodes.length}',
                             trigger: trigger,
@@ -253,7 +262,7 @@ class TrailCard extends StatelessWidget {
                       const SizedBox(height: 8),
                     ],
                     Text(
-                      t.name,
+                      trail.name,
                       style: ProgressStyle.title(
                         16,
                         progress.locked
@@ -263,14 +272,14 @@ class TrailCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      t.description,
+                      trail.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: ProgressStyle.text(12.5),
                     ),
                     const Spacer(),
                     const SizedBox(height: 12),
-                    rodape,
+                    footer,
                   ],
                 ),
               ),
@@ -282,12 +291,12 @@ class TrailCard extends StatelessWidget {
   }
 }
 
-class _Linha extends StatelessWidget {
+class _StatusRow extends StatelessWidget {
   final IconData icon;
   final String text;
   final Color color;
 
-  const _Linha(this.icon, this.text, this.color);
+  const _StatusRow(this.icon, this.text, this.color);
 
   @override
   Widget build(BuildContext context) {
@@ -308,9 +317,8 @@ class _Linha extends StatelessWidget {
   }
 }
 
-/// Cartão de trilhas do início: destaca a trilha em foco ([trilhaEmFoco]):
-/// Primeiros Passos, a em andamento ou a próxima depois de concluir uma. Com
-/// todas concluídas, lista as trilhas em verde.
+/// Home screen trail card: highlights [focusedTrail] (First Steps, active
+/// trail, or next unlocked trail). Once all are complete, lists them in green.
 class TrailHomeCard extends StatelessWidget {
   final ProgressController? controller;
 
@@ -321,59 +329,58 @@ class TrailHomeCard extends StatelessWidget {
     return TrailsLoader(
       controller: controller,
       placeholderHeight: 220,
-      builder: (context, lista, c) {
-        // Terminou Primeiros Passos por aqui (pelo "Continuar"): avisa uma vez
+      builder: (context, trailList, ctrl) {
+        // Trigger unlock celebration once if entry trail finished from Home CTA
         if (TickerMode.valuesOf(context).enabled &&
-            trailCelebrations.unlockedTrails(lista)) {
+            trailCelebrations.unlockedTrails(trailList)) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) mostrarTrilhasLiberadas(context);
+            if (context.mounted) showUnlockedTrailsDialog(context);
           });
         }
-        final entrada = lista.first;
-        if (!entrada.finished) {
-          return _Destaque(entrada, 'Sua primeira trilha', c);
+        final entry = trailList.first;
+        if (!entry.finished) {
+          return _HighlightedTrailCard(entry, 'Sua primeira trilha', ctrl);
         }
-        final foco = trilhaEmFoco(lista);
-        if (foco == null) return _TodasConcluidas(lista, c);
-        // Em andamento ou, depois de concluir uma, a próxima na ordem
-        final emAndamento = trilhaParaContinuar(lista) == foco;
-        return _Destaque(
-          foco,
-          emAndamento ? 'Continue sua trilha' : 'Próxima trilha',
-          c,
+        final focused = focusedTrail(trailList);
+        if (focused == null) return _AllCompletedCard(trailList, ctrl);
+        final inProgress = nextTrailToContinue(trailList) == focused;
+        return _HighlightedTrailCard(
+          focused,
+          inProgress ? 'Continue sua trilha' : 'Próxima trilha',
+          ctrl,
         );
       },
     );
   }
 }
 
-class _Destaque extends StatelessWidget {
+class _HighlightedTrailCard extends StatelessWidget {
   final TrailProgress progress;
-  final String rotulo;
+  final String badgeLabel;
   final ProgressController controller;
 
-  const _Destaque(this.progress, this.rotulo, this.controller);
+  const _HighlightedTrailCard(this.progress, this.badgeLabel, this.controller);
 
   @override
   Widget build(BuildContext context) {
-    final t = progress.trail;
-    final proximo = progress.next;
-    final raio = BorderRadius.circular(24);
-    final heroTag = ('inicio', t.id);
+    final trail = progress.trail;
+    final nextProblem = progress.next;
+    final borderRadius = BorderRadius.circular(24);
+    final heroTag = ('inicio', trail.id);
 
     return PressScale(
       child: Material(
         color: Colors.transparent,
-        borderRadius: raio,
+        borderRadius: borderRadius,
         clipBehavior: Clip.antiAlias,
         child: Ink(
           decoration: BoxDecoration(
-            borderRadius: raio,
-            color: TrailStyle.tint(t.color),
-            border: Border.all(color: t.color.withValues(alpha: 0.2)),
+            borderRadius: borderRadius,
+            color: TrailStyle.tint(trail.color),
+            border: Border.all(color: trail.color.withValues(alpha: 0.2)),
           ),
           child: InkWell(
-            onTap: () => abrirTrilha(context, progress, controller, heroTag),
+            onTap: () => openTrail(context, progress, controller, heroTag),
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -385,22 +392,14 @@ class _Destaque extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: TrailTag(
-                                    text: rotulo,
-                                    color: progress.completed == 0
-                                        ? t.color
-                                        : TrailStyle.accent,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                betaPill,
-                              ],
+                            TrailTag(
+                              text: badgeLabel,
+                              color: progress.completed == 0
+                                  ? trail.color
+                                  : TrailStyle.accent,
                             ),
                             const SizedBox(height: 8),
-                            Text(t.name, style: ProgressStyle.title(20)),
+                            Text(trail.name, style: ProgressStyle.title(20)),
                             const SizedBox(height: 4),
                             Text(
                               '${progress.completed} de '
@@ -413,7 +412,7 @@ class _Destaque extends StatelessWidget {
                       const SizedBox(width: 12),
                       Hero(
                         tag: heroTag,
-                        child: TrailEmblem(trail: t, size: 72),
+                        child: TrailEmblem(trail: trail, size: 72),
                       ),
                     ],
                   ),
@@ -421,19 +420,19 @@ class _Destaque extends StatelessWidget {
                   AnimatedBar(
                     value: progress.fraction,
                     trigger: controller.summary,
-                    color: t.color,
+                    color: trail.color,
                   ),
-                  if (proximo != null) ...[
+                  if (nextProblem != null) ...[
                     const SizedBox(height: 16),
-                    _Linha(
+                    _StatusRow(
                       Icons.play_circle_fill_rounded,
-                      'Próximo: ${proximo.title}',
+                      'Próximo: ${nextProblem.title}',
                       TrailStyle.accent,
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () =>
-                          abrirProblema(context, proximo.problemId),
+                          openProblem(context, nextProblem.problemId),
                       style: TrailStyle.ctaButton,
                       child: Text(
                         progress.completed == 0 ? 'Começar' : 'Continuar',
@@ -450,12 +449,12 @@ class _Destaque extends StatelessWidget {
   }
 }
 
-/// Todas as trilhas concluídas: a lista delas em verde, para rever.
-class _TodasConcluidas extends StatelessWidget {
-  final List<TrailProgress> lista;
+/// Summary card shown once every trail is completed.
+class _AllCompletedCard extends StatelessWidget {
+  final List<TrailProgress> trailList;
   final ProgressController controller;
 
-  const _TodasConcluidas(this.lista, this.controller);
+  const _AllCompletedCard(this.trailList, this.controller);
 
   @override
   Widget build(BuildContext context) {
@@ -468,13 +467,16 @@ class _TodasConcluidas extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const BetaTitle('Você concluiu todas as trilhas!'),
+          Text(
+            'Você concluiu todas as trilhas!',
+            style: ProgressStyle.title(18),
+          ),
           const SizedBox(height: 4),
           Text(
             'Continue treinando com os problemas da lista.',
             style: ProgressStyle.text(13, ProgressStyle.body),
           ),
-          for (final t in lista) ...[
+          for (final t in trailList) ...[
             const SizedBox(height: 10),
             Material(
               color: Colors.white,
@@ -482,7 +484,7 @@ class _TodasConcluidas extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () =>
-                    abrirTrilha(context, t, controller, ('inicio', t.trail.id)),
+                    openTrail(context, t, controller, ('inicio', t.trail.id)),
                 child: Padding(
                   padding: const EdgeInsets.all(10),
                   child: Row(
@@ -526,42 +528,42 @@ class _TodasConcluidas extends StatelessWidget {
   }
 }
 
-/// Quando [ativo], o toque balança o [builder] de um lado para o outro e só
-/// depois chama [onTap]; senão chama [onTap] direto. Com animações reduzidas
-/// não balança.
-class _Tremor extends StatefulWidget {
-  final bool ativo;
+/// When [enabled], tapping shakes the child horizontally before invoking
+/// [onTap]; skipped under reduced-motion accessibility settings.
+class _LockedShake extends StatefulWidget {
+  final bool enabled;
   final VoidCallback onTap;
-  final Widget Function(VoidCallback tocar) builder;
+  final Widget Function(VoidCallback handleTap) builder;
 
-  const _Tremor({
-    required this.ativo,
+  const _LockedShake({
+    required this.enabled,
     required this.onTap,
     required this.builder,
   });
 
   @override
-  State<_Tremor> createState() => _TremorState();
+  State<_LockedShake> createState() => _LockedShakeState();
 }
 
-class _TremorState extends State<_Tremor> with SingleTickerProviderStateMixin {
-  late final _controle = AnimationController(
+class _LockedShakeState extends State<_LockedShake>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 360),
   );
 
   @override
   void dispose() {
-    _controle.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  void _tocar() {
-    if (!widget.ativo || MediaQuery.disableAnimationsOf(context)) {
+  void _handleTap() {
+    if (!widget.enabled || MediaQuery.disableAnimationsOf(context)) {
       widget.onTap();
       return;
     }
-    _controle.forward(from: 0).whenComplete(() {
+    _controller.forward(from: 0).whenComplete(() {
       if (mounted) widget.onTap();
     });
   }
@@ -569,14 +571,14 @@ class _TremorState extends State<_Tremor> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _controle,
-      child: widget.builder(_tocar),
-      builder: (_, filho) {
-        // Três idas e voltas que vão diminuindo
-        final t = _controle.value;
+      animation: _controller,
+      child: widget.builder(_handleTap),
+      builder: (_, child) {
+        // Three decaying horizontal oscillations
+        final t = _controller.value;
         return Transform.translate(
           offset: Offset(math.sin(t * math.pi * 6) * 9 * (1 - t), 0),
-          child: filho,
+          child: child,
         );
       },
     );

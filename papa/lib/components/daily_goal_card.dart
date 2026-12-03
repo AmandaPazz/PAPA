@@ -6,34 +6,34 @@ import 'progress_charts.dart';
 import 'progress_style.dart';
 import 'progress_widgets.dart';
 
-/// Meta diária de estudo: tempo de hoje, barra e ajuste via slider.
+/// Daily study goal card: today's study time, progress bar, and slider.
 class DailyGoalCard extends StatefulWidget {
   final ProgressController controller;
 
   const DailyGoalCard({super.key, required this.controller});
 
-  /// Limites do slider em minutos.
-  static const int minMinutos = 5;
-  static const int maxMinutos = 60;
+  /// Slider bounds in minutes.
+  static const int minMinutes = 5;
+  static const int maxMinutes = 60;
 
   @override
   State<DailyGoalCard> createState() => _DailyGoalCardState();
 }
 
 class _DailyGoalCardState extends State<DailyGoalCard> {
-  double? _valorArrastado;
+  double? _draggedValue;
 
-  Future<void> _salvar(int minutos) async {
-    final atual = widget.controller.dailyGoalMinutes;
-    setState(() => _valorArrastado = null);
+  Future<void> _saveGoal(int minutes) async {
+    final current = widget.controller.dailyGoalMinutes;
+    setState(() => _draggedValue = null);
 
-    if (minutos == atual) return;
+    if (minutes == current) return;
 
-    final mensageiro = ScaffoldMessenger.of(context);
-    final salvou = await widget.controller.setDailyGoal(minutos);
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = await widget.controller.setDailyGoal(minutes);
 
-    if (!salvou && mensageiro.mounted) {
-      mensageiro.showSnackBar(
+    if (!saved && messenger.mounted) {
+      messenger.showSnackBar(
         const SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(
@@ -46,17 +46,17 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
 
   @override
   Widget build(BuildContext context) {
-    final resumo = widget.controller.summary;
-    if (resumo == null) return const SizedBox.shrink();
+    final summary = widget.controller.summary;
+    if (summary == null) return const SizedBox.shrink();
 
-    final metaSalva = widget.controller.dailyGoalMinutes;
-    final metaExibida = (_valorArrastado ?? metaSalva.toDouble()).round();
-    final valorSlider = metaExibida
-        .clamp(DailyGoalCard.minMinutos, DailyGoalCard.maxMinutos)
+    final savedGoal = widget.controller.dailyGoalMinutes;
+    final displayedGoal = (_draggedValue ?? savedGoal.toDouble()).round();
+    final sliderValue = displayedGoal
+        .clamp(DailyGoalCard.minMinutes, DailyGoalCard.maxMinutes)
         .toDouble();
 
-    final segundos = resumo.todayTimeSeconds;
-    final bateu = segundos >= metaExibida * 60;
+    final seconds = summary.todayTimeSeconds;
+    final goalMet = seconds >= displayedGoal * 60;
 
     return ProgressCard(
       title: 'Meta diária de estudo',
@@ -67,7 +67,7 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
-          '$metaExibida min/dia',
+          '$displayedGoal min/dia',
           style: ProgressStyle.strong(12, ProgressStyle.blue),
         ),
       ),
@@ -78,11 +78,11 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
             children: [
               Expanded(
                 child: Text(
-                  '${segundos ~/ 60} de $metaExibida min hoje',
+                  '${seconds ~/ 60} de $displayedGoal min hoje',
                   style: ProgressStyle.strong(14),
                 ),
               ),
-              if (bateu)
+              if (goalMet)
                 const Icon(
                   Icons.check_circle_rounded,
                   color: ProgressStyle.green,
@@ -92,15 +92,15 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
           ),
           const SizedBox(height: 10),
           AnimatedBar(
-            value: segundos / (metaExibida * 60),
-            trigger: (resumo, metaExibida),
-            color: bateu ? ProgressStyle.green : ProgressStyle.blue,
+            value: seconds / (displayedGoal * 60),
+            trigger: (summary, displayedGoal),
+            color: goalMet ? ProgressStyle.green : ProgressStyle.blue,
           ),
           const SizedBox(height: 16),
           Row(
             children: [
               Text(
-                '${DailyGoalCard.minMinutos}m',
+                '${DailyGoalCard.minMinutes}m',
                 style: ProgressStyle.text(11.5, ProgressStyle.muted),
               ),
               Expanded(
@@ -125,27 +125,27 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
                     showValueIndicator: ShowValueIndicator.onDrag,
                   ),
                   child: Slider(
-                    value: valorSlider,
-                    min: DailyGoalCard.minMinutos.toDouble(),
-                    max: DailyGoalCard.maxMinutos.toDouble(),
+                    value: sliderValue,
+                    min: DailyGoalCard.minMinutes.toDouble(),
+                    max: DailyGoalCard.maxMinutes.toDouble(),
                     divisions:
-                        (DailyGoalCard.maxMinutos - DailyGoalCard.minMinutos) ~/
+                        (DailyGoalCard.maxMinutes - DailyGoalCard.minMinutes) ~/
                         5,
-                    label: '$metaExibida min',
+                    label: '$displayedGoal min',
                     semanticFormatterCallback: (v) => '${v.round()} minutos',
-                    onChanged: (novoValor) {
-                      final arredondado = novoValor.round();
-                      if (arredondado != metaExibida) {
+                    onChanged: (nextValue) {
+                      final rounded = nextValue.round();
+                      if (rounded != displayedGoal) {
                         DeviceFeedbackService.instance.selection();
                       }
-                      setState(() => _valorArrastado = novoValor);
+                      setState(() => _draggedValue = nextValue);
                     },
-                    onChangeEnd: (valorFinal) => _salvar(valorFinal.round()),
+                    onChangeEnd: (finalValue) => _saveGoal(finalValue.round()),
                   ),
                 ),
               ),
               Text(
-                '${DailyGoalCard.maxMinutos}m',
+                '${DailyGoalCard.maxMinutes}m',
                 style: ProgressStyle.text(11.5, ProgressStyle.muted),
               ),
             ],

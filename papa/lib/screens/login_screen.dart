@@ -22,11 +22,18 @@ class LoginScreen extends StatefulWidget {
   /// Optional callback invoked when the user taps "Cadastre-se".
   final VoidCallback? onSignUpTap;
 
+  /// Optional test credentials injected in debug/widget tests instead of
+  /// reading `--dart-define`.
+  final String? debugTestEmail;
+  final String? debugTestPassword;
+
   const LoginScreen({
     super.key,
     this.onLoginSubmit,
     this.onForgotPasswordTap,
     this.onSignUpTap,
+    this.debugTestEmail,
+    this.debugTestPassword,
   });
 
   @override
@@ -178,8 +185,8 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  /// Preenche o formulário com a conta de teste e envia (só em debug).
-  void _entrarComContaDeTeste(String email, String password) {
+  /// Fills the form with the debug test account and submits it.
+  void _signInWithTestAccount(String email, String password) {
     _emailController.text = email;
     _passwordController.text = password;
     _handleSubmit();
@@ -273,11 +280,13 @@ class _LoginScreenState extends State<LoginScreen>
                   horizontal: 24,
                   vertical: 24,
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: math.max(0.0, constraints.maxHeight - 48),
-                  ),
-                  child: IntrinsicHeight(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(0.0, constraints.maxHeight - 48),
+                      maxWidth: 480,
+                    ),
+                    child: IntrinsicHeight(
                     child: FadeTransition(
                       opacity: _fadeAnimation,
                       child: SlideTransition(
@@ -388,14 +397,16 @@ class _LoginScreenState extends State<LoginScreen>
                               const SizedBox(height: 18),
                               _buildPrimaryButton(),
                               const Spacer(),
-                              // Só em debug (em release o kDebugMode é falso e o
-                              // botão sai do app): embaixo, longe do "Entrar"
+                              // Debug-only (kDebugMode is false in release builds):
+                              // placed at the bottom, away from the primary button.
                               if (kDebugMode)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 28),
                                   child: DevLoginButton(
                                     enabled: !_isSubmitting,
-                                    onLogin: _entrarComContaDeTeste,
+                                    onLogin: _signInWithTestAccount,
+                                    testEmail: widget.debugTestEmail,
+                                    testPassword: widget.debugTestPassword,
                                   ),
                                 ),
                               const SizedBox(height: 28),
@@ -406,6 +417,7 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                       ),
                     ),
+                  ),
                   ),
                 ),
               );
@@ -559,8 +571,9 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildSignUpFooter() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
           'Ainda não tem conta? ',
@@ -605,9 +618,9 @@ class _LoginScreenState extends State<LoginScreen>
   }
 }
 
-/// Diálogo isolado para "Esqueci minha senha".
-/// Ficar num widget próprio evita erros ao descartar o TextEditingController
-/// enquanto a animação de fechar o diálogo ainda está rodando.
+/// Isolated dialog for the "Forgot my password" flow.
+/// Keeping it in its own widget prevents disposing the TextEditingController
+/// while the dialog close animation is still running.
 class _ForgotPasswordDialog extends StatefulWidget {
   final String initialEmail;
   final AuthService authService;
@@ -676,6 +689,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(

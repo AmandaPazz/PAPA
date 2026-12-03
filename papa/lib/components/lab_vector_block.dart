@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/lab_block.dart';
@@ -5,37 +7,38 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Cores das variáveis de laço, fora das cores dos blocos (laranja, roxo,
-/// azul) para não se confundirem com eles.
-const _coresDeLaco = [
-  Color(0xFF0F8B8D), // verde-água
-  Color(0xFFC2185B), // rosa
-  Color(0xFFB45309), // âmbar
-  Color(0xFF15803D), // verde
-  Color(0xFF4338CA), // anil
-  Color(0xFF0369A1), // azul-petróleo
+/// Loop variable colors, kept distinct from block colors (orange, purple, blue)
+/// so they are easy to tell apart.
+const _loopColors = [
+  Color(0xFF0F8B8D), // teal
+  Color(0xFFC2185B), // pink
+  Color(0xFFB45309), // amber
+  Color(0xFF15803D), // green
+  Color(0xFF4338CA), // indigo
+  Color(0xFF0369A1), // sky blue
 ];
-const _corPorNome = {'i': 0, 'j': 1, 'k': 2, 'p': 3, 'x': 4, 'y': 5, 'z': 2};
+const _colorByName = {'i': 0, 'j': 1, 'k': 2, 'p': 3, 'x': 4, 'y': 5, 'z': 2};
 
-/// Cor de uma variável de laço: a mesma no bloco, nos encaixes e na seta.
-/// Os nomes padrão (i, j, k, p, x, y) têm cores diferentes entre si.
-Color corDaVariavel(String nome) =>
-    _coresDeLaco[_corPorNome[nome] ??
-        // Outros nomes (ex.: palavra) ficam fora das cores de i, j e k
-        3 + nome.codeUnits.fold(0, (a, b) => a + b) % 3];
+/// Color for a loop variable: shared across the block, expression slots, and
+/// pointer arrow. Standard names (`i`, `j`, `k`, `p`, `x`, `y`) have distinct
+/// colors.
+Color variableColor(String name) =>
+    _loopColors[_colorByName[name] ??
+        // Other names (e.g. `palavra`) avoid the colors of i, j, and k.
+        3 + name.codeUnits.fold(0, (a, b) => a + b) % 3];
 
-/// Cor de cada ponteiro do vetor: setas soltas ("seta p") em cinza escuro,
-/// as dos laços na cor da variável.
-Color corDoPonteiro(String nome) =>
-    nome.startsWith('seta ') ? ProgressStyle.dark : corDaVariavel(nome);
+/// Color for a vector pointer: standalone pointers (`"seta p"`) use dark gray,
+/// while loop pointers match their loop variable color.
+Color pointerColor(String name) =>
+    name.startsWith('seta ') ? ProgressStyle.dark : variableColor(name);
 
-/// Conteúdo de um [VectorBlock]: células com índice, toque destaca, toque
-/// longo edita; ponteiros como setas com nome que deslizam entre as células.
+/// Contents of a [VectorBlock]: indexed cells (tap to highlight, long press to
+/// edit) and named pointer arrows that slide smoothly between cells.
 class LabVectorView extends StatelessWidget {
   final VectorBlock block;
   final VoidCallback onChanged;
 
-  /// Sem botões de edição (visualização da solução).
+  /// Hides editing controls (used for read-only solution inspection).
   final bool readOnly;
 
   const LabVectorView({
@@ -45,62 +48,62 @@ class LabVectorView extends StatelessWidget {
     this.readOnly = false,
   });
 
-  static const celula = 44.0;
-  static const passo = 49.0;
-  static const _alturaSeta = 34.0;
+  static const cellSize = 44.0;
+  static const cellStep = 49.0;
 
-  static double _largura(String nome) => nome.length > 2 ? celula + 30 : celula;
+  static double _arrowWidth(String name) =>
+      name.length > 2 ? cellSize + 30 : cellSize;
 
-  /// Fonte única das células: 15, ou menor para o valor mais largo caber
-  /// (célula menos o respiro e a borda grossa da destacada).
-  static double fonteDasCelulas(List<String> valores, TextScaler escala) {
-    const util = celula - 6 - 4;
-    var maior = 0.0;
-    for (final v in valores) {
+  /// Shared font size across all cells: 15, or scaled down so the widest value
+  /// fits inside the cell (minus padding and highlighted border width).
+  static double cellFontSize(List<String> values, TextScaler textScaler) {
+    const usableWidth = cellSize - 6 - 4;
+    var maxWidth = 0.0;
+    for (final v in values) {
       final tp = TextPainter(
         text: TextSpan(text: v, style: ProgressStyle.title(15)),
         textDirection: TextDirection.ltr,
-        textScaler: escala,
+        textScaler: textScaler,
         maxLines: 1,
       )..layout();
-      if (tp.width > maior) maior = tp.width;
+      if (tp.width > maxWidth) maxWidth = tp.width;
       tp.dispose();
     }
-    return maior > util ? 15 * util / maior : 15;
+    return maxWidth > usableWidth ? 15 * usableWidth / maxWidth : 15;
   }
 
-  Future<void> _editarCelula(BuildContext context, int i) async {
-    final novo = await pedirTexto(
+  Future<void> _editCell(BuildContext context, int i) async {
+    final nextValue = await promptText(
       context,
-      titulo: 'Valor da posição $i',
-      inicial: block.values[i],
+      title: 'Valor da posição $i',
+      initial: block.values[i],
     );
-    if (novo == null) return;
-    block.values[i] = novo.trim();
+    if (nextValue == null) return;
+    block.values[i] = nextValue.trim();
     onChanged();
   }
 
-  Future<void> _editarTudo(BuildContext context) async {
-    final novo = await pedirTexto(
+  Future<void> _editAll(BuildContext context) async {
+    final nextText = await promptText(
       context,
-      titulo: 'Valores do vetor',
-      inicial: block.values.join(' '),
-      dica: 'Separe com espaços: 3 1 4 1 5',
+      title: 'Valores do vetor',
+      initial: block.values.join(' '),
+      hint: 'Separe com espaços: 3 1 4 1 5',
     );
-    if (novo == null) return;
-    final valores = novo.trim().split(RegExp(r'[\s,;]+'))
+    if (nextText == null) return;
+    final values = nextText.trim().split(RegExp(r'[\s,;]+'))
       ..removeWhere((v) => v.isEmpty);
     block.values
       ..clear()
-      ..addAll(valores);
-    block.highlighted.removeWhere((i) => i >= valores.length);
-    for (final nome in block.pointers.keys.toList()) {
-      if (valores.isEmpty) {
-        block.pointers.remove(nome);
+      ..addAll(values);
+    block.highlighted.removeWhere((i) => i >= values.length);
+    for (final name in block.pointers.keys.toList()) {
+      if (values.isEmpty) {
+        block.pointers.remove(name);
       } else {
-        block.pointers[nome] = block.pointers[nome]!.clamp(
+        block.pointers[name] = block.pointers[name]!.clamp(
           0,
-          valores.length - 1,
+          values.length - 1,
         );
       }
     }
@@ -110,41 +113,43 @@ class LabVectorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = block.values.length;
-    final duracao = labDuration(context, 260);
-    final fonte = fonteDasCelulas(
-      block.values,
-      MediaQuery.textScalerOf(context),
-    );
-    // Ponteiros na mesma célula ficam lado a lado, centralizados
-    final grupos = <int, List<String>>{};
+    final duration = labDuration(context, 260);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final fontSize = cellFontSize(block.values, textScaler);
+    final textScale = textScaler.scale(1);
+    final arrowHeight = math.max(34.0, 18.0 * textScale + 18.0);
+    final indexHeight = math.max(20.0, 14.0 * textScale + 6.0);
+    // Pointers targeting the same cell sit side-by-side, centered.
+    final groups = <int, List<String>>{};
     for (final MapEntry(:key, :value) in block.pointers.entries) {
-      grupos.putIfAbsent(value, () => []).add(key);
+      groups.putIfAbsent(value, () => []).add(key);
     }
-    final desvio = {
-      for (final g in grupos.values)
-        for (final (k, nome) in g.indexed) nome: (k - (g.length - 1) / 2) * 18,
+    final offsetByPointer = {
+      for (final g in groups.values)
+        for (final (k, name) in g.indexed) name: (k - (g.length - 1) / 2) * 18,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SizedBox(
-            width: n == 0 ? 0 : n * passo - (passo - celula),
-            height: _alturaSeta + celula + 20,
+            width: n == 0 ? 0 : n * cellStep - (cellStep - cellSize),
+            height: arrowHeight + cellSize + indexHeight,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 for (var i = 0; i < n; i++)
                   Positioned(
-                    left: i * passo,
-                    top: _alturaSeta,
-                    child: _Celula(
-                      valor: block.values[i],
-                      fonte: fonte,
-                      indice: i,
-                      destacada: block.highlighted.contains(i),
-                      duracao: duracao,
+                    left: i * cellStep,
+                    top: arrowHeight,
+                    child: _VectorCell(
+                      value: block.values[i],
+                      fontSize: fontSize,
+                      index: i,
+                      highlighted: block.highlighted.contains(i),
+                      duration: duration,
                       onTap: readOnly
                           ? null
                           : () {
@@ -153,23 +158,23 @@ class LabVectorView extends StatelessWidget {
                             },
                       onLongPress: readOnly
                           ? null
-                          : () => _editarCelula(context, i),
+                          : () => _editCell(context, i),
                     ),
                   ),
-                for (final MapEntry(key: nome, value: i)
+                for (final MapEntry(key: name, value: i)
                     in block.pointers.entries)
                   AnimatedPositioned(
-                    key: ValueKey('ponteiro_$nome'),
-                    duration: duracao,
+                    key: ValueKey('ponteiro_$name'),
+                    duration: duration,
                     curve: Curves.easeOutBack,
-                    // Nomes longos ("seta esq") ganham uma seta mais larga
+                    // Long names ("seta esq") get a wider arrow container.
                     left:
-                        i * passo +
-                        desvio[nome]! -
-                        (_largura(nome) - celula) / 2,
+                        i * cellStep +
+                        offsetByPointer[name]! -
+                        (_arrowWidth(name) - cellSize) / 2,
                     top: 0,
-                    width: _largura(nome),
-                    child: LabPointerArrow(nome: nome),
+                    width: _arrowWidth(name),
+                    child: LabPointerArrow(name: name),
                   ),
               ],
             ),
@@ -203,20 +208,20 @@ class LabVectorView extends StatelessWidget {
               LabIconButton(
                 icon: Icons.edit_rounded,
                 tooltip: 'Editar valores',
-                onPressed: () => _editarTudo(context),
+                onPressed: () => _editAll(context),
               ),
-              for (final nome in const ['i', 'j'])
-                _ControlePonteiro(
-                  nome: nome,
-                  ativo: block.pointers.containsKey(nome),
+              for (final name in const ['i', 'j'])
+                _PointerControl(
+                  name: name,
+                  active: block.pointers.containsKey(name),
                   onToggle: n == 0
                       ? null
                       : () {
-                          block.togglePointer(nome);
+                          block.togglePointer(name);
                           onChanged();
                         },
                   onMove: (d) {
-                    block.movePointer(nome, d);
+                    block.movePointer(name, d);
                     onChanged();
                   },
                 ),
@@ -233,18 +238,18 @@ class LabVectorView extends StatelessWidget {
   }
 }
 
-/// Seta com o nome do ponteiro, apontando para baixo.
+/// Downward-pointing arrow badge with the pointer's name.
 class LabPointerArrow extends StatelessWidget {
-  final String nome;
+  final String name;
 
-  const LabPointerArrow({super.key, required this.nome});
+  const LabPointerArrow({super.key, required this.name});
 
   @override
   Widget build(BuildContext context) {
-    final cor = corDoPonteiro(nome);
+    final color = pointerColor(name);
     return Semantics(
       container: true,
-      label: 'Ponteiro $nome',
+      label: 'Ponteiro $name',
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -254,48 +259,48 @@ class LabPointerArrow extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
               decoration: BoxDecoration(
-                color: cor,
+                color: color,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Text(nome, style: ProgressStyle.title(12, Colors.white)),
+              child: Text(name, style: ProgressStyle.title(12, Colors.white)),
             ),
           ),
-          Icon(Icons.arrow_drop_down_rounded, color: cor, size: 16),
+          Icon(Icons.arrow_drop_down_rounded, color: color, size: 16),
         ],
       ),
     );
   }
 }
 
-class _Celula extends StatelessWidget {
-  final String valor;
+class _VectorCell extends StatelessWidget {
+  final String value;
 
-  /// Igual em todas as células do vetor.
-  final double fonte;
-  final int indice;
-  final bool destacada;
-  final Duration duracao;
+  /// Shared font size across all cells in the vector.
+  final double fontSize;
+  final int index;
+  final bool highlighted;
+  final Duration duration;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
-  const _Celula({
-    required this.valor,
-    required this.fonte,
-    required this.indice,
-    required this.destacada,
-    required this.duracao,
+  const _VectorCell({
+    required this.value,
+    required this.fontSize,
+    required this.index,
+    required this.highlighted,
+    required this.duration,
     required this.onTap,
     required this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
-    const lado = LabVectorView.celula;
+    const side = LabVectorView.cellSize;
     return Semantics(
       container: true,
       button: onTap != null,
-      selected: destacada,
-      label: 'Posição $indice: $valor',
+      selected: highlighted,
+      label: 'Posição $index: $value',
       excludeSemantics: true,
       child: Column(
         children: [
@@ -303,76 +308,76 @@ class _Celula extends StatelessWidget {
             onTap: onTap,
             onLongPress: onLongPress,
             child: AnimatedContainer(
-              duration: duracao,
+              duration: duration,
               curve: Curves.easeOut,
-              width: lado,
-              height: lado,
+              width: side,
+              height: side,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: destacada
+                color: highlighted
                     ? TrailStyle.tint(TrailStyle.accent)
                     : ProgressStyle.softBlue,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: destacada ? TrailStyle.accent : ProgressStyle.border,
-                  width: destacada ? 2 : 1,
+                  color: highlighted ? TrailStyle.accent : ProgressStyle.border,
+                  width: highlighted ? 2 : 1,
                 ),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(3),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(valor, style: ProgressStyle.title(fonte)),
+                  child: Text(value, style: ProgressStyle.title(fontSize)),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 3),
-          Text('$indice', style: ProgressStyle.text(11)),
+          Text('$index', style: ProgressStyle.text(11)),
         ],
       ),
     );
   }
 }
 
-class _ControlePonteiro extends StatelessWidget {
-  final String nome;
-  final bool ativo;
+class _PointerControl extends StatelessWidget {
+  final String name;
+  final bool active;
   final VoidCallback? onToggle;
   final ValueChanged<int> onMove;
 
-  const _ControlePonteiro({
-    required this.nome,
-    required this.ativo,
+  const _PointerControl({
+    required this.name,
+    required this.active,
     required this.onToggle,
     required this.onMove,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cor = corDoPonteiro(nome);
+    final color = pointerColor(name);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         LabPillButton(
-          label: nome,
+          label: name,
           icon: Icons.south_rounded,
-          color: cor,
-          selected: ativo,
+          color: color,
+          selected: active,
           onPressed: onToggle,
         ),
-        if (ativo) ...[
+        if (active) ...[
           IconButton(
-            tooltip: 'Mover $nome para a esquerda',
+            tooltip: 'Mover $name para a esquerda',
             visualDensity: VisualDensity.compact,
-            color: cor,
+            color: color,
             onPressed: () => onMove(-1),
             icon: const Icon(Icons.chevron_left_rounded),
           ),
           IconButton(
-            tooltip: 'Mover $nome para a direita',
+            tooltip: 'Mover $name para a direita',
             visualDensity: VisualDensity.compact,
-            color: cor,
+            color: color,
             onPressed: () => onMove(1),
             icon: const Icon(Icons.chevron_right_rounded),
           ),

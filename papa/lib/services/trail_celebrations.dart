@@ -2,12 +2,12 @@ import 'package:flutter/foundation.dart';
 
 import '../models/trail.dart';
 
-/// O que comemorar ao mostrar uma trilha.
+/// Events to celebrate when displaying a learning trail.
 class TrailCelebration {
-  /// Problemas concluídos desde a última vez que a trilha apareceu.
+  /// Problems completed since the trail was last displayed.
   final Set<int> problems;
 
-  /// A trilha acabou de ser concluída.
+  /// Whether the trail was just completed.
   final bool trailCompleted;
 
   const TrailCelebration({
@@ -18,54 +18,54 @@ class TrailCelebration {
   bool get isEmpty => problems.isEmpty && !trailCompleted;
 }
 
-/// Lembra o que o aluno já viu e o que já foi comemorado, só na memória
-/// (vale até fechar o app). Cada evento é comemorado uma vez.
+/// Remembers in memory (for the current app session) what the student has seen
+/// and celebrated, ensuring each milestone is celebrated only once.
 class TrailCelebrations {
-  final _vistos = <String, Set<int>>{};
-  final _comemorados = <Object>{};
-  bool? _entradaTerminada;
+  final _seen = <String, Set<int>>{};
+  final _celebrated = <Object>{};
+  bool? _entryFinished;
 
-  /// Compara a trilha com a última vez que ela apareceu. Na primeira vez só
-  /// guarda o estado, sem comemorar.
-  TrailCelebration onShown(TrailProgress trilha) {
-    final id = trilha.trail.id;
-    final agora = {
-      for (final n in trilha.nodes)
+  /// Compares [trail] against its last displayed state. On the first display,
+  /// stores the initial state without celebrating.
+  TrailCelebration onShown(TrailProgress trail) {
+    final id = trail.trail.id;
+    final current = {
+      for (final n in trail.nodes)
         if (n.state == TrailNodeState.completed) n.problem.problemId,
     };
-    final antes = _vistos[id];
-    _vistos[id] = agora;
-    if (antes == null) return const TrailCelebration();
+    final previous = _seen[id];
+    _seen[id] = current;
+    if (previous == null) return const TrailCelebration();
 
-    final novos = agora.difference(antes);
+    final newlyCompleted = current.difference(previous);
     return TrailCelebration(
       problems: {
-        for (final p in novos)
-          if (_comemorados.add(('problema', id, p))) p,
+        for (final p in newlyCompleted)
+          if (_celebrated.add(('problem', id, p))) p,
       },
       trailCompleted:
-          novos.isNotEmpty &&
-          trilha.finished &&
-          _comemorados.add(('trilha', id)),
+          newlyCompleted.isNotEmpty &&
+          trail.finished &&
+          _celebrated.add(('trail', id)),
     );
   }
 
-  /// True uma única vez: quando a trilha de entrada passa de não concluída
-  /// para concluída diante do aluno (e libera as outras).
-  bool unlockedTrails(List<TrailProgress> lista) {
-    final terminou = lista.first.finished && lista.first.nodes.isNotEmpty;
-    final antes = _entradaTerminada;
-    _entradaTerminada = terminou;
-    return antes == false && terminou && _comemorados.add('liberou');
+  /// Returns true once when the entry trail transitions from incomplete to
+  /// completed in front of the student (unlocking subsequent trails).
+  bool unlockedTrails(List<TrailProgress> trailList) {
+    final finished = trailList.first.finished && trailList.first.nodes.isNotEmpty;
+    final previous = _entryFinished;
+    _entryFinished = finished;
+    return previous == false && finished && _celebrated.add('unlocked');
   }
 
   @visibleForTesting
   void clear() {
-    _vistos.clear();
-    _comemorados.clear();
-    _entradaTerminada = null;
+    _seen.clear();
+    _celebrated.clear();
+    _entryFinished = null;
   }
 }
 
-/// As comemorações do app (uma só memória para todas as telas).
+/// Shared celebration tracker across all screens.
 final trailCelebrations = TrailCelebrations();

@@ -4,67 +4,67 @@ import 'lab_challenge.dart';
 import 'lab_machine.dart';
 import 'lab_program.dart';
 
-/// Linhas do texto e operações (uma comparação por palavra).
-typedef LinhasDoTexto = ({List<String> lines, int operations});
+/// Wrapped text lines and operation count (one comparison per word).
+typedef TextLines = ({List<String> lines, int operations});
 
-/// Organiza [palavras] em linhas de no máximo [k] letras (espaços não
-/// contam): a palavra entra na linha se couber, senão começa outra.
-LinhasDoTexto organizarPalavras(List<String> palavras, int k) {
-  final linhas = <String>[];
-  var letras = 0;
-  var operacoes = 0;
-  for (final p in palavras) {
-    operacoes++;
-    if (linhas.isNotEmpty && letras + p.length <= k) {
-      linhas.last = '${linhas.last} $p';
-      letras += p.length;
+/// Wraps [words] into lines of at most [maxWidth] letters (spaces excluded):
+/// appends a word to the current line if it fits, otherwise starts a new line.
+TextLines arrangeWords(List<String> words, int maxWidth) {
+  final lines = <String>[];
+  var letters = 0;
+  var operations = 0;
+  for (final word in words) {
+    operations++;
+    if (lines.isNotEmpty && letters + word.length <= maxWidth) {
+      lines.last = '${lines.last} $word';
+      letters += word.length;
     } else {
-      linhas.add(p);
-      letras = p.length;
+      lines.add(word);
+      letters = word.length;
     }
   }
-  return (lines: linhas, operations: operacoes);
+  return (lines: lines, operations: operations);
 }
 
-/// Força bruta: cada linha pega o maior pedaço que cabe, recalculando a
-/// soma de letras do zero a cada tentativa.
-List<String> organizarPalavrasForcaBruta(List<String> palavras, int k) {
-  final linhas = <String>[];
-  var inicio = 0;
-  while (inicio < palavras.length) {
-    var fim = inicio + 1;
-    while (fim < palavras.length &&
-        palavras.sublist(inicio, fim + 1).fold(0, (s, p) => s + p.length) <=
-            k) {
-      fim++;
+/// Brute force: each line greedily takes the longest prefix that fits,
+/// recomputing the letter sum from scratch on every attempt.
+List<String> bruteForceArrangeWords(List<String> words, int maxWidth) {
+  final lines = <String>[];
+  var start = 0;
+  while (start < words.length) {
+    var end = start + 1;
+    while (end < words.length &&
+        words.sublist(start, end + 1).fold(0, (sum, w) => sum + w.length) <=
+            maxWidth) {
+      end++;
     }
-    linhas.add(palavras.sublist(inicio, fim).join(' '));
-    inicio = fim;
+    lines.add(words.sublist(start, end).join(' '));
+    start = end;
   }
-  return linhas;
+  return lines;
 }
 
-/// Entrada aleatória válida: [n] palavras de 1 a 10 letras e K que cabe a
-/// maior palavra.
-({List<String> words, int k}) palavrasAleatorias(int n, math.Random r) {
-  final palavras = [
+/// Valid random input: [n] words of 1–10 letters and `K` large enough for the
+/// longest word.
+({List<String> words, int k}) randomWords(int n, math.Random random) {
+  final words = [
     for (var i = 0; i < n; i++)
       String.fromCharCodes([
-        for (var j = 0; j <= r.nextInt(10); j++) 97 + r.nextInt(26),
+        for (var j = 0; j <= random.nextInt(10); j++) 97 + random.nextInt(26),
       ]),
   ];
-  return (words: palavras, k: 10 + r.nextInt(31));
+  return (words: words, k: 10 + random.nextInt(31));
 }
 
-/// Entrada do problema 15: as palavras e o limite K.
-typedef EntradaPalavras = ({List<String> words, int k});
+/// Input for problem 15: the list of words and line width limit `K`.
+typedef WordInput = ({List<String> words, int k});
 
-/// Desafio do problema 15, Processador de Palavras.
+/// Challenge for problem 15, Processador de Palavras.
 class WordsChallenge extends LabChallenge {
   const WordsChallenge();
 
-  static const palavras = ['vamos', 'comer', 'acarajé', 'na', 'praia', 'hoje'];
-  static const k = 10;
+  static const sampleWords = ['vamos', 'comer', 'acarajé', 'na', 'praia', 'hoje'];
+  static const sampleK = 10;
 
   @override
   int get problemId => 15;
@@ -80,44 +80,44 @@ class WordsChallenge extends LabChallenge {
       'palavra na linha atual".';
 
   @override
-  Object get example => (words: palavras, k: k);
+  Object get example => (words: sampleWords, k: sampleK);
 
-  static EntradaPalavras _e(Object input) => input as EntradaPalavras;
+  static WordInput _asWordInput(Object input) => input as WordInput;
 
   @override
-  int sizeOf(Object input) => _e(input).words.length;
+  int sizeOf(Object input) => _asWordInput(input).words.length;
 
   @override
   LabWorld world(Object input) => LabWorld(
-    vectors: {'palavras': _e(input).words},
-    variables: {'K': _e(input).k, 'letras': 0},
+    vectors: {'palavras': _asWordInput(input).words},
+    variables: {'K': _asWordInput(input).k, 'letras': 0},
     lines: true,
   );
 
   @override
   Object expected(Object input) =>
-      organizarPalavras(_e(input).words, _e(input).k).lines;
+      arrangeWords(_asWordInput(input).words, _asWordInput(input).k).lines;
 
   @override
   Object output(LabMachine machine) => [
-    for (final l in machine.lines) l.join(' '),
+    for (final line in machine.lines) line.join(' '),
   ];
 
   @override
   String describeInput(Object input) {
-    final e = _e(input);
-    final mostrar = e.words.take(12).join(' ');
-    return 'K = ${e.k}; palavras: $mostrar'
+    final e = _asWordInput(input);
+    final preview = e.words.take(12).join(' ');
+    return 'K = ${e.k}; palavras: $preview'
         '${e.words.length > 12 ? '… (${e.words.length} palavras)' : ''}';
   }
 
   @override
   String describeOutput(Object output) {
-    final linhas = output as List<String>;
-    if (linhas.isEmpty) return 'nenhuma linha';
-    final mostrar = linhas.take(6).map((l) => '"$l"').join(' / ');
-    return '${linhas.length} ${linhas.length == 1 ? 'linha' : 'linhas'}: '
-        '$mostrar${linhas.length > 6 ? ' …' : ''}';
+    final lines = output as List<String>;
+    if (lines.isEmpty) return 'nenhuma linha';
+    final preview = lines.take(6).map((l) => '"$l"').join(' / ');
+    return '${lines.length} ${lines.length == 1 ? 'linha' : 'linhas'}: '
+        '$preview${lines.length > 6 ? ' …' : ''}';
   }
 
   @override
@@ -130,10 +130,9 @@ class WordsChallenge extends LabChallenge {
   ];
 
   @override
-  Object scalingInput(int n, math.Random random) =>
-      palavrasAleatorias(n, random);
+  Object scalingInput(int n, math.Random random) => randomWords(n, random);
 
-  /// Palavras de 5 letras e K = 10: duas palavras por linha, sempre.
+  /// 5-letter words with `K = 10`: always two words per line.
   @override
   Object chartInput(int n) => (
     words: [
@@ -175,8 +174,8 @@ class WordsChallenge extends LabChallenge {
     pointerNames: ['começo', 'marca'],
   );
 
-  /// palavras[i]
-  static const _palavra = ItemExpr('palavras', VarExpr('i'));
+  /// `palavras[i]`
+  static const _currentWord = ItemExpr('palavras', VarExpr('i'));
 
   @override
   List<LabStmt> optimalProgram() => [
@@ -186,7 +185,7 @@ class WordsChallenge extends LabChallenge {
         'o3',
         CmpExpr(
           '>',
-          BinExpr('+', const VarExpr('letras'), TextLenExpr(_palavra)),
+          BinExpr('+', const VarExpr('letras'), TextLenExpr(_currentWord)),
           const VarExpr('K'),
         ),
         [
@@ -194,8 +193,8 @@ class WordsChallenge extends LabChallenge {
           AssignStmt('o5', LabAssign.set, 'letras', const NumExpr(0)),
         ],
       ),
-      AppendWordStmt('o6', _palavra),
-      AssignStmt('o7', LabAssign.add, 'letras', TextLenExpr(_palavra)),
+      AppendWordStmt('o6', _currentWord),
+      AssignStmt('o7', LabAssign.add, 'letras', TextLenExpr(_currentWord)),
     ]),
   ];
 

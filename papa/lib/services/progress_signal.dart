@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// Aviso global de que o progresso mudou no banco. Quem salva uma tentativa
-/// faz `progressSignal.value++`; quem mostra o progresso escuta e recarrega.
+/// Global signal indicating that progress changed in the database.
+/// Callers increment `progressSignal.value++` after saving an attempt, and
+/// progress listeners automatically refresh.
 final ValueNotifier<int> progressSignal = ValueNotifier<int>(0);

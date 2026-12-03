@@ -12,41 +12,48 @@ class HeaderWidget extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // LOGO COMPLETA (Ícone + Texto integrados na imagem)
-        Image.asset(
-          'assets/images/logo_papa.png',
-          height: 38,
-          fit: BoxFit.contain,
-          errorBuilder: (context, error, stackTrace) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0047FF),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.smart_toy,
-                  color: Colors.white,
-                  size: 24,
-                ),
+        // Full logo (icon + wordmark combined in asset)
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Image.asset(
+              'assets/images/logo_papa.png',
+              height: 38,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0047FF),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.smart_toy,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'PAPA',
+                    style: GoogleFonts.poppins(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0F172A),
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Text(
-                'PAPA',
-                style: GoogleFonts.poppins(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
-                  letterSpacing: 0.8,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
+        const SizedBox(width: 8),
 
-        // Badge de Dias (pílula fiel ao protótipo)
+        // Streak badge pill matching prototype
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
@@ -58,12 +65,16 @@ class HeaderWidget extends StatelessWidget {
             children: [
               const ContainerDot(color: Color(0xFFFF4D00), size: 10),
               const SizedBox(width: 7),
-              Text(
-                streakDays == 1 ? '1 dia' : '$streakDays dias',
-                style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF0F172A),
+              Flexible(
+                child: Text(
+                  streakDays == 1 ? '1 dia' : '$streakDays dias',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF0F172A),
+                  ),
                 ),
               ),
             ],

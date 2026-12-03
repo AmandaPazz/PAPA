@@ -11,13 +11,13 @@ import '../models/lab_steps.dart';
 import '../services/lab_service.dart';
 import '../services/lab_storage.dart';
 
-/// "Monte os passos": os passos da solução embaralhados para pôr em ordem,
-/// arrastando ou tocando em um e depois no outro.
+/// "Monte os passos": shuffled solution steps to put in order by dragging or
+/// tapping two steps to swap them.
 class LabStepsScreen extends StatefulWidget {
   final LabProblem problem;
   final LabStorage storage;
 
-  /// Sorteio do embaralhamento (fixo nos testes).
+  /// Random generator for shuffling (fixed in tests).
   final math.Random? random;
 
   const LabStepsScreen({
@@ -32,175 +32,180 @@ class LabStepsScreen extends StatefulWidget {
 }
 
 class _LabStepsScreenState extends State<LabStepsScreen> {
-  late final _passos = passosDaLogica(widget.problem.logic);
-  late var _exercicio = StepsExercise.shuffled(_passos.length, widget.random);
+  late final _steps = extractLogicSteps(widget.problem.logic);
+  late var _exercise = StepsExercise.shuffled(_steps.length, widget.random);
 
-  /// Posição tocada esperando o segundo toque.
-  int? _escolhida;
+  /// Slot index currently selected, waiting for a second tap to swap.
+  int? _selectedSlot;
 
-  /// Posições erradas na última verificação (balançam).
-  Set<int> _erradas = {};
-  int _rodada = 0;
-  LabStepsBest? _melhor;
-  bool _confete = false;
+  /// Slot indices that were wrong on the last verification (shake animation).
+  Set<int> _wrongSlots = {};
+  int _round = 0;
+  LabStepsBest? _bestRecord;
+  bool _showConfetti = false;
 
-  void _tocar(int posicao) {
-    if (_exercicio.locked.contains(posicao)) return;
+  void _onTapSlot(int position) {
+    if (_exercise.locked.contains(position)) return;
     setState(() {
-      final escolhida = _escolhida;
-      if (escolhida == null) {
-        _escolhida = posicao;
+      final selected = _selectedSlot;
+      if (selected == null) {
+        _selectedSlot = position;
       } else {
-        _exercicio.swap(escolhida, posicao);
-        _escolhida = null;
+        _exercise.swap(selected, position);
+        _selectedSlot = null;
       }
-      _erradas = {};
+      _wrongSlots = {};
     });
   }
 
-  void _mover(int de, int para) => setState(() {
-    _exercicio.move(de, para);
-    _escolhida = null;
-    _erradas = {};
+  void _onReorder(int from, int to) => setState(() {
+    _exercise.move(from, to);
+    _selectedSlot = null;
+    _wrongSlots = {};
   });
 
-  Future<void> _verificar() async {
-    final resultado = _exercicio.verify();
+  Future<void> _verify() async {
+    final result = _exercise.verify();
     setState(() {
-      _escolhida = null;
-      _erradas = resultado.wrong;
-      _rodada++;
+      _selectedSlot = null;
+      _wrongSlots = result.wrong;
+      _round++;
     });
-    if (_exercicio.solved) await _terminar();
+    if (_exercise.solved) await _finish();
   }
 
-  Future<void> _dica() async {
+  Future<void> _hint() async {
     setState(() {
-      _exercicio.hint();
-      _escolhida = null;
-      _erradas = {};
+      _exercise.hint();
+      _selectedSlot = null;
+      _wrongSlots = {};
     });
-    if (_exercicio.solved) await _terminar();
+    if (_exercise.solved) await _finish();
   }
 
-  Future<void> _terminar() async {
-    final melhor = await widget.storage.saveStepsResult(
+  Future<void> _finish() async {
+    final best = await widget.storage.saveStepsResult(
       widget.problem.id,
-      LabStepsBest(_exercicio.checks, _exercicio.hints),
+      LabStepsBest(_exercise.checks, _exercise.hints),
     );
     if (!mounted) return;
     setState(() {
-      _melhor = melhor;
-      _confete = true;
+      _bestRecord = best;
+      _showConfetti = true;
     });
   }
 
-  void _recomecar() => setState(() {
-    _exercicio = StepsExercise.shuffled(_passos.length, widget.random);
-    _escolhida = null;
-    _erradas = {};
-    _melhor = null;
+  void _restart() => setState(() {
+    _exercise = StepsExercise.shuffled(_steps.length, widget.random);
+    _selectedSlot = null;
+    _wrongSlots = {};
+    _bestRecord = null;
   });
 
   @override
   Widget build(BuildContext context) {
-    final resolvido = _exercicio.solved && _passos.length >= 2;
+    final solved = _exercise.solved && _steps.length >= 2;
     return Scaffold(
       backgroundColor: ProgressStyle.neutral,
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: const BetaTitle('Monte os passos'),
+        title: Text('Monte os passos', style: ProgressStyle.title(18)),
       ),
-      bottomNavigationBar: _passos.length < 2 || resolvido
+      bottomNavigationBar: _steps.length < 2 || solved
           ? null
-          : _Acoes(onDica: _dica, onVerificar: _verificar),
-      body: Stack(
-        children: [
-          if (_passos.length < 2)
-            const _SemPassos()
-          else
-            ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              padding: const EdgeInsets.only(bottom: 24),
-              header: _Topo(
-                problema: widget.problem,
-                verificacoes: _exercicio.checks,
-                dicas: _exercicio.hints,
-              ),
-              footer: resolvido
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      child: LabFinishCard(
-                        title: 'Passos em ordem!',
-                        message: [
-                          'Você montou a solução de ${widget.problem.title}.',
-                          if (_melhor case final m?)
-                            'Seu recorde: ${formatarQuantidade(m.checks, 'verificação', 'verificações')} '
-                                'e ${formatarQuantidade(m.hints, 'dica', 'dicas')}.',
-                        ].join(' '),
-                        stats: [
-                          LabStat(
-                            'Verificações',
-                            '${_exercicio.checks}',
-                            ProgressStyle.blue,
+          : _ActionsBar(onHint: _hint, onVerify: _verify),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Stack(
+            children: [
+              if (_steps.length < 2)
+                const _EmptyStepsState()
+              else
+                ReorderableListView.builder(
+                  buildDefaultDragHandles: false,
+                  padding: const EdgeInsets.only(bottom: 24),
+                  header: _StepsHeader(
+                    problem: widget.problem,
+                    checks: _exercise.checks,
+                    hints: _exercise.hints,
+                  ),
+                  footer: solved
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          child: LabFinishCard(
+                            title: 'Passos em ordem!',
+                            message: [
+                              'Você montou a solução de ${widget.problem.title}.',
+                              if (_bestRecord case final best?)
+                                'Seu recorde: ${formatQuantity(best.checks, 'verificação', 'verificações')} '
+                                    'e ${formatQuantity(best.hints, 'dica', 'dicas')}.',
+                            ].join(' '),
+                            stats: [
+                              LabStat(
+                                'Verificações',
+                                '${_exercise.checks}',
+                                ProgressStyle.blue,
+                              ),
+                              LabStat(
+                                'Dicas',
+                                '${_exercise.hints}',
+                                TrailStyle.accent,
+                              ),
+                            ],
+                            actions: [
+                              FilledButton(
+                                style: TrailStyle.ctaButton,
+                                onPressed: _restart,
+                                child: const Text('Jogar de novo'),
+                              ),
+                            ],
                           ),
-                          LabStat(
-                            'Dicas',
-                            '${_exercicio.hints}',
-                            TrailStyle.accent,
-                          ),
-                        ],
-                        actions: [
-                          FilledButton(
-                            style: TrailStyle.ctaButton,
-                            onPressed: _recomecar,
-                            child: const Text('Jogar de novo'),
-                          ),
-                        ],
-                      ),
-                    )
-                  : null,
-              itemCount: _passos.length,
-              onReorderItem: _mover,
-              proxyDecorator: (filho, _, _) =>
-                  Material(color: Colors.transparent, child: filho),
-              itemBuilder: (context, posicao) {
-                final passo = _exercicio.order[posicao];
-                return _Passo(
-                  key: ValueKey(passo),
-                  posicao: posicao,
-                  texto: _passos[passo],
-                  travado: _exercicio.locked.contains(posicao),
-                  escolhido: _escolhida == posicao,
-                  errado: _erradas.contains(posicao),
-                  rodada: _rodada,
-                  onTap: () => _tocar(posicao),
-                );
-              },
-            ),
-          if (_confete)
-            Positioned.fill(
-              child: ConfettiBurst(
-                preset: ConfettiPreset.cannons,
-                onEnd: () => setState(() => _confete = false),
-              ),
-            ),
-        ],
+                        )
+                      : null,
+                  itemCount: _steps.length,
+                  onReorderItem: _onReorder,
+                  proxyDecorator: (child, _, _) =>
+                      Material(color: Colors.transparent, child: child),
+                  itemBuilder: (context, position) {
+                    final stepIndex = _exercise.order[position];
+                    return _StepCard(
+                      key: ValueKey(stepIndex),
+                      position: position,
+                      text: _steps[stepIndex],
+                      locked: _exercise.locked.contains(position),
+                      selected: _selectedSlot == position,
+                      wrong: _wrongSlots.contains(position),
+                      round: _round,
+                      onTap: () => _onTapSlot(position),
+                    );
+                  },
+                ),
+              if (_showConfetti)
+                Positioned.fill(
+                  child: ConfettiBurst(
+                    preset: ConfettiPreset.cannons,
+                    onEnd: () => setState(() => _showConfetti = false),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-class _Topo extends StatelessWidget {
-  final LabProblem problema;
-  final int verificacoes;
-  final int dicas;
+class _StepsHeader extends StatelessWidget {
+  final LabProblem problem;
+  final int checks;
+  final int hints;
 
-  const _Topo({
-    required this.problema,
-    required this.verificacoes,
-    required this.dicas,
+  const _StepsHeader({
+    required this.problem,
+    required this.checks,
+    required this.hints,
   });
 
   @override
@@ -216,7 +221,7 @@ class _Topo extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           TrailTag(
-            text: '${problema.id}. ${problema.title}',
+            text: '${problem.id}. ${problem.title}',
             color: ProgressStyle.blue,
           ),
           const SizedBox(height: 8),
@@ -233,12 +238,13 @@ class _Topo extends StatelessWidget {
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
+            runSpacing: 6,
             children: [
               TrailTag(
-                text: 'Verificações: $verificacoes',
+                text: 'Verificações: $checks',
                 color: ProgressStyle.blue,
               ),
-              TrailTag(text: 'Dicas: $dicas', color: TrailStyle.accent),
+              TrailTag(text: 'Dicas: $hints', color: TrailStyle.accent),
             ],
           ),
         ],
@@ -247,98 +253,110 @@ class _Topo extends StatelessWidget {
   }
 }
 
-/// Um passo: travado fica verde; errado balança; escolhido fica azul.
-class _Passo extends StatelessWidget {
-  final int posicao;
-  final String texto;
-  final bool travado;
-  final bool escolhido;
-  final bool errado;
+/// A step card: green when locked, shakes when wrong, blue when selected.
+class _StepCard extends StatelessWidget {
+  final int position;
+  final String text;
+  final bool locked;
+  final bool selected;
+  final bool wrong;
 
-  /// Muda a cada verificação para o balanço tocar de novo.
-  final int rodada;
+  /// Increments on each check so the shake animation replays.
+  final int round;
   final VoidCallback onTap;
 
-  const _Passo({
+  const _StepCard({
     super.key,
-    required this.posicao,
-    required this.texto,
-    required this.travado,
-    required this.escolhido,
-    required this.errado,
-    required this.rodada,
+    required this.position,
+    required this.text,
+    required this.locked,
+    required this.selected,
+    required this.wrong,
+    required this.round,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final duracao = labDuration(context, 280);
-    final cor = travado
+    final duration = labDuration(context, 280);
+    final borderColor = locked
         ? ProgressStyle.green
-        : escolhido
+        : selected
         ? ProgressStyle.blue
-        : errado
+        : wrong
         ? ProgressStyle.red
         : ProgressStyle.border;
-    final cartao = AnimatedContainer(
-      duration: duracao,
+    final card = AnimatedContainer(
+      duration: duration,
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
       decoration: BoxDecoration(
-        color: travado
+        color: locked
             ? TrailStyle.tint(ProgressStyle.green)
-            : escolhido
+            : selected
             ? ProgressStyle.softBlue
             : Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: cor, width: travado || escolhido ? 2 : 1),
-        boxShadow: travado ? null : TrailStyle.floatingShadow,
+        border: Border.all(
+          color: borderColor,
+          width: locked || selected ? 2 : 1,
+        ),
+        boxShadow: locked ? null : TrailStyle.floatingShadow,
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: travado ? null : onTap,
+          onTap: locked ? null : onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
             child: Row(
               children: [
                 AnimatedContainer(
-                  duration: duracao,
+                  duration: duration,
                   width: 32,
                   height: 32,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: travado
+                    color: locked
                         ? ProgressStyle.green
                         : ProgressStyle.softBlue,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: travado
+                  child: locked
                       ? TweenAnimationBuilder<double>(
                           tween: Tween(begin: 0, end: 1),
-                          duration: duracao,
+                          duration: duration,
                           curve: Curves.easeOutBack,
-                          builder: (_, t, filho) =>
-                              Transform.scale(scale: t, child: filho),
+                          builder: (_, t, child) =>
+                              Transform.scale(scale: t, child: child),
                           child: const Icon(
                             Icons.check_rounded,
                             color: Colors.white,
                             size: 20,
                           ),
                         )
-                      : Text(
-                          '${posicao + 1}',
-                          style: ProgressStyle.title(14, ProgressStyle.blue),
+                      : Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${position + 1}',
+                              style: ProgressStyle.title(
+                                14,
+                                ProgressStyle.blue,
+                              ),
+                            ),
+                          ),
                         ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    texto,
+                    text,
                     style: ProgressStyle.text(13.5, ProgressStyle.dark),
                   ),
                 ),
-                if (travado)
+                if (locked)
                   const Padding(
                     padding: EdgeInsets.all(10),
                     child: Icon(
@@ -349,7 +367,7 @@ class _Passo extends StatelessWidget {
                   )
                 else
                   ReorderableDragStartListener(
-                    index: posicao,
+                    index: position,
                     child: const Padding(
                       padding: EdgeInsets.all(10),
                       child: Icon(
@@ -367,29 +385,29 @@ class _Passo extends StatelessWidget {
     return Semantics(
       container: true,
       label:
-          'Posição ${posicao + 1}: $texto'
-          '${travado ? ', certo' : ''}${escolhido ? ', escolhido' : ''}',
-      child: errado
+          'Posição ${position + 1}: $text'
+          '${locked ? ', certo' : ''}${selected ? ', escolhido' : ''}',
+      child: wrong
           ? TweenAnimationBuilder<double>(
-              key: ValueKey('tremor_$rodada'),
+              key: ValueKey('tremor_$round'),
               tween: Tween(begin: 0, end: 1),
               duration: labDuration(context, 420),
-              builder: (_, t, filho) => Transform.translate(
+              builder: (_, t, child) => Transform.translate(
                 offset: Offset(math.sin(t * math.pi * 6) * 8 * (1 - t), 0),
-                child: filho,
+                child: child,
               ),
-              child: cartao,
+              child: card,
             )
-          : cartao,
+          : card,
     );
   }
 }
 
-class _Acoes extends StatelessWidget {
-  final VoidCallback onDica;
-  final VoidCallback onVerificar;
+class _ActionsBar extends StatelessWidget {
+  final VoidCallback onHint;
+  final VoidCallback onVerify;
 
-  const _Acoes({required this.onDica, required this.onVerificar});
+  const _ActionsBar({required this.onHint, required this.onVerify});
 
   @override
   Widget build(BuildContext context) {
@@ -406,42 +424,53 @@ class _Acoes extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onDica,
-                  icon: const Icon(Icons.lightbulb_outline_rounded),
-                  label: const Text('Dica'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: TrailStyle.accent,
-                    minimumSize: const Size(48, 52),
-                    side: const BorderSide(color: TrailStyle.accent),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      onPressed: onHint,
+                      icon: const Icon(Icons.lightbulb_outline_rounded),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Dica', maxLines: 1),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: TrailStyle.accent,
+                        minimumSize: const Size(48, 52),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        side: const BorderSide(color: TrailStyle.accent),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: FilledButton(
-                  onPressed: onVerificar,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: ProgressStyle.blue,
-                    minimumSize: const Size(48, 52),
-                    textStyle: ProgressStyle.title(15, Colors.white),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 3,
+                    child: FilledButton(
+                      onPressed: onVerify,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: ProgressStyle.blue,
+                        minimumSize: const Size(48, 52),
+                        textStyle: ProgressStyle.title(15, Colors.white),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text('Verificar'),
                     ),
                   ),
-                  child: const Text('Verificar'),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -449,8 +478,8 @@ class _Acoes extends StatelessWidget {
   }
 }
 
-class _SemPassos extends StatelessWidget {
-  const _SemPassos();
+class _EmptyStepsState extends StatelessWidget {
+  const _EmptyStepsState();
 
   @override
   Widget build(BuildContext context) {

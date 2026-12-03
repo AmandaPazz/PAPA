@@ -8,15 +8,15 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Editor do programa em blocos: cada controle tem seu corpo, que dá para
-/// reordenar arrastando; os encaixes de valor abrem a escolha de blocos.
+/// Block-based program editor: control blocks have reorderable bodies, and
+/// value slots open the expression picker.
 class LabProgramEditor extends StatelessWidget {
   final LabProgramController controller;
 
-  /// Bloco rodando agora (destacado em azul).
+  /// ID of the currently executing block (highlighted in blue).
   final String? running;
 
-  /// Bloco onde deu erro (destacado em vermelho).
+  /// ID of the block where an error occurred (highlighted in red).
   final String? error;
 
   const LabProgramEditor({
@@ -30,66 +30,67 @@ class LabProgramEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
-      builder: (context, _) => _Corpo(
-        lista: controller.program,
-        c: controller,
+      builder: (context, _) => _StmtList(
+        statements: controller.program,
+        controller: controller,
         running: running,
         error: error,
-        vazio: 'Toque em "+ bloco" para começar seu algoritmo.',
+        emptyText: 'Toque em "+ bloco" para começar seu algoritmo.',
       ),
     );
   }
 }
 
-class _Corpo extends StatelessWidget {
-  final List<LabStmt> lista;
-  final LabProgramController c;
+class _StmtList extends StatelessWidget {
+  final List<LabStmt> statements;
+  final LabProgramController controller;
   final String? running;
   final String? error;
-  final String? vazio;
+  final String? emptyText;
 
-  const _Corpo({
-    required this.lista,
-    required this.c,
+  const _StmtList({
+    required this.statements,
+    required this.controller,
     required this.running,
     required this.error,
-    this.vazio,
+    this.emptyText,
   });
 
-  Future<void> _adicionar(BuildContext context) async {
-    final tipo = await escolherBloco(context, c.challenge.palette);
-    if (tipo != null) c.add(lista, c.create(tipo));
+  Future<void> _addBlock(BuildContext context) async {
+    final type = await pickBlock(context, controller.challenge.palette);
+    if (type != null) controller.add(statements, controller.create(type));
   }
 
   @override
   Widget build(BuildContext context) {
-    final editavel = !c.readOnly;
+    final editable = !controller.readOnly;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (lista.isEmpty && vazio != null)
+        if (statements.isEmpty && emptyText != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(vazio!, style: ProgressStyle.text(13)),
+            child: Text(emptyText!, style: ProgressStyle.text(13)),
           ),
         ReorderableListView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
-          itemCount: lista.length,
-          onReorderItem: (de, para) => c.reorder(lista, de, para),
-          proxyDecorator: (filho, _, _) =>
-              Material(color: Colors.transparent, child: filho),
-          itemBuilder: (context, i) => _Bloco(
-            key: ValueKey(lista[i].id),
-            s: lista[i],
-            indice: i,
-            c: c,
+          itemCount: statements.length,
+          onReorderItem: (from, to) =>
+              controller.reorder(statements, from, to),
+          proxyDecorator: (child, _, _) =>
+              Material(color: Colors.transparent, child: child),
+          itemBuilder: (context, i) => _StmtBlockCard(
+            key: ValueKey(statements[i].id),
+            stmt: statements[i],
+            index: i,
+            controller: controller,
             running: running,
             error: error,
           ),
         ),
-        if (editavel)
+        if (editable)
           Align(
             alignment: Alignment.centerLeft,
             child: Padding(
@@ -97,7 +98,7 @@ class _Corpo extends StatelessWidget {
               child: LabPillButton(
                 label: 'bloco',
                 icon: Icons.add_rounded,
-                onPressed: () => _adicionar(context),
+                onPressed: () => _addBlock(context),
               ),
             ),
           ),
@@ -106,58 +107,68 @@ class _Corpo extends StatelessWidget {
   }
 }
 
-/// Um comando: cabeçalho com os encaixes e, nos controles, os corpos.
-class _Bloco extends StatelessWidget {
-  final LabStmt s;
-  final int indice;
-  final LabProgramController c;
+/// A statement block: header with interactive slots and, for control blocks,
+/// nested statement bodies.
+class _StmtBlockCard extends StatelessWidget {
+  final LabStmt stmt;
+  final int index;
+  final LabProgramController controller;
   final String? running;
   final String? error;
 
-  const _Bloco({
+  const _StmtBlockCard({
     super.key,
-    required this.s,
-    required this.indice,
-    required this.c,
+    required this.stmt,
+    required this.index,
+    required this.controller,
     required this.running,
     required this.error,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cor = corDoBloco(s);
-    final rodando = s.id == running;
-    final comErro = s.id == error;
-    final borda = comErro
+    final color = blockColor(stmt);
+    final isRunning = stmt.id == running;
+    final hasError = stmt.id == error;
+    final borderColor = hasError
         ? ProgressStyle.red
-        : rodando
+        : isRunning
         ? ProgressStyle.blue
-        : cor.withValues(alpha: 0.35);
-    Widget corpo(List<LabStmt> l) => Container(
-      margin: const EdgeInsets.only(left: 6, top: 6),
-      padding: const EdgeInsets.only(left: 10),
+        : color.withValues(alpha: 0.35);
+    final compact = MediaQuery.sizeOf(context).width < 360;
+    Widget buildBody(List<LabStmt> body) => Container(
+      margin: EdgeInsets.only(left: compact ? 4 : 6, top: 6),
+      padding: EdgeInsets.only(left: compact ? 6 : 10),
       decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: cor, width: 3)),
+        border: Border(left: BorderSide(color: color, width: 3)),
       ),
-      child: _Corpo(lista: l, c: c, running: running, error: error),
+      child: _StmtList(
+        statements: body,
+        controller: controller,
+        running: running,
+        error: error,
+      ),
     );
     return Semantics(
       container: true,
       label:
-          'Bloco ${_Cabecalho.texto(s)}'
-          '${rodando ? ', rodando' : ''}${comErro ? ', com erro' : ''}',
+          'Bloco ${_StmtHeader.describe(stmt)}'
+          '${isRunning ? ', rodando' : ''}${hasError ? ', com erro' : ''}',
       child: AnimatedContainer(
         duration: labDuration(context, 200),
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.fromLTRB(10, 6, 2, 6),
         decoration: BoxDecoration(
-          color: rodando
+          color: isRunning
               ? ProgressStyle.softBlue
-              : comErro
+              : hasError
               ? TrailStyle.tint(ProgressStyle.red)
-              : TrailStyle.tint(cor),
+              : TrailStyle.tint(color),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: borda, width: rodando || comErro ? 2.5 : 1),
+          border: Border.all(
+            color: borderColor,
+            width: isRunning || hasError ? 2.5 : 1,
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,19 +177,28 @@ class _Bloco extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
-                  child: _Cabecalho(s: s, c: c, cor: cor),
+                  child: _StmtHeader(
+                    stmt: stmt,
+                    controller: controller,
+                    color: color,
+                  ),
                 ),
-                if (!c.readOnly) ...[
+                if (!controller.readOnly) ...[
                   IconButton(
                     tooltip: 'Apagar bloco',
                     visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
                     iconSize: 18,
                     color: ProgressStyle.muted,
-                    onPressed: () => c.remove(s.id),
+                    onPressed: () => controller.remove(stmt.id),
                     icon: const Icon(Icons.close_rounded),
                   ),
                   ReorderableDragStartListener(
-                    index: indice,
+                    index: index,
                     child: const Padding(
                       padding: EdgeInsets.all(4),
                       child: Icon(
@@ -191,15 +211,15 @@ class _Bloco extends StatelessWidget {
                 ],
               ],
             ),
-            if (s case IfStmt(:final then, :final otherwise)) ...[
-              corpo(then),
+            if (stmt case IfStmt(:final then, :final otherwise)) ...[
+              buildBody(then),
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text('senão', style: ProgressStyle.title(13, cor)),
+                child: Text('senão', style: ProgressStyle.title(13, color)),
               ),
-              corpo(otherwise),
+              buildBody(otherwise),
             ] else
-              for (final b in s.bodies) corpo(b),
+              for (final b in stmt.bodies) buildBody(b),
           ],
         ),
       ),
@@ -207,16 +227,20 @@ class _Bloco extends StatelessWidget {
   }
 }
 
-/// Texto e encaixes do comando, numa linha que quebra se precisar.
-class _Cabecalho extends StatelessWidget {
-  final LabStmt s;
-  final LabProgramController c;
-  final Color cor;
+/// Statement header text and interactive slots, wrapping across lines if needed.
+class _StmtHeader extends StatelessWidget {
+  final LabStmt stmt;
+  final LabProgramController controller;
+  final Color color;
 
-  const _Cabecalho({required this.s, required this.c, required this.cor});
+  const _StmtHeader({
+    required this.stmt,
+    required this.controller,
+    required this.color,
+  });
 
-  /// O comando em texto corrido (leitor de tela e legenda do passo).
-  static String texto(LabStmt s) => switch (s) {
+  /// Plain-text summary of [s] (for screen readers and step captions).
+  static String describe(LabStmt s) => switch (s) {
     ForEachStmt(:final varName, :final vector) =>
       'Para cada elemento $varName em $vector',
     ForIndexStmt(:final varName, :final vector) =>
@@ -241,216 +265,243 @@ class _Cabecalho extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // O texto solto já está no rótulo do bloco: não é lido duas vezes
-    Widget t(String texto) => ExcludeSemantics(
-      child: Text(texto, style: ProgressStyle.strong(13.5, ProgressStyle.dark)),
+    // Plain text is already included in the block's semantic label.
+    Widget plain(String text) => ExcludeSemantics(
+      child: Text(text, style: ProgressStyle.strong(13.5, ProgressStyle.dark)),
     );
-    Widget forte(String texto) => ExcludeSemantics(
-      child: Text(texto, style: ProgressStyle.title(13.5, cor)),
+    Widget keyword(String text) => ExcludeSemantics(
+      child: Text(text, style: ProgressStyle.title(13.5, color)),
     );
-    Widget nome(
-      String valor,
-      List<String> opcoes,
-      void Function(String) mudar, {
-      bool variavel = false,
-    }) => _NomeSlot(
-      valor: valor,
-      c: c,
-      opcoes: opcoes,
-      variavel: variavel,
+    Widget nameSlot(
+      String value,
+      List<String> options,
+      void Function(String) update, {
+      bool isVariable = false,
+    }) => _NameSlot(
+      value: value,
+      controller: controller,
+      options: options,
+      isVariable: isVariable,
       onChanged: (v) {
-        mudar(v);
-        c.changed();
+        update(v);
+        controller.changed();
       },
     );
-    Widget valor(LabExpr? e, void Function(LabExpr) mudar) => LabExprSlot(
+    Widget exprSlot(LabExpr? e, void Function(LabExpr) update) => LabExprSlot(
       expr: e,
-      c: c,
+      controller: controller,
       onChanged: (v) {
-        mudar(v);
-        c.changed();
+        update(v);
+        controller.changed();
       },
     );
-    final partes = switch (s) {
+    final parts = switch (stmt) {
       ForEachStmt b => [
-        forte('Para cada elemento'),
-        nome(b.varName, c.variables, (v) => b.varName = v, variavel: true),
-        t('em'),
-        nome(b.vector, c.vectors, (v) => b.vector = v),
+        keyword('Para cada elemento'),
+        nameSlot(
+          b.varName,
+          controller.variables,
+          (v) => b.varName = v,
+          isVariable: true,
+        ),
+        plain('em'),
+        nameSlot(b.vector, controller.vectors, (v) => b.vector = v),
       ],
       ForIndexStmt b => [
-        forte('Para cada posição'),
-        nome(b.varName, c.variables, (v) => b.varName = v, variavel: true),
-        t('em'),
-        nome(b.vector, c.vectors, (v) => b.vector = v),
+        keyword('Para cada posição'),
+        nameSlot(
+          b.varName,
+          controller.variables,
+          (v) => b.varName = v,
+          isVariable: true,
+        ),
+        plain('em'),
+        nameSlot(b.vector, controller.vectors, (v) => b.vector = v),
       ],
       ForRangeStmt b => [
-        forte('Para'),
-        nome(b.varName, c.variables, (v) => b.varName = v, variavel: true),
-        t('de'),
-        valor(b.from, (v) => b.from = v),
-        t('até'),
-        valor(b.to, (v) => b.to = v),
+        keyword('Para'),
+        nameSlot(
+          b.varName,
+          controller.variables,
+          (v) => b.varName = v,
+          isVariable: true,
+        ),
+        plain('de'),
+        exprSlot(b.from, (v) => b.from = v),
+        plain('até'),
+        exprSlot(b.to, (v) => b.to = v),
       ],
       WhileStmt b => [
-        forte('Repetir enquanto'),
-        valor(b.cond, (v) => b.cond = v),
+        keyword('Repetir enquanto'),
+        exprSlot(b.cond, (v) => b.cond = v),
       ],
-      IfStmt b => [forte('Se'), valor(b.cond, (v) => b.cond = v)],
+      IfStmt b => [keyword('Se'), exprSlot(b.cond, (v) => b.cond = v)],
       AssignStmt b => [
-        forte(b.kind.label),
-        nome(b.varName, c.variables, (v) => b.varName = v, variavel: true),
-        t(':'),
-        valor(b.expr, (v) => b.expr = v),
+        keyword(b.kind.label),
+        nameSlot(
+          b.varName,
+          controller.variables,
+          (v) => b.varName = v,
+          isVariable: true,
+        ),
+        plain(':'),
+        exprSlot(b.expr, (v) => b.expr = v),
       ],
       VecAddStmt b => [
-        forte('somar'),
-        valor(b.expr, (v) => b.expr = v),
-        t('em'),
-        nome(b.vector, c.vectors, (v) => b.vector = v),
-        t('['),
-        valor(b.index, (v) => b.index = v),
-        t(']'),
+        keyword('somar'),
+        exprSlot(b.expr, (v) => b.expr = v),
+        plain('em'),
+        nameSlot(b.vector, controller.vectors, (v) => b.vector = v),
+        plain('['),
+        exprSlot(b.index, (v) => b.index = v),
+        plain(']'),
       ],
       MarkStmt b => [
-        forte('marcar'),
-        nome(b.target, c.markTargets, (v) => b.target = v),
-        t('['),
-        valor(b.index, (v) => b.index = v),
-        t(']'),
+        keyword('marcar'),
+        nameSlot(b.target, controller.markTargets, (v) => b.target = v),
+        plain('['),
+        exprSlot(b.index, (v) => b.index = v),
+        plain(']'),
       ],
       ClearMarksStmt b => [
-        forte('desmarcar tudo em'),
-        nome(b.target, c.markTargets, (v) => b.target = v),
+        keyword('desmarcar tudo em'),
+        nameSlot(b.target, controller.markTargets, (v) => b.target = v),
       ],
       AppendWordStmt b => [
-        forte('adicionar'),
-        valor(b.expr, (v) => b.expr = v),
-        t('na linha atual'),
+        keyword('adicionar'),
+        exprSlot(b.expr, (v) => b.expr = v),
+        plain('na linha atual'),
       ],
-      NewLineStmt() => [forte('começar nova linha')],
+      NewLineStmt() => [keyword('começar nova linha')],
       PointerStmt b => [
-        forte('mover seta'),
-        nome(b.pointer, const ['p', 'q', 'esq', 'dir'], (v) => b.pointer = v),
-        t('em'),
-        nome(b.vector, c.vectors, (v) => b.vector = v),
-        t('para'),
-        valor(b.index, (v) => b.index = v),
+        keyword('mover seta'),
+        nameSlot(
+          b.pointer,
+          const ['p', 'q', 'esq', 'dir'],
+          (v) => b.pointer = v,
+        ),
+        plain('em'),
+        nameSlot(b.vector, controller.vectors, (v) => b.vector = v),
+        plain('para'),
+        exprSlot(b.index, (v) => b.index = v),
       ],
     };
     return Wrap(
       spacing: 5,
       runSpacing: 5,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: partes,
+      children: parts,
     );
   }
 }
 
-/// Encaixe de nome (variável, vetor ou alvo).
-class _NomeSlot extends StatelessWidget {
-  final String valor;
-  final LabProgramController c;
-  final List<String> opcoes;
-  final bool variavel;
+/// Name slot (variable, vector, or mark target).
+class _NameSlot extends StatelessWidget {
+  final String value;
+  final LabProgramController controller;
+  final List<String> options;
+  final bool isVariable;
   final ValueChanged<String> onChanged;
 
-  const _NomeSlot({
-    required this.valor,
-    required this.c,
-    required this.opcoes,
-    required this.variavel,
+  const _NameSlot({
+    required this.value,
+    required this.controller,
+    required this.options,
+    required this.isVariable,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    return _Pilula(
-      texto: valor,
-      semantica: 'Trocar $valor',
-      cor: variavel && c.loopVariables.contains(valor)
-          ? corDaVariavel(valor)
+    return _SlotPill(
+      text: value,
+      semanticLabel: 'Trocar $value',
+      color: isVariable && controller.loopVariables.contains(value)
+          ? variableColor(value)
           : null,
-      onTap: c.readOnly
+      onTap: controller.readOnly
           ? null
           : () async {
-              final novo = await escolherNome(
+              final next = await pickName(
                 context,
-                titulo: variavel ? 'Escolher variável' : 'Escolher',
-                opcoes: opcoes,
-                novaVariavel: variavel ? c : null,
+                title: isVariable ? 'Escolher variável' : 'Escolher',
+                options: options,
+                variableController: isVariable ? controller : null,
               );
-              if (novo != null) onChanged(novo);
+              if (next != null) onChanged(next);
             },
     );
   }
 }
 
-/// Encaixe de valor: vazio ("?"), um bloco simples ou uma conta com os
-/// próprios encaixes.
+/// Value expression slot: empty (`?`), a leaf value, or a nested expression
+/// with its own inner slots.
 class LabExprSlot extends StatelessWidget {
   final LabExpr? expr;
-  final LabProgramController c;
+  final LabProgramController controller;
   final ValueChanged<LabExpr> onChanged;
 
   const LabExprSlot({
     super.key,
     required this.expr,
-    required this.c,
+    required this.controller,
     required this.onChanged,
   });
 
-  Future<void> _trocar(BuildContext context) async {
-    final novo = await escolherValor(context, c, atual: expr);
-    if (novo != null) onChanged(novo);
+  Future<void> _replace(BuildContext context) async {
+    final next = await pickValue(context, controller, current: expr);
+    if (next != null) onChanged(next);
   }
 
-  Widget _filho(LabExpr? e, LabExpr Function(LabExpr) montar) =>
-      LabExprSlot(expr: e, c: c, onChanged: (v) => onChanged(montar(v)));
+  Widget _childSlot(LabExpr? e, LabExpr Function(LabExpr) wrap) => LabExprSlot(
+    expr: e,
+    controller: controller,
+    onChanged: (v) => onChanged(wrap(v)),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final trocar = c.readOnly ? null : () => _trocar(context);
+    final onTap = controller.readOnly ? null : () => _replace(context);
     final e = expr;
-    Widget operador(String texto) =>
-        _Pilula(texto: texto, onTap: trocar, operador: true);
-    final partes = switch (e) {
+    Widget operatorPill(String text) =>
+        _SlotPill(text: text, onTap: onTap, isOperator: true);
+    final parts = switch (e) {
       null => null,
       BinExpr(:final op, :final a, :final b) => [
-        _filho(a, (v) => BinExpr(op, v, b)),
-        operador(op),
-        _filho(b, (v) => BinExpr(op, a, v)),
+        _childSlot(a, (v) => BinExpr(op, v, b)),
+        operatorPill(op),
+        _childSlot(b, (v) => BinExpr(op, a, v)),
       ],
       CmpExpr(:final op, :final a, :final b) => [
-        _filho(a, (v) => CmpExpr(op, v, b)),
-        operador(op),
-        _filho(b, (v) => CmpExpr(op, a, v)),
+        _childSlot(a, (v) => CmpExpr(op, v, b)),
+        operatorPill(op),
+        _childSlot(b, (v) => CmpExpr(op, a, v)),
       ],
       LogicExpr(:final op, :final a, :final b) => [
-        _filho(a, (v) => LogicExpr(op, v, b)),
-        operador(op),
-        _filho(b, (v) => LogicExpr(op, a, v)),
+        _childSlot(a, (v) => LogicExpr(op, v, b)),
+        operatorPill(op),
+        _childSlot(b, (v) => LogicExpr(op, a, v)),
       ],
       DistExpr(:final a, :final b) => [
-        operador('distância('),
-        _filho(a, (v) => DistExpr(v, b)),
-        _filho(b, (v) => DistExpr(a, v)),
-        operador(')'),
+        operatorPill('distância('),
+        _childSlot(a, (v) => DistExpr(v, b)),
+        _childSlot(b, (v) => DistExpr(a, v)),
+        operatorPill(')'),
       ],
       TextLenExpr(:final of) => [
-        operador('tamanho('),
-        _filho(of, TextLenExpr.new),
-        operador(')'),
+        operatorPill('tamanho('),
+        _childSlot(of, TextLenExpr.new),
+        operatorPill(')'),
       ],
       ItemExpr(:final vector, :final index) => [
-        operador('$vector['),
-        _filho(index, (v) => ItemExpr(vector, v)),
-        operador(']'),
+        operatorPill('$vector['),
+        _childSlot(index, (v) => ItemExpr(vector, v)),
+        operatorPill(']'),
       ],
       IsMarkedExpr(:final target, :final index) => [
-        operador('$target['),
-        _filho(index, (v) => IsMarkedExpr(target, v)),
-        operador('] marcado'),
+        operatorPill('$target['),
+        _childSlot(index, (v) => IsMarkedExpr(target, v)),
+        operatorPill('] marcado'),
       ],
       NumExpr() ||
       VarExpr() ||
@@ -458,15 +509,15 @@ class LabExprSlot extends StatelessWidget {
       MarkedCountExpr() ||
       LinesCountExpr() => null,
     };
-    if (partes == null) {
-      return _Pilula(
-        texto: e?.label ?? '?',
-        vazio: e == null,
-        cor: e is VarExpr && c.loopVariables.contains(e.name)
-            ? corDaVariavel(e.name)
+    if (parts == null) {
+      return _SlotPill(
+        text: e?.label ?? '?',
+        isEmpty: e == null,
+        color: e is VarExpr && controller.loopVariables.contains(e.name)
+            ? variableColor(e.name)
             : null,
-        semantica: e == null ? 'Encaixe vazio' : 'Trocar ${e.label}',
-        onTap: trocar,
+        semanticLabel: e == null ? 'Encaixe vazio' : 'Trocar ${e.label}',
+        onTap: onTap,
       );
     }
     return Container(
@@ -480,30 +531,30 @@ class LabExprSlot extends StatelessWidget {
         spacing: 3,
         runSpacing: 3,
         crossAxisAlignment: WrapCrossAlignment.center,
-        children: partes,
+        children: parts,
       ),
     );
   }
 }
 
-/// Pílula branca tocável dos encaixes.
-class _Pilula extends StatelessWidget {
-  final String texto;
+/// Tappable white pill for expression and name slots.
+class _SlotPill extends StatelessWidget {
+  final String text;
   final VoidCallback? onTap;
-  final bool vazio;
-  final bool operador;
-  final String? semantica;
+  final bool isEmpty;
+  final bool isOperator;
+  final String? semanticLabel;
 
-  /// Cor da variável de laço que a pílula mostra (nula nas outras).
-  final Color? cor;
+  /// Loop variable color shown by this pill (null for other values).
+  final Color? color;
 
-  const _Pilula({
-    required this.texto,
+  const _SlotPill({
+    required this.text,
     required this.onTap,
-    this.vazio = false,
-    this.operador = false,
-    this.semantica,
-    this.cor,
+    this.isEmpty = false,
+    this.isOperator = false,
+    this.semanticLabel,
+    this.color,
   });
 
   @override
@@ -511,24 +562,24 @@ class _Pilula extends StatelessWidget {
     return Semantics(
       container: true,
       button: onTap != null,
-      label: semantica ?? texto,
+      label: semanticLabel ?? text,
       excludeSemantics: true,
       child: Material(
-        color: operador
+        color: isOperator
             ? Colors.transparent
-            : vazio
+            : isEmpty
             ? TrailStyle.tint(TrailStyle.accent)
-            : cor != null
-            ? TrailStyle.tint(cor!)
+            : color != null
+            ? TrailStyle.tint(color!)
             : Colors.white,
         shape: StadiumBorder(
-          side: operador
+          side: isOperator
               ? BorderSide.none
               : BorderSide(
-                  color: vazio
+                  color: isEmpty
                       ? TrailStyle.accent
-                      : cor ?? ProgressStyle.border,
-                  width: cor != null ? 1.5 : 1,
+                      : color ?? ProgressStyle.border,
+                  width: color != null ? 1.5 : 1,
                 ),
         ),
         child: InkWell(
@@ -536,17 +587,17 @@ class _Pilula extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: operador ? 2 : 9,
+              horizontal: isOperator ? 2 : 9,
               vertical: 5,
             ),
             child: Text(
-              texto,
+              text,
               style: ProgressStyle.strong(
                 13,
-                vazio
+                isEmpty
                     ? TrailStyle.ink(TrailStyle.accent)
-                    : cor != null
-                    ? TrailStyle.ink(cor!)
+                    : color != null
+                    ? TrailStyle.ink(color!)
                     : ProgressStyle.dark,
               ),
             ),
@@ -557,5 +608,5 @@ class _Pilula extends StatelessWidget {
   }
 }
 
-/// O comando em texto corrido.
-String textoDoBloco(LabStmt s) => _Cabecalho.texto(s);
+/// Plain-text description of statement [s].
+String blockLabel(LabStmt s) => _StmtHeader.describe(s);

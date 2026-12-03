@@ -11,8 +11,8 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Ícone e cor de cada ferramenta.
-(IconData, Color) visualDaFerramenta(LabBlockKind kind) => switch (kind) {
+/// Icon and accent color for each workspace tool kind.
+(IconData, Color) toolAppearance(LabBlockKind kind) => switch (kind) {
   LabBlockKind.vector => (Icons.view_week_rounded, ProgressStyle.blue),
   LabBlockKind.table => (
     Icons.table_chart_rounded,
@@ -29,43 +29,43 @@ import 'trail_style.dart';
   ),
 };
 
-/// Conteúdo de um bloco, só para olhar ou para editar.
-Widget conteudoDoBloco(
-  LabBlock bloco,
+/// Renders the body of [block], either editable or read-only.
+Widget buildBlockContent(
+  LabBlock block,
   VoidCallback onChanged, {
   bool readOnly = false,
-}) => switch (bloco) {
+}) => switch (block) {
   VectorBlock() => LabVectorView(
-    block: bloco,
+    block: block,
     onChanged: onChanged,
     readOnly: readOnly,
   ),
   TableBlock() => LabTableView(
-    block: bloco,
+    block: block,
     onChanged: onChanged,
     readOnly: readOnly,
   ),
   GridBlock() => LabGridView(
-    block: bloco,
+    block: block,
     onChanged: onChanged,
     readOnly: readOnly,
   ),
   VariablesBlock() => LabVariablesView(
-    block: bloco,
+    block: block,
     onChanged: onChanged,
     readOnly: readOnly,
   ),
-  NoteBlock() => LabNoteView(block: bloco, onChanged: onChanged),
+  NoteBlock() => LabNoteView(block: block, onChanged: onChanged),
 };
 
-/// Cartão de um bloco na área de trabalho: cabeçalho com nome editável,
-/// recolher, remover e alça de arrastar. Entra crescendo e sai encolhendo.
+/// Card for a workspace block: editable title header, collapse/expand, delete,
+/// and drag handle. Animates in when added and shrinks out on removal.
 class LabBlockCard extends StatefulWidget {
   final LabBlock block;
   final LabWorkspace workspace;
   final int index;
 
-  /// Toca a animação de entrada (bloco recém-adicionado).
+  /// Plays the entrance animation (newly added block).
   final bool animateIn;
 
   const LabBlockCard({
@@ -82,68 +82,68 @@ class LabBlockCard extends StatefulWidget {
 
 class _LabBlockCardState extends State<LabBlockCard>
     with SingleTickerProviderStateMixin {
-  late final _entrada = AnimationController(
+  late final _entranceController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 320),
     value: widget.animateIn ? 0 : 1,
   );
-  late final _curvaTamanho = CurvedAnimation(
-    parent: _entrada,
+  late final _sizeAnimation = CurvedAnimation(
+    parent: _entranceController,
     curve: Curves.easeOut,
   );
-  late final _curvaEscala = CurvedAnimation(
-    parent: _entrada,
+  late final _scaleAnimation = CurvedAnimation(
+    parent: _entranceController,
     curve: Curves.easeOutBack,
     reverseCurve: Curves.easeIn,
   );
-  late final _escala = Tween(begin: 0.92, end: 1.0).animate(_curvaEscala);
+  late final _scaleTween = Tween(begin: 0.92, end: 1.0).animate(_scaleAnimation);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
-      _entrada.value = 1;
-    } else if (_entrada.value == 0) {
-      _entrada.forward();
+      _entranceController.value = 1;
+    } else if (_entranceController.value == 0) {
+      _entranceController.forward();
     }
   }
 
   @override
   void dispose() {
-    _curvaTamanho.dispose();
-    _curvaEscala.dispose();
-    _entrada.dispose();
+    _sizeAnimation.dispose();
+    _scaleAnimation.dispose();
+    _entranceController.dispose();
     super.dispose();
   }
 
-  Future<void> _remover() async {
+  Future<void> _remove() async {
     if (!MediaQuery.disableAnimationsOf(context)) {
-      await _entrada.reverse().orCancel.catchError((_) {});
+      await _entranceController.reverse().orCancel.catchError((_) {});
     }
     if (mounted) widget.workspace.remove(widget.block.id);
   }
 
-  Future<void> _renomear() async {
-    final novo = await pedirTexto(
+  Future<void> _rename() async {
+    final nextTitle = await promptText(
       context,
-      titulo: 'Nome do bloco',
-      inicial: widget.block.title,
+      title: 'Nome do bloco',
+      initial: widget.block.title,
     );
-    if (novo == null || novo.trim().isEmpty) return;
-    widget.block.title = novo.trim();
+    if (nextTitle == null || nextTitle.trim().isEmpty) return;
+    widget.block.title = nextTitle.trim();
     widget.workspace.changed();
   }
 
   @override
   Widget build(BuildContext context) {
-    final bloco = widget.block;
-    final (icone, cor) = visualDaFerramenta(bloco.kind);
+    final block = widget.block;
+    final (icon, color) = toolAppearance(block.kind);
     return SizeTransition(
-      sizeFactor: _curvaTamanho,
+      sizeFactor: _sizeAnimation,
       child: FadeTransition(
-        opacity: _entrada,
+        opacity: _entranceController,
         child: ScaleTransition(
-          scale: _escala,
+          scale: _scaleTween,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
             child: LabCard(
@@ -160,10 +160,10 @@ class _LabBlockCardState extends State<LabBlockCard>
                           child: Container(
                             padding: const EdgeInsets.all(7),
                             decoration: BoxDecoration(
-                              color: cor.withValues(alpha: 0.12),
+                              color: color.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Icon(icone, size: 18, color: cor),
+                            child: Icon(icon, size: 18, color: color),
                           ),
                         ),
                       ),
@@ -171,11 +171,11 @@ class _LabBlockCardState extends State<LabBlockCard>
                       Expanded(
                         child: InkWell(
                           borderRadius: BorderRadius.circular(8),
-                          onTap: _renomear,
+                          onTap: _rename,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Text(
-                              bloco.title,
+                              block.title,
                               overflow: TextOverflow.ellipsis,
                               style: ProgressStyle.title(15),
                             ),
@@ -184,11 +184,11 @@ class _LabBlockCardState extends State<LabBlockCard>
                       ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: bloco.collapsed ? 'Expandir' : 'Recolher',
+                        tooltip: block.collapsed ? 'Expandir' : 'Recolher',
                         onPressed: () =>
-                            widget.workspace.toggleCollapsed(bloco),
+                            widget.workspace.toggleCollapsed(block),
                         icon: AnimatedRotation(
-                          turns: bloco.collapsed ? -0.25 : 0,
+                          turns: block.collapsed ? -0.25 : 0,
                           duration: labDuration(context, 200),
                           child: const Icon(Icons.expand_more_rounded),
                         ),
@@ -196,7 +196,7 @@ class _LabBlockCardState extends State<LabBlockCard>
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         tooltip: 'Remover bloco',
-                        onPressed: _remover,
+                        onPressed: _remove,
                         color: ProgressStyle.muted,
                         icon: const Icon(Icons.delete_outline_rounded),
                       ),
@@ -213,12 +213,12 @@ class _LabBlockCardState extends State<LabBlockCard>
                     ],
                   ),
                   LabAnimatedSize(
-                    child: bloco.collapsed
+                    child: block.collapsed
                         ? const SizedBox(width: double.infinity)
                         : Padding(
                             padding: const EdgeInsets.only(top: 8, right: 4),
-                            child: conteudoDoBloco(
-                              bloco,
+                            child: buildBlockContent(
+                              block,
                               widget.workspace.changed,
                             ),
                           ),

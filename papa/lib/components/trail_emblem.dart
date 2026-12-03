@@ -7,18 +7,18 @@ import '../models/trail.dart';
 import 'progress_style.dart';
 import 'reveal.dart';
 
-/// Emblema da trilha: objeto isométrico "3D desenhado" (bandeira, escada, lupa
-/// ou lâmpada) em faces chapadas e saturadas, com um brilho branco. Fechada,
-/// fica cinza com um cadeado; concluída, ganha um visto verde.
+/// Trail emblem: flat-shaded isometric 3D object (flag, stairs, magnifying
+/// glass, or bulb) in saturated colors with a white sparkle. When locked, it
+/// is desaturated with a padlock; when completed, it gets a green checkmark.
 class TrailEmblem extends StatelessWidget {
   final Trail trail;
   final double size;
   final bool locked;
 
-  /// Mostra o cadeado quando [locked] (a animação de liberar desenha o dela).
+  /// Shows the padlock when [locked] (the unlock animation draws its own).
   final bool lockBadge;
 
-  /// Trilha concluída: um visto verde no canto.
+  /// Completed trail: shows a green checkmark badge in the corner.
   final bool done;
 
   const TrailEmblem({
@@ -30,7 +30,7 @@ class TrailEmblem extends StatelessWidget {
     this.done = false,
   });
 
-  /// Cadeado no canto do emblema de lado [size].
+  /// Padlock badge for the corner of an emblem of side [size].
   static Widget badge(double size) => Container(
     padding: EdgeInsets.all(size * 0.06),
     decoration: BoxDecoration(
@@ -41,8 +41,8 @@ class TrailEmblem extends StatelessWidget {
     child: Icon(Icons.lock_rounded, size: size * 0.2, color: Colors.white),
   );
 
-  /// Tira a cor e clareia um pouco (trilha fechada).
-  static const _cinza = ColorFilter.matrix([
+  /// Desaturates and slightly lightens the emblem when the trail is locked.
+  static const _grayscaleFilter = ColorFilter.matrix([
     0.25, 0.6, 0.15, 0, 40, //
     0.25, 0.6, 0.15, 0, 44, //
     0.25, 0.6, 0.15, 0, 52, //
@@ -51,15 +51,17 @@ class TrailEmblem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget desenho = CustomPaint(painter: _EmblemaPainter(trail.symbol));
-    if (locked) desenho = ColorFiltered(colorFilter: _cinza, child: desenho);
+    Widget artwork = CustomPaint(painter: _EmblemPainter(trail.symbol));
+    if (locked) {
+      artwork = ColorFiltered(colorFilter: _grayscaleFilter, child: artwork);
+    }
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(child: desenho),
+            Positioned.fill(child: artwork),
             if (locked && lockBadge)
               Positioned(
                 right: -size * 0.08,
@@ -91,7 +93,7 @@ class TrailEmblem extends StatelessWidget {
   }
 }
 
-/// Cores de um bloco: cada face com o seu tom chapado.
+/// Colors for a 3D block: one flat shade per visible face.
 class _Faces {
   final Color top;
   final Color left;
@@ -100,255 +102,267 @@ class _Faces {
   const _Faces(this.top, this.left, this.right);
 }
 
-/// Desenho isométrico sem contorno: o objeto ocupa de 0 a 1 em x e y no chão,
-/// [u] é o tamanho dessa unidade em pixels.
+/// Isometric drawing helper without outlines: the object occupies 0..1 on the
+/// ground x/y axes, where [unit] is the unit length in pixels.
 class _Iso {
   final Canvas canvas;
-  final double u;
-  final Offset origem;
-  final _tinta = Paint();
+  final double unit;
+  final Offset origin;
+  final _paint = Paint();
 
-  _Iso(this.canvas, this.u, this.origem);
+  _Iso(this.canvas, this.unit, this.origin);
 
-  /// Ponto na tela de ([x], [y]) no chão, a uma altura [z].
-  Offset p(double x, double y, [double z = 0]) =>
-      origem + Offset((x - y) * 0.866 * u, ((x + y) * 0.5 - z) * u);
+  /// Screen point for ground ([x], [y]) at height [z].
+  Offset point(double x, double y, [double z = 0]) =>
+      origin + Offset((x - y) * 0.866 * unit, ((x + y) * 0.5 - z) * unit);
 
-  void face(List<Offset> pontos, Color cor) =>
-      canvas.drawPath(Path()..addPolygon(pontos, true), _tinta..color = cor);
+  void face(List<Offset> points, Color color) =>
+      canvas.drawPath(Path()..addPolygon(points, true), _paint..color = color);
 
-  /// Prisma reto sobre a base convexa [base] (sentido horário no chão), de
-  /// [z] até [z] + [h]. Só as faces viradas para quem olha.
-  void prisma(List<Offset> base, double z, double h, _Faces f) {
+  /// Right prism over convex [base] (clockwise on the ground) from [z] to
+  /// [z] + [height]. Only camera-facing sides are drawn.
+  void prism(List<Offset> base, double z, double height, _Faces faces) {
     for (var i = 0; i < base.length; i++) {
       final a = base[i];
       final b = base[(i + 1) % base.length];
       final normal = Offset(b.dy - a.dy, a.dx - b.dx);
       if (normal.dx + normal.dy <= 0.0001) continue;
       face([
-        p(a.dx, a.dy, z),
-        p(b.dx, b.dy, z),
-        p(b.dx, b.dy, z + h),
-        p(a.dx, a.dy, z + h),
-      ], normal.dy > normal.dx ? f.left : f.right);
+        point(a.dx, a.dy, z),
+        point(b.dx, b.dy, z),
+        point(b.dx, b.dy, z + height),
+        point(a.dx, a.dy, z + height),
+      ], normal.dy > normal.dx ? faces.left : faces.right);
     }
-    face([for (final v in base) p(v.dx, v.dy, z + h)], f.top);
+    face([for (final v in base) point(v.dx, v.dy, z + height)], faces.top);
   }
 
-  /// Caixa alinhada aos eixos.
-  void caixa(
+  /// Axis-aligned box.
+  void box(
     double x,
     double y,
-    double l,
-    double d,
+    double width,
+    double depth,
     double z,
-    double h,
-    _Faces f,
-  ) => prisma(
-    [Offset(x, y), Offset(x + l, y), Offset(x + l, y + d), Offset(x, y + d)],
+    double height,
+    _Faces faces,
+  ) => prism(
+    [
+      Offset(x, y),
+      Offset(x + width, y),
+      Offset(x + width, y + depth),
+      Offset(x, y + depth),
+    ],
     z,
-    h,
-    f,
+    height,
+    faces,
   );
 
-  /// Elipse do círculo de raio [r] em ([x], [y]) na altura [z].
-  Rect circulo(double x, double y, double r, double z) => Rect.fromCenter(
-    center: p(x, y, z),
-    width: r * 2.449 * u,
-    height: r * 1.414 * u,
+  /// Projected ellipse of a circle with radius [r] at ([x], [y]) and height [z].
+  Rect circle(double x, double y, double r, double z) => Rect.fromCenter(
+    center: point(x, y, z),
+    width: r * 2.449 * unit,
+    height: r * 1.414 * unit,
   );
 
-  /// Cilindro em pé: lado esquerdo e direito em tons diferentes.
-  void cilindro(double x, double y, double r, double z, double h, _Faces f) {
-    final baixo = circulo(x, y, r, z);
-    final cima = circulo(x, y, r, z + h);
-    final lado = Path()
-      ..moveTo(cima.left, cima.center.dy)
-      ..lineTo(baixo.left, baixo.center.dy)
-      ..arcTo(baixo, math.pi, -math.pi, false)
-      ..lineTo(cima.right, cima.center.dy)
+  /// Upright cylinder: left and right halves use different shades.
+  void cylinder(
+    double x,
+    double y,
+    double r,
+    double z,
+    double height,
+    _Faces faces,
+  ) {
+    final bottom = circle(x, y, r, z);
+    final top = circle(x, y, r, z + height);
+    final side = Path()
+      ..moveTo(top.left, top.center.dy)
+      ..lineTo(bottom.left, bottom.center.dy)
+      ..arcTo(bottom, math.pi, -math.pi, false)
+      ..lineTo(top.right, top.center.dy)
       ..close();
     canvas
-      ..drawPath(lado, _tinta..color = f.left)
+      ..drawPath(side, _paint..color = faces.left)
       ..save()
-      ..clipPath(lado)
+      ..clipPath(side)
       ..drawRect(
-        Rect.fromLTRB(cima.center.dx, cima.top, baixo.right, baixo.bottom),
-        _tinta..color = f.right,
+        Rect.fromLTRB(top.center.dx, top.top, bottom.right, bottom.bottom),
+        _paint..color = faces.right,
       )
       ..restore()
-      ..drawOval(cima, _tinta..color = f.top);
+      ..drawOval(top, _paint..color = faces.top);
   }
 
-  /// Desenha [desenho] num plano vertical em y = [y]: o canvas recebe
-  /// coordenadas (a ao longo de x, b para cima) já em perspectiva.
-  void plano(double y, void Function(Canvas canvas) desenho) {
+  /// Draws [draw] on a vertical plane at y = [y]: the canvas receives (a along
+  /// x, b upward) coordinates already in isometric perspective.
+  void plane(double y, void Function(Canvas canvas) draw) {
     canvas
       ..save()
       ..transform(
         Float64List.fromList([
-          0.866 * u, 0.5 * u, 0, 0, //
-          0, -u, 0, 0, //
+          0.866 * unit, 0.5 * unit, 0, 0, //
+          0, -unit, 0, 0, //
           0, 0, 1, 0, //
-          origem.dx - 0.866 * u * y, origem.dy + 0.5 * u * y, 0, 1, //
+          origin.dx - 0.866 * unit * y, origin.dy + 0.5 * unit * y, 0, 1, //
         ]),
       );
-    desenho(canvas);
+    draw(canvas);
     canvas.restore();
   }
 
-  /// Brilho branco de quatro pontas, com um ponto ao lado.
-  void brilho(Offset c, double r) {
+  /// Four-pointed white sparkle with a small dot beside it.
+  void sparkle(Offset center, double r) {
     final k = r * 0.22;
     canvas
       ..drawPath(
         Path()
-          ..moveTo(c.dx, c.dy - r)
-          ..quadraticBezierTo(c.dx + k, c.dy - k, c.dx + r, c.dy)
-          ..quadraticBezierTo(c.dx + k, c.dy + k, c.dx, c.dy + r)
-          ..quadraticBezierTo(c.dx - k, c.dy + k, c.dx - r, c.dy)
-          ..quadraticBezierTo(c.dx - k, c.dy - k, c.dx, c.dy - r),
-        _tinta..color = Colors.white,
+          ..moveTo(center.dx, center.dy - r)
+          ..quadraticBezierTo(center.dx + k, center.dy - k, center.dx + r, center.dy)
+          ..quadraticBezierTo(center.dx + k, center.dy + k, center.dx, center.dy + r)
+          ..quadraticBezierTo(center.dx - k, center.dy + k, center.dx - r, center.dy)
+          ..quadraticBezierTo(center.dx - k, center.dy - k, center.dx, center.dy - r),
+        _paint..color = Colors.white,
       )
-      ..drawCircle(c + Offset(r * 1.1, -r * 0.9), r * 0.18, _tinta);
+      ..drawCircle(center + Offset(r * 1.1, -r * 0.9), r * 0.18, _paint);
   }
 }
 
-/// Objeto isométrico "3D desenhado" da trilha: faces chapadas em tons
-/// saturados, sem contorno nem sombra, com um brilho branco.
-class _EmblemaPainter extends CustomPainter {
-  final TrailSymbol simbolo;
+/// Isometric trail emblem painter: flat saturated faces, no outline or drop
+/// shadow, plus a white sparkle.
+class _EmblemPainter extends CustomPainter {
+  final TrailSymbol symbol;
 
-  _EmblemaPainter(this.simbolo);
+  _EmblemPainter(this.symbol);
 
-  // Tons das faces (topo, esquerda, direita)
-  static const _azul = _Faces(
+  // Face palettes (top, left, right).
+  static const _blue = _Faces(
     Color(0xFF4F86FF),
     Color(0xFF0047FF),
     Color(0xFF0034C2),
   );
-  static const _marinho = _Faces(
+  static const _navy = _Faces(
     Color(0xFF3B4C74),
     Color(0xFF14213D),
     Color(0xFF0B1328),
   );
-  static const _laranja = _Faces(
+  static const _orange = _Faces(
     Color(0xFFFFA866),
     Color(0xFFFF6A13),
     Color(0xFFD94A00),
   );
-  static const _amarelo = _Faces(
+  static const _yellow = _Faces(
     Color(0xFFFFE066),
     Color(0xFFFFC21A),
     Color(0xFFF29900),
   );
-  static const _roxo = _Faces(
+  static const _purple = _Faces(
     Color(0xFFFFD23F),
     Color(0xFF8B5CF6),
     Color(0xFF6527D9),
   );
-  static const _rosa = _Faces(
+  static const _pink = _Faces(
     Color(0xFFFF7EB6),
     Color(0xFFEC4899),
     Color(0xFFBE185D),
   );
-  static const _cinza = _Faces(
+  static const _gray = _Faces(
     Color(0xFFE2E8F0),
     Color(0xFFB4BFCE),
     Color(0xFF8592A6),
   );
-  static const _verdeAgua = _Faces(
+  static const _teal = _Faces(
     Color(0xFF2DD4BF),
     Color(0xFF0E9488),
     Color(0xFF0E7490),
   );
 
   @override
-  void paint(Canvas canvas, Size tamanho) {
-    final u = math.min(tamanho.width, tamanho.height) / 1.75;
+  void paint(Canvas canvas, Size size) {
+    final unit = math.min(size.width, size.height) / 1.75;
     final iso = _Iso(
       canvas,
-      u,
-      Offset(tamanho.width / 2, tamanho.height * 0.04 + 0.86 * u),
+      unit,
+      Offset(size.width / 2, size.height * 0.04 + 0.86 * unit),
     );
-    switch (simbolo) {
+    switch (symbol) {
       case TrailSymbol.flag:
-        _bandeira(iso);
+        _drawFlag(iso);
       case TrailSymbol.stairs:
-        _escada(iso);
+        _drawStairs(iso);
       case TrailSymbol.search:
-        _lupa(iso);
+        _drawMagnifier(iso);
       case TrailSymbol.bulb:
-        _lampada(iso);
+        _drawBulb(iso);
     }
   }
 
-  /// Bloco azul, mastro marinho, pano laranja grosso e bola amarela.
-  void _bandeira(_Iso iso) {
+  /// Blue base block, navy pole, thick orange flag, and yellow finial.
+  void _drawFlag(_Iso iso) {
     iso
-      ..caixa(0.16, 0.16, 0.62, 0.62, 0, 0.26, _azul)
-      ..caixa(0.36, 0.4, 0.13, 0.13, 0.26, 0.88, _marinho)
-      ..caixa(0.49, 0.42, 0.46, 0.09, 0.72, 0.4, _laranja);
-    final bola = iso.p(0.425, 0.465, 1.2);
+      ..box(0.16, 0.16, 0.62, 0.62, 0, 0.26, _blue)
+      ..box(0.36, 0.4, 0.13, 0.13, 0.26, 0.88, _navy)
+      ..box(0.49, 0.42, 0.46, 0.09, 0.72, 0.4, _orange);
+    final finial = iso.point(0.425, 0.465, 1.2);
     iso.canvas
-      ..drawCircle(bola, iso.u * 0.1, iso._tinta..color = _amarelo.right)
+      ..drawCircle(finial, iso.unit * 0.1, iso._paint..color = _yellow.right)
       ..drawCircle(
-        bola - Offset(iso.u * 0.025, iso.u * 0.025),
-        iso.u * 0.075,
-        iso._tinta..color = _amarelo.top,
+        finial - Offset(iso.unit * 0.025, iso.unit * 0.025),
+        iso.unit * 0.075,
+        iso._paint..color = _yellow.top,
       );
-    iso.brilho(iso.p(0.8, 0.51, 1.0), iso.u * 0.1);
+    iso.sparkle(iso.point(0.8, 0.51, 1.0), iso.unit * 0.1);
   }
 
-  /// Três degraus: topos amarelos e frentes roxas.
-  void _escada(_Iso iso) {
+  /// Three steps: yellow tops and purple fronts.
+  void _drawStairs(_Iso iso) {
     for (final (i, h) in const [0.85, 0.57, 0.29].indexed) {
-      iso.caixa(0.08 + i * 0.28, 0.16, 0.28, 0.7, 0, h, _roxo);
+      iso.box(0.08 + i * 0.28, 0.16, 0.28, 0.7, 0, h, _purple);
     }
-    final bola = iso.p(0.22, 0.51, 0.97);
+    final orb = iso.point(0.22, 0.51, 0.97);
     iso.canvas
-      ..drawCircle(bola, iso.u * 0.11, iso._tinta..color = _laranja.right)
+      ..drawCircle(orb, iso.unit * 0.11, iso._paint..color = _orange.right)
       ..drawCircle(
-        bola - Offset(iso.u * 0.03, iso.u * 0.03),
-        iso.u * 0.08,
-        iso._tinta..color = _laranja.top,
+        orb - Offset(iso.unit * 0.03, iso.unit * 0.03),
+        iso.unit * 0.08,
+        iso._paint..color = _orange.top,
       );
-    iso.brilho(iso.p(0.8, 0.42, 0.29), iso.u * 0.1);
+    iso.sparkle(iso.point(0.8, 0.42, 0.29), iso.unit * 0.1);
   }
 
-  /// Lupa em pé, de frente para a esquerda: aro grosso verde-água, vidro
-  /// claro com reflexo e cabo laranja, com espessura nas bordas.
-  void _lupa(_Iso iso) {
-    // Coordenadas no plano vertical: a ao longo de x, b para cima
-    const centro = Offset(0.45, 0.78);
-    void desenhar(Canvas c, bool frente) {
-      final aro = Paint()
+  /// Upright magnifying glass facing left: thick teal rim, light glass with a
+  /// specular highlight, and orange handle with extruded depth.
+  void _drawMagnifier(_Iso iso) {
+    // Coordinates in vertical plane: a along x, b upward.
+    const center = Offset(0.45, 0.78);
+    void drawFrame(Canvas c, bool front) {
+      final rim = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.13
-        ..color = frente ? _verdeAgua.top : _verdeAgua.right;
-      final cabo = Paint()
+        ..color = front ? _teal.top : _teal.right;
+      final handle = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.15
         ..strokeCap = StrokeCap.round
-        ..color = frente ? _laranja.left : _laranja.right;
+        ..color = front ? _orange.left : _orange.right;
       c
-        ..drawLine(const Offset(0.66, 0.55), const Offset(0.92, 0.24), cabo)
-        ..drawCircle(centro, 0.31, aro);
+        ..drawLine(const Offset(0.66, 0.55), const Offset(0.92, 0.24), handle)
+        ..drawCircle(center, 0.31, rim);
     }
 
-    // Espessura: cópias escuras de trás para a frente, depois a frente clara
-    const fundo = 0.4;
-    const frente = 0.56;
+    // Extruded thickness: dark copies from back to front, then bright front.
+    const backY = 0.4;
+    const frontY = 0.56;
     for (var i = 0; i <= 6; i++) {
-      iso.plano(fundo + (frente - fundo) * i / 6, (c) => desenhar(c, false));
+      iso.plane(backY + (frontY - backY) * i / 6, (c) => drawFrame(c, false));
     }
-    iso.plano(frente, (c) {
-      final vidro = Path()
-        ..addOval(Rect.fromCircle(center: centro, radius: 0.25));
+    iso.plane(frontY, (c) {
+      final glass = Path()
+        ..addOval(Rect.fromCircle(center: center, radius: 0.25));
       c
-        ..drawPath(vidro, iso._tinta..color = const Color(0xFFA5F3FC))
+        ..drawPath(glass, iso._paint..color = const Color(0xFFA5F3FC))
         ..save()
-        ..clipPath(vidro)
+        ..clipPath(glass)
         ..drawPath(
           Path()..addPolygon(const [
             Offset(0.22, 0.9),
@@ -356,66 +370,70 @@ class _EmblemaPainter extends CustomPainter {
             Offset(0.62, 0.62),
             Offset(0.5, 0.52),
           ], true),
-          iso._tinta..color = const Color(0xFFE6FDFF),
+          iso._paint..color = const Color(0xFFE6FDFF),
         )
         ..restore();
-      desenhar(c, true);
+      drawFrame(c, true);
     });
-    iso.brilho(iso.p(0.3, frente, 1.0), iso.u * 0.1);
+    iso.sparkle(iso.point(0.3, frontY, 1.0), iso.unit * 0.1);
   }
 
-  /// Rosca rosa e cinza, bulbo amarelo com sombra chapada, filamento e raios.
-  void _lampada(_Iso iso) {
+  /// Pink and gray screw base, flat-shaded yellow bulb, filament, and rays.
+  void _drawBulb(_Iso iso) {
     iso
-      ..cilindro(0.5, 0.5, 0.22, 0, 0.12, _rosa)
-      ..cilindro(0.5, 0.5, 0.19, 0.12, 0.08, _cinza)
-      ..cilindro(0.5, 0.5, 0.19, 0.2, 0.08, _marinho)
-      ..cilindro(0.5, 0.5, 0.19, 0.28, 0.08, _cinza);
-    final centro = iso.p(0.5, 0.5, 0.72);
-    final r = iso.u * 0.38;
-    final bulbo = Path()..addOval(Rect.fromCircle(center: centro, radius: r));
+      ..cylinder(0.5, 0.5, 0.22, 0, 0.12, _pink)
+      ..cylinder(0.5, 0.5, 0.19, 0.12, 0.08, _gray)
+      ..cylinder(0.5, 0.5, 0.19, 0.2, 0.08, _navy)
+      ..cylinder(0.5, 0.5, 0.19, 0.28, 0.08, _gray);
+    final center = iso.point(0.5, 0.5, 0.72);
+    final r = iso.unit * 0.38;
+    final bulb = Path()..addOval(Rect.fromCircle(center: center, radius: r));
     iso.canvas
-      ..drawPath(bulbo, iso._tinta..color = _amarelo.right)
+      ..drawPath(bulb, iso._paint..color = _yellow.right)
       ..save()
-      ..clipPath(bulbo)
+      ..clipPath(bulb)
       ..drawCircle(
-        centro - Offset(r * 0.16, r * 0.16),
+        center - Offset(r * 0.16, r * 0.16),
         r * 0.9,
-        iso._tinta..color = _amarelo.left,
+        iso._paint..color = _yellow.left,
       )
       ..drawCircle(
-        centro - Offset(r * 0.38, r * 0.38),
+        center - Offset(r * 0.38, r * 0.38),
         r * 0.42,
-        iso._tinta..color = _amarelo.top,
+        iso._paint..color = _yellow.top,
       )
       ..restore();
-    final traco = Paint()
+    final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = iso.u * 0.06
-      ..color = _laranja.left;
+      ..strokeWidth = iso.unit * 0.06
+      ..color = _orange.left;
     iso.canvas.drawPath(
       Path()
-        ..moveTo(centro.dx - r * 0.34, centro.dy + r * 0.2)
-        ..lineTo(centro.dx - r * 0.14, centro.dy - r * 0.12)
-        ..lineTo(centro.dx, centro.dy + r * 0.16)
-        ..lineTo(centro.dx + r * 0.14, centro.dy - r * 0.12)
-        ..lineTo(centro.dx + r * 0.34, centro.dy + r * 0.2),
-      traco,
+        ..moveTo(center.dx - r * 0.34, center.dy + r * 0.2)
+        ..lineTo(center.dx - r * 0.14, center.dy - r * 0.12)
+        ..lineTo(center.dx, center.dy + r * 0.16)
+        ..lineTo(center.dx + r * 0.14, center.dy - r * 0.12)
+        ..lineTo(center.dx + r * 0.34, center.dy + r * 0.2),
+      stroke,
     );
-    for (final graus in const [-90.0, -40.0, -140.0]) {
-      final d = Offset.fromDirection(graus * math.pi / 180);
-      iso.canvas.drawLine(centro + d * r * 1.22, centro + d * r * 1.45, traco);
+    for (final deg in const [-90.0, -40.0, -140.0]) {
+      final dir = Offset.fromDirection(deg * math.pi / 180);
+      iso.canvas.drawLine(
+        center + dir * r * 1.22,
+        center + dir * r * 1.45,
+        stroke,
+      );
     }
-    iso.brilho(centro + Offset(r * 0.62, -r * 0.55), iso.u * 0.1);
+    iso.sparkle(center + Offset(r * 0.62, -r * 0.55), iso.unit * 0.1);
   }
 
   @override
-  bool shouldRepaint(_EmblemaPainter antigo) => antigo.simbolo != simbolo;
+  bool shouldRepaint(_EmblemPainter old) => old.symbol != symbol;
 }
 
-/// Encolhe um pouco enquanto o dedo está apertando.
+/// Slightly shrinks its child while pressed.
 class PressScale extends StatefulWidget {
   final Widget child;
 
@@ -426,20 +444,20 @@ class PressScale extends StatefulWidget {
 }
 
 class _PressScaleState extends State<PressScale> {
-  bool _apertado = false;
+  bool _pressed = false;
 
-  void _marcar(bool valor) {
-    if (_apertado != valor) setState(() => _apertado = valor);
+  void _setPressed(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
   }
 
   @override
   Widget build(BuildContext context) {
     return Listener(
-      onPointerDown: (_) => _marcar(true),
-      onPointerUp: (_) => _marcar(false),
-      onPointerCancel: (_) => _marcar(false),
+      onPointerDown: (_) => _setPressed(true),
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
       child: AnimatedScale(
-        scale: _apertado ? 0.96 : 1,
+        scale: _pressed ? 0.96 : 1,
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 120),
@@ -449,7 +467,7 @@ class _PressScaleState extends State<PressScale> {
   }
 }
 
-/// Anel de progresso que enche ao aparecer, com "2/6" no meio.
+/// Progress ring that fills on reveal, displaying e.g. "2/6" in the center.
 class TrailRing extends StatelessWidget {
   final double value;
   final Color color;
@@ -473,7 +491,7 @@ class TrailRing extends StatelessWidget {
       child: Reveal(
         trigger: trigger,
         builder: (_, t) => CustomPaint(
-          painter: _AnelPainter(value.clamp(0, 1) * t, color),
+          painter: _RingPainter(value.clamp(0, 1) * t, color),
           child: Center(
             child: Padding(
               padding: EdgeInsets.all(size * 0.16),
@@ -488,41 +506,41 @@ class TrailRing extends StatelessWidget {
   }
 }
 
-class _AnelPainter extends CustomPainter {
-  final double valor;
-  final Color cor;
+class _RingPainter extends CustomPainter {
+  final double value;
+  final Color color;
 
-  _AnelPainter(this.valor, this.cor);
+  _RingPainter(this.value, this.color);
 
-  // Reaproveitada a cada quadro (a pintura é síncrona)
-  static final _tinta = Paint()
+  // Reused every frame (painting is synchronous).
+  static final _paint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round;
 
   @override
-  void paint(Canvas canvas, Size tamanho) {
-    final largura = tamanho.width * 0.11;
-    final area = (Offset.zero & tamanho).deflate(largura / 2);
-    final tinta = _tinta..strokeWidth = largura;
+  void paint(Canvas canvas, Size size) {
+    final strokeWidth = size.width * 0.11;
+    final rect = (Offset.zero & size).deflate(strokeWidth / 2);
+    final paint = _paint..strokeWidth = strokeWidth;
     canvas.drawArc(
-      area,
+      rect,
       0,
       math.pi * 2,
       false,
-      tinta..color = cor.withValues(alpha: 0.15),
+      paint..color = color.withValues(alpha: 0.15),
     );
-    if (valor > 0) {
+    if (value > 0) {
       canvas.drawArc(
-        area,
+        rect,
         -math.pi / 2,
-        math.pi * 2 * valor,
+        math.pi * 2 * value,
         false,
-        tinta..color = cor,
+        paint..color = color,
       );
     }
   }
 
   @override
-  bool shouldRepaint(_AnelPainter antigo) =>
-      antigo.valor != valor || antigo.cor != cor;
+  bool shouldRepaint(_RingPainter old) =>
+      old.value != value || old.color != color;
 }

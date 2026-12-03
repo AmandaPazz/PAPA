@@ -1,6 +1,6 @@
-/// Ferramentas de desenvolvedor da Oficina. Só existem em modo debug: a
-/// tela usa [LabDevTools] dentro de `if (kDebugMode)`, que é constante falsa
-/// em release, então este código sai do app compilado (tree shaking).
+/// Developer tools for the Logic Lab. Debug-only: the screen wraps
+/// [LabDevTools] in `if (kDebugMode)`, which is constant false in release
+/// builds so this code is tree-shaken out of production binaries.
 library;
 
 import 'package:flutter/material.dart';
@@ -12,18 +12,18 @@ import '../models/lab_program.dart';
 import 'lab_widgets.dart';
 import 'progress_style.dart';
 
-/// Programas certos, mas uma classe de complexidade acima da solução ótima,
-/// por desafio (para testar a análise e o gráfico).
+/// Correct programs that are one complexity class slower than optimal, keyed
+/// by problem ID (for testing analysis and complexity charts).
 final labSlowPresets = <int, List<LabStmt> Function()>{
-  15: _lento15,
-  17: LifeguardsChallenge.programaDispensandoCadaUm,
-  18: _lento18,
+  15: _slowWords15,
+  17: LifeguardsChallenge.buildSkipEachProgram,
+  18: _slowFireworks18,
 };
 
-/// 15, O(n²): para cada palavra i, reconta as letras da linha atual
-/// passando por todas as palavras de 0 até i ("Se j ≥ inicio").
-List<LabStmt> _lento15() {
-  LabExpr tamanho(String v) => TextLenExpr(ItemExpr('palavras', VarExpr(v)));
+/// 15, O(n²): for each word i, recounts the current line's letters by looping
+/// over all words `0..i` (`If j >= inicio`).
+List<LabStmt> _slowWords15() {
+  LabExpr wordLen(String v) => TextLenExpr(ItemExpr('palavras', VarExpr(v)));
   return [
     NewLineStmt('dev1'),
     AssignStmt('dev2', LabAssign.set, 'inicio', const NumExpr(0)),
@@ -31,7 +31,7 @@ List<LabStmt> _lento15() {
       AssignStmt('dev4', LabAssign.set, 'letras', const NumExpr(0)),
       ForRangeStmt('dev5', 'j', const NumExpr(0), const VarExpr('i'), [
         IfStmt('dev6', const CmpExpr('≥', VarExpr('j'), VarExpr('inicio')), [
-          AssignStmt('dev7', LabAssign.add, 'letras', tamanho('j')),
+          AssignStmt('dev7', LabAssign.add, 'letras', wordLen('j')),
         ]),
       ]),
       IfStmt('dev8', const CmpExpr('>', VarExpr('letras'), VarExpr('K')), [
@@ -43,8 +43,8 @@ List<LabStmt> _lento15() {
   ];
 }
 
-/// 18, O(n³): a solução ótima com uma volta dupla à toa em cada começo.
-List<LabStmt> _lento18() {
+/// 18, O(n³): optimal solution with a redundant nested loop at each start.
+List<LabStmt> _slowFireworks18() {
   final p = const FireworksChallenge().optimalProgram();
   (p.first as ForIndexStmt).body.insert(
     0,
@@ -55,15 +55,18 @@ List<LabStmt> _lento18() {
   return p;
 }
 
-/// Botão pequeno "Ferramentas de desenvolvedor" (só em modo debug): abre
-/// uma folha com "Carregar exemplo lento", que troca o programa do aluno
-/// pelo exemplo lento do desafio. Some se o desafio não tem exemplo.
+/// Small "Ferramentas de desenvolvedor" button (debug mode only): opens a sheet
+/// with "Carregar exemplo lento" that replaces the student's program with the
+/// challenge's slow preset. Hidden if the challenge has no preset.
 class LabDevTools extends StatelessWidget {
   final LabProgramController controller;
 
   const LabDevTools({super.key, required this.controller});
 
-  Future<void> _abrir(BuildContext context, List<LabStmt> Function() lento) {
+  Future<void> _openSheet(
+    BuildContext context,
+    List<LabStmt> Function() slowBuilder,
+  ) {
     return showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
@@ -81,7 +84,7 @@ class LabDevTools extends StatelessWidget {
             style: ProgressStyle.text(12.5),
           ),
           onTap: () {
-            controller.replaceAll(lento());
+            controller.replaceAll(slowBuilder());
             Navigator.pop(context);
           },
         ),
@@ -91,8 +94,10 @@ class LabDevTools extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lento = labSlowPresets[controller.challenge.problemId];
-    if (lento == null || controller.readOnly) return const SizedBox.shrink();
+    final slowBuilder = labSlowPresets[controller.challenge.problemId];
+    if (slowBuilder == null || controller.readOnly) {
+      return const SizedBox.shrink();
+    }
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
@@ -101,7 +106,7 @@ class LabDevTools extends StatelessWidget {
           label: 'Ferramentas de desenvolvedor',
           icon: Icons.developer_mode_rounded,
           color: ProgressStyle.muted,
-          onPressed: () => _abrir(context, lento),
+          onPressed: () => _openSheet(context, slowBuilder),
         ),
       ),
     );

@@ -3,66 +3,66 @@ import 'package:papa/mocks/progress_mock.dart';
 import 'package:papa/models/problem_progress.dart';
 
 void main() {
-  // Vários horários e dias da semana, inclusive logo após a meia-noite
-  for (final agora in [
+  // Various times and days of the week, including just after midnight.
+  for (final now in [
     DateTime(2026, 11, 25, 15),
     DateTime(2026, 11, 22, 0, 0, 1),
     DateTime(2026, 11, 28, 23, 59),
   ]) {
-    test('mock cobre todos os estados da tela em $agora', () {
-      final perfil = ProgressMock.perfil(agora: agora);
-      final r = perfil.summary;
+    test('mock covers all UI states at $now', () {
+      final profile = ProgressMock.buildProfile(now: now);
+      final s = profile.summary;
 
-      expect(perfil.initials, 'AE');
-      expect(r.totalProblems, 18);
+      expect(profile.initials, 'AE');
+      expect(s.totalProblems, 18);
       expect(
-        r.problems.map((p) => p.status).toSet(),
+        s.problems.map((p) => p.status).toSet(),
         ProgressStatus.values.toSet(),
       );
       expect(
-        r.problems.map((p) => p.level).toSet(),
+        s.problems.map((p) => p.level).toSet(),
         ProgressLevel.values.toSet(),
       );
-      expect(r.currentStreakDays, 6);
-      expect(r.bestStreakDays, 9);
-      expect(r.todayTimeSeconds, greaterThan(0));
-      expect(perfil.dailyGoalMinutes, 20);
+      expect(s.currentStreakDays, 6);
+      expect(s.bestStreakDays, 9);
+      expect(s.todayTimeSeconds, greaterThan(0));
+      expect(profile.dailyGoalMinutes, 20);
 
-      // Calendário: os últimos 4 meses têm estudo e cobrem todos os níveis
-      final dias = [
+      // Calendar: last 4 months have study activity and cover all intensity levels.
+      final days = [
         for (var m = 0; m < 4; m++)
-          ...r
-              .activityOf(DateTime(agora.year, agora.month - m))
+          ...s
+              .activityOf(DateTime(now.year, now.month - m))
               .weeks
-              .expand((semana) => semana)
+              .expand((week) => week)
               .nonNulls,
       ];
-      expect(dias.map((d) => d.level).toSet(), {0, 1, 2, 3, 4});
+      expect(days.map((d) => d.level).toSet(), {0, 1, 2, 3, 4});
 
-      // Áreas: com notas, sem problemas (apagada) e destaques diferentes
-      expect(r.byArea, hasLength(5));
-      expect(r.byArea.any((a) => a.total == 0), isTrue);
-      expect(r.highlights.strongestArea, isNotNull);
-      expect(r.highlights.weakestArea, isNotNull);
+      // Areas: with scores, without problems (zeroed), and distinct highlights.
+      expect(s.byArea, hasLength(5));
+      expect(s.byArea.any((a) => a.total == 0), isTrue);
+      expect(s.highlights.strongestArea, isNotNull);
+      expect(s.highlights.weakestArea, isNotNull);
       expect(
-        r.highlights.weakestArea!.key,
-        isNot(r.highlights.strongestArea!.key),
+        s.highlights.weakestArea!.key,
+        isNot(s.highlights.strongestArea!.key),
       );
-      expect(r.byTopic.length, greaterThanOrEqualTo(3));
-      expect(r.highlights.suggestedNextProblem, isNotNull);
-      expect(r.scoreTimeline.any((p) => p.date.isAfter(agora)), isFalse);
+      expect(s.byTopic.length, greaterThanOrEqualTo(3));
+      expect(s.highlights.suggestedNextProblem, isNotNull);
+      expect(s.scoreTimeline.any((p) => p.date.isAfter(now)), isFalse);
 
-      for (final p in r.problems) {
-        final d = ProgressMock.detalhe(p.problemId, agora: agora);
+      for (final p in s.problems) {
+        final d = ProgressMock.buildDetail(p.problemId, now: now);
         expect(d.attempts, hasLength(p.attempts));
         expect(d.perQuestion, isNotEmpty);
-        // A melhor nota consolidada bate com o histórico
-        final notas = d.attempts.map((a) => a.score).toList()..sort();
-        expect(notas.lastOrNull, p.bestScore);
-        // Acertos declarados batem com as respostas de cada pergunta
+        // Best consolidated score matches the attempt history.
+        final scores = d.attempts.map((a) => a.score).toList()..sort();
+        expect(scores.lastOrNull, p.bestScore);
+        // Recorded correct counts match per-question answers.
         expect(
-          d.perQuestion.fold(0, (soma, q) => soma + q.timesCorrect),
-          d.attempts.fold(0, (soma, a) => soma + a.correctCount),
+          d.perQuestion.fold(0, (sum, q) => sum + q.timesCorrect),
+          d.attempts.fold(0, (sum, a) => sum + a.correctCount),
         );
       }
     });

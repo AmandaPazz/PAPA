@@ -1,4 +1,4 @@
-package com.example.papa
+package br.uesb.papa
 
 import android.Manifest
 import android.app.AlarmManager
@@ -14,8 +14,8 @@ import android.os.Build
 import java.util.Calendar
 
 /**
- * Gerencia o canal, o agendamento diário e a exibição das notificações de
- * lembrete de estudo do PAPA sem depender de plugins externos.
+ * Manages the notification channel, daily alarm scheduling, and display of
+ * PAPA study reminder notifications without external plugin dependencies.
  */
 object StudyReminderHelper {
     const val CHANNEL_ID = "papa_study_reminders"
@@ -178,7 +178,7 @@ object StudyReminderHelper {
 
     private fun buildAlarmPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, StudyReminderReceiver::class.java).apply {
-            action = "com.example.papa.ACTION_DAILY_REMINDER"
+            action = "br.uesb.papa.ACTION_DAILY_REMINDER"
         }
         return PendingIntent.getBroadcast(
             context,
@@ -189,6 +189,9 @@ object StudyReminderHelper {
     }
 }
 
+/**
+ * Broadcast receiver that triggers daily reminders and reschedules alarms after reboot.
+ */
 class StudyReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         when (intent?.action) {

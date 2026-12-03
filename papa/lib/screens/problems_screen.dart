@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,24 +10,32 @@ import '../components/trail_problems_view.dart';
 import '../services/progress_calculator.dart';
 import 'problem_detail_screen.dart';
 
-/// Aba Problemas: lista simples com todos os problemas do banco. Tocar abre a
-/// tela de detalhes, como na tela inicial.
+/// Problems tab: displays learning trails, search/filters, and all database
+/// problems. Tapping a card opens the problem detail screen.
 class ProblemsScreen extends StatefulWidget {
-  /// Busca usada em testes; por padrão lê a tabela problems.
+  /// Optional loader override for tests; defaults to querying `problems`.
   final Future<List<Map<String, dynamic>>> Function()? loadProblems;
 
-  const ProblemsScreen({super.key, this.loadProblems});
+  /// Incremented when navigating from Home's "Ver todos" shortcut to scroll
+  /// straight to the full problems catalog section.
+  final ValueListenable<int>? scrollToCatalogSignal;
+
+  const ProblemsScreen({
+    super.key,
+    this.loadProblems,
+    this.scrollToCatalogSignal,
+  });
 
   @override
   State<ProblemsScreen> createState() => _ProblemsScreenState();
 }
 
 class _ProblemsScreenState extends State<ProblemsScreen> {
-  late Future<List<Map<String, dynamic>>> _problemas = _buscar();
+  late Future<List<Map<String, dynamic>>> _problemsFuture = _fetchProblems();
 
-  Future<List<Map<String, dynamic>>> _buscar() async {
-    final busca = widget.loadProblems;
-    if (busca != null) return busca();
+  Future<List<Map<String, dynamic>>> _fetchProblems() async {
+    final loader = widget.loadProblems;
+    if (loader != null) return loader();
     return Supabase.instance.client
         .from('problems')
         .select('id, title, topic, difficulty, description')
@@ -34,15 +43,15 @@ class _ProblemsScreenState extends State<ProblemsScreen> {
         .timeout(const Duration(seconds: 10));
   }
 
-  Future<void> _recarregar() async {
-    final busca = _buscar();
+  Future<void> _reload() async {
+    final nextFetch = _fetchProblems();
     setState(() {
-      _problemas = busca;
+      _problemsFuture = nextFetch;
     });
     try {
-      await busca;
+      await nextFetch;
     } catch (_) {
-      // O FutureBuilder mostra o erro
+      // FutureBuilder handles displaying the error state
     }
   }
 
@@ -52,67 +61,70 @@ class _ProblemsScreenState extends State<ProblemsScreen> {
       backgroundColor: Colors.white,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-              child: Text('Problemas', style: ProgressStyle.title(22)),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                  child: Text('Problemas', style: ProgressStyle.title(22)),
+                ),
+                Expanded(
+                  child: FutureBuilder(
+                    future: _problemsFuture,
+                    builder: (context, snapshot) {
+                      final problems = snapshot.data;
+                      if (snapshot.hasError) {
+                        return ProgressMessage(
+                          icon: Icons.cloud_off_rounded,
+                          title: 'Não foi possível carregar os problemas.',
+                          buttonLabel: 'Tentar novamente',
+                          onPressed: _reload,
+                        );
+                      }
+                      if (problems == null) return const ProgressSkeleton();
+                      if (problems.isEmpty) {
+                        return const ProgressMessage(
+                          icon: Icons.inbox_outlined,
+                          title: 'Nenhum problema encontrado no momento.',
+                        );
+                      }
+                      // Trails, search, and filters (trail_problems_view.dart)
+                      return TrailProblemsView(
+                        problems: problems,
+                        onRefresh: _reload,
+                        scrollToCatalogSignal: widget.scrollToCatalogSignal,
+                        // Logic Lab: entry card below trails and flask badge on challenges
+                        belowTrails: const LabEntryCard(),
+                        cardBuilder: (p) =>
+                            LabProblemBadge(problem: p, child: _buildCard(p)),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-            Expanded(
-              child: FutureBuilder(
-                future: _problemas,
-                builder: (context, snapshot) {
-                  final problemas = snapshot.data;
-                  if (snapshot.hasError) {
-                    return ProgressMessage(
-                      icon: Icons.cloud_off_rounded,
-                      title: 'Não foi possível carregar os problemas.',
-                      buttonLabel: 'Tentar novamente',
-                      onPressed: _recarregar,
-                    );
-                  }
-                  if (problemas == null) return const ProgressSkeleton();
-                  if (problemas.isEmpty) {
-                    return const ProgressMessage(
-                      icon: Icons.inbox_outlined,
-                      title: 'Nenhum problema encontrado no momento.',
-                    );
-                  }
-                  // Trilhas, busca e filtros (trail_problems_view.dart)
-                  return TrailProblemsView(
-                    problems: problemas,
-                    onRefresh: _recarregar,
-                    // Laboratório: cartão abaixo das trilhas e frasco nos
-                    // desafios (lib/components/lab_entry.dart)
-                    belowTrails: const LabEntryCard(),
-                    cardBuilder: (p) =>
-                        LabProblemBadge(problem: p, child: _cartao(p)),
-                  );
-                },
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _cartao(Map<String, dynamic> problema) {
-    final id = (problema['id'] as num).toInt();
-    final dificuldade = problema['difficulty']?.toString() ?? '';
-    final descricao = problema['description']?.toString() ?? '';
+  Widget _buildCard(Map<String, dynamic> problem) {
+    final id = (problem['id'] as num).toInt();
+    final difficulty = problem['difficulty']?.toString() ?? '';
+    final description = problem['description']?.toString() ?? '';
 
     return ProblemCardWidget(
-      status: ProgressCalculator.rotuloDificuldade(dificuldade),
-      statusColor: ProgressStyle.difficulty(dificuldade),
+      status: ProgressCalculator.difficultyLabel(difficulty),
+      statusColor: ProgressStyle.difficulty(difficulty),
       statusBgColor: Colors.white,
-      title: '$id. ${problema['title'] ?? 'Sem título'}',
-      description: descricao.isNotEmpty
-          ? descricao
-          : ProgressCalculator.rotuloTopico(
-              problema['topic']?.toString() ?? '',
-            ),
+      title: '$id. ${problem['title'] ?? 'Sem título'}',
+      description: description.isNotEmpty
+          ? description
+          : ProgressCalculator.topicLabel(problem['topic']?.toString() ?? ''),
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => ProblemDetailScreen(problemId: id)),

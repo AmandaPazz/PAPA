@@ -229,6 +229,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Confirme seu e-mail'),
         content: Text(
           'Enviamos um link de confirmação para ${_emailController.text.trim()}. '
@@ -311,11 +312,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   horizontal: 20,
                   vertical: 24,
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: math.max(0.0, constraints.maxHeight - 48),
-                  ),
-                  child: IntrinsicHeight(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(0.0, constraints.maxHeight - 48),
+                      maxWidth: 480,
+                    ),
+                    child: IntrinsicHeight(
                     child: Form(
                       key: _formKey,
                       autovalidateMode: _hasSubmittedOnce
@@ -535,6 +538,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     ),
                   ),
                 ),
+                ),
               );
             },
           ),
@@ -692,8 +696,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 
   Widget _buildLoginFooter() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
           'Já possui uma conta? ',

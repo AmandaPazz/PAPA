@@ -1,102 +1,102 @@
-// Leitura das linhas cruas do banco, usada pelo ProgressCalculator.
+// Raw database row parsers used by ProgressCalculator.
 
-/// Tentativa lida do banco, já com tipos e horário local.
-class LinhaTentativa {
+/// Attempt row parsed from the database with typed fields and local timestamps.
+class AttemptRow {
   final int id;
-  final int numero;
-  final int acertos;
-  final int total;
-  final double nota;
-  final int tempoSegundos;
-  final DateTime data;
+  final int attemptNumber;
+  final int correctCount;
+  final int totalQuestions;
+  final double score;
+  final int timeSeconds;
+  final DateTime date;
 
-  /// Respostas na ordem das perguntas.
-  final List<LinhaResposta> respostas;
+  /// Question answers ordered by question order.
+  final List<AnswerRow> answers;
 
-  const LinhaTentativa({
+  const AttemptRow({
     required this.id,
-    required this.numero,
-    required this.acertos,
-    required this.total,
-    required this.nota,
-    required this.tempoSegundos,
-    required this.data,
-    required this.respostas,
+    required this.attemptNumber,
+    required this.correctCount,
+    required this.totalQuestions,
+    required this.score,
+    required this.timeSeconds,
+    required this.date,
+    required this.answers,
   });
 
-  factory LinhaTentativa.fromMap(Map<String, dynamic> map) {
-    final respostas = lerLinhas(map['question_attempts'])
-        .map(LinhaResposta.fromMap)
+  factory AttemptRow.fromMap(Map<String, dynamic> map) {
+    final answers = parseRows(map['question_attempts'])
+        .map(AnswerRow.fromMap)
         .toList();
-    respostas.sort((a, b) {
-      final ordem = a.ordem.compareTo(b.ordem);
-      return ordem != 0 ? ordem : a.questionId.compareTo(b.questionId);
+    answers.sort((a, b) {
+      final order = a.order.compareTo(b.order);
+      return order != 0 ? order : a.questionId.compareTo(b.questionId);
     });
 
-    return LinhaTentativa(
-      id: lerInt(map['id']),
-      numero: lerInt(map['attempt_number']),
-      acertos: lerInt(map['correct_count']),
-      total: lerInt(map['total_questions']),
-      // Nula no banco quando a tentativa tem 0 perguntas
-      nota: lerDouble(map['score_percentage']),
-      tempoSegundos: lerInt(map['time_seconds']),
-      data:
-          lerData(map['completed_at']) ??
-          lerData(map['created_at']) ??
-          (throw FormatException('Tentativa ${map['id']} sem data')),
-      respostas: respostas,
+    return AttemptRow(
+      id: parseInt(map['id']),
+      attemptNumber: parseInt(map['attempt_number']),
+      correctCount: parseInt(map['correct_count']),
+      totalQuestions: parseInt(map['total_questions']),
+      // Null in database when an attempt has 0 questions
+      score: parseDouble(map['score_percentage']),
+      timeSeconds: parseInt(map['time_seconds']),
+      date:
+          parseDate(map['completed_at']) ??
+          parseDate(map['created_at']) ??
+          (throw FormatException('Attempt ${map['id']} missing timestamp')),
+      answers: answers,
     );
   }
 
-  /// Ordena da mais antiga para a mais recente.
-  static int porData(LinhaTentativa a, LinhaTentativa b) {
-    final data = a.data.compareTo(b.data);
-    return data != 0 ? data : a.id.compareTo(b.id);
+  /// Comparator ordering attempts from oldest to newest.
+  static int byDate(AttemptRow a, AttemptRow b) {
+    final cmp = a.date.compareTo(b.date);
+    return cmp != 0 ? cmp : a.id.compareTo(b.id);
   }
 }
 
-/// Resposta a uma pergunta dentro de uma tentativa.
-class LinhaResposta {
+/// Answer to a single question within an attempt.
+class AnswerRow {
   final int questionId;
-  final int ordem;
-  final bool certa;
+  final int order;
+  final bool isCorrect;
 
-  const LinhaResposta({
+  const AnswerRow({
     required this.questionId,
-    required this.ordem,
-    required this.certa,
+    required this.order,
+    required this.isCorrect,
   });
 
-  factory LinhaResposta.fromMap(Map<String, dynamic> map) {
-    final pergunta = map['questions'] as Map<String, dynamic>?;
-    return LinhaResposta(
-      questionId: lerInt(map['question_id']),
-      ordem: lerInt(pergunta?['question_order']),
-      certa: map['is_correct'] == true,
+  factory AnswerRow.fromMap(Map<String, dynamic> map) {
+    final question = map['questions'] as Map<String, dynamic>?;
+    return AnswerRow(
+      questionId: parseInt(map['question_id']),
+      order: parseInt(question?['question_order']),
+      isCorrect: map['is_correct'] == true,
     );
   }
 }
 
-/// Lista aninhada devolvida pelo Supabase; vazia se vier nula.
-List<Map<String, dynamic>> lerLinhas(dynamic valor) =>
-    (valor as List? ?? const []).cast<Map<String, dynamic>>().toList();
+/// Casts a nested Supabase list response, returning empty if null.
+List<Map<String, dynamic>> parseRows(dynamic value) =>
+    (value as List? ?? const []).cast<Map<String, dynamic>>().toList();
 
-int lerInt(dynamic valor) => lerDouble(valor).toInt();
+int parseInt(dynamic value) => parseDouble(value).toInt();
 
-/// O tipo numeric pode chegar como número ou texto, dependendo do driver.
-double lerDouble(dynamic valor) {
-  if (valor is num) return valor.toDouble();
-  if (valor is String) return double.tryParse(valor) ?? 0;
+/// Numeric columns may arrive as either `num` or `String` depending on driver.
+double parseDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value) ?? 0;
   return 0;
 }
 
-/// As colunas `timestamp` guardam UTC, mas chegam sem fuso. Sem acrescentar
-/// o 'Z', o Dart leria como horário local e trocaria o dia perto da meia-noite.
-DateTime? lerData(dynamic valor) {
-  if (valor == null) return null;
-  final texto = valor.toString();
-  final data = DateTime.tryParse(texto);
-  if (data == null || data.isUtc) return data?.toLocal();
-  return DateTime.tryParse('${texto}Z')?.toLocal();
+/// `timestamp` columns store UTC without an explicit offset; appending `'Z'`
+/// prevents Dart from interpreting them as local time near midnight.
+DateTime? parseDate(dynamic value) {
+  if (value == null) return null;
+  final text = value.toString();
+  final parsed = DateTime.tryParse(text);
+  if (parsed == null || parsed.isUtc) return parsed?.toLocal();
+  return DateTime.tryParse('${text}Z')?.toLocal();
 }

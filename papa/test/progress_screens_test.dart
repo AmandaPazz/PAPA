@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,99 +23,102 @@ import 'package:papa/services/progress_signal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Serviço de exemplo que também sabe falhar ou devolver outro perfil.
-class Servico extends ProgressServiceMock {
-  bool falhar = false;
-  bool falharMeta = false;
-  ProfileData? outro;
+/// Mock service that can also fail or return a custom profile.
+class MockProgressService extends ProgressServiceMock {
+  bool shouldFail = false;
+  bool shouldFailGoal = false;
+  ProfileData? customProfile;
 
-  /// Segura a resposta até completar (para ver o carregamento).
-  Completer<void>? segurar;
+  /// Holds the response until completed (to verify loading skeletons).
+  Completer<void>? gate;
 
   @override
-  Future<ProfileData> buscarPerfil() async {
-    await segurar?.future;
-    if (falhar) throw Exception('sem internet');
-    return outro ?? super.buscarPerfil();
+  Future<ProfileData> fetchProfile() async {
+    await gate?.future;
+    if (shouldFail) throw Exception('sem internet');
+    return customProfile ?? super.fetchProfile();
   }
 
   @override
-  Future<void> salvarMetaDiaria(int minutos) async {
-    if (falharMeta) throw Exception('sem internet');
+  Future<void> saveDailyGoal(int minutes) async {
+    if (shouldFailGoal) throw Exception('sem internet');
   }
 }
 
 void main() {
-  late Servico servico;
+  late MockProgressService service;
   late ProgressController controller;
 
-  // O HomeScreen (aba inicial da barra) cria um AuthService, que lê
-  // Supabase.instance. Endereço fictício: nenhuma chamada sai do teste.
+  // HomeScreen (initial tab) constructs AuthService, which reads
+  // Supabase.instance. Dummy URL ensures no network calls leave the test.
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
-    await Supabase.initialize(url: 'https://teste.invalid', publishableKey: 'teste');
+    await Supabase.initialize(
+      url: 'https://teste.invalid',
+      publishableKey: 'teste',
+    );
   });
 
   setUp(() {
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
-    servico = Servico();
-    controller = ProgressController(service: servico);
+    service = MockProgressService();
+    controller = ProgressController(service: service);
   });
 
   tearDown(() => controller.dispose());
 
-  Future<void> abrir(
+  Future<void> openScreen(
     WidgetTester tester,
-    Widget tela, {
-    Size tamanho = const Size(360, 700),
-    double texto = 1,
-    bool semAnimacao = false,
+    Widget screen, {
+    Size size = const Size(360, 700),
+    double textScale = 1,
+    bool disableAnimations = false,
   }) async {
-    tester.view.physicalSize = tamanho;
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(texto),
-            disableAnimations: semAnimacao,
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: disableAnimations,
           ),
           child: child!,
         ),
-        home: tela,
+        home: screen,
       ),
     );
     await tester.pump();
   }
 
-  /// Deixa as animações terminarem (há telas com animação infinita).
-  Future<void> passar(WidgetTester tester) async {
+  /// Advances animations (some screens contain continuous animations).
+  Future<void> settleAnimations(WidgetTester tester) async {
     for (var i = 0; i < 25; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
 
-  Future<void> mostrar(WidgetTester tester, Finder alvo) async {
-    await tester.ensureVisible(alvo);
-    await passar(tester);
+  Future<void> scrollToAndPump(WidgetTester tester, Finder target) async {
+    await tester.ensureVisible(target);
+    await settleAnimations(tester);
   }
 
-  Finder barra(WidgetTester tester, String rotulo) =>
-      find.bySemanticsLabel(rotulo).last;
+  Finder navTab(WidgetTester tester, String label) =>
+      find.bySemanticsLabel(label).last;
 
-  testWidgets('perfil mostra os dados e nenhum rótulo proibido', (
+  testWidgets('profile displays user data and no forbidden labels', (
     tester,
   ) async {
-    await abrir(tester, ProfileScreen(controller: controller));
-    await passar(tester);
+    await openScreen(tester, ProfileScreen(controller: controller));
+    await settleAnimations(tester);
 
     expect(find.text('Ana Exemplo'), findsOneWidget);
     expect(find.text('ana@exemplo.com'), findsOneWidget);
     expect(find.text('6 dias'), findsOneWidget);
-    final r = controller.summary!;
-    expect(find.text('concluído (${r.completedProblems}/18)'), findsOneWidget);
+    final s = controller.summary!;
+    expect(find.text('concluído (${s.completedProblems}/18)'), findsOneWidget);
     expect(find.textContaining('de 20 min hoje'), findsOneWidget);
     expect(find.text('PONTO FORTE'), findsOneWidget);
     expect(find.text('A MELHORAR'), findsOneWidget);
@@ -126,259 +130,269 @@ void main() {
     );
   });
 
-  testWidgets('perfil: erro com nova tentativa', (tester) async {
-    servico.falhar = true;
-    await abrir(tester, ProfileScreen(controller: controller));
-    await passar(tester);
+  testWidgets('profile: error state with retry', (tester) async {
+    service.shouldFail = true;
+    await openScreen(tester, ProfileScreen(controller: controller));
+    await settleAnimations(tester);
     expect(
       find.text('Não foi possível carregar seu progresso.'),
       findsOneWidget,
     );
 
-    servico.falhar = false;
+    service.shouldFail = false;
     await tester.tap(find.text('Tentar novamente'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Ana Exemplo'), findsOneWidget);
 
-    // Falha ao atualizar: os dados continuam, com um aviso
-    servico.falhar = true;
+    // Refresh failure preserves existing data with a warning banner.
+    service.shouldFail = true;
     progressSignal.value++;
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Ana Exemplo'), findsOneWidget);
     expect(find.textContaining('Puxe para atualizar'), findsOneWidget);
   });
 
-  testWidgets('sair da conta pede confirmação e mostra o estado sem login', (
+  testWidgets('sign out asks for confirmation and shows signed-out state', (
     tester,
   ) async {
-    await abrir(tester, ProfileScreen(controller: controller));
-    await passar(tester);
-    await mostrar(tester, find.text('Sair da conta'));
+    await openScreen(tester, ProfileScreen(controller: controller));
+    await settleAnimations(tester);
+    await scrollToAndPump(tester, find.text('Sair da conta'));
     await tester.tap(find.text('Sair da conta'));
-    await passar(tester);
+    await settleAnimations(tester);
     await tester.tap(find.text('Cancelar'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Ana Exemplo'), findsOneWidget);
 
     await tester.tap(find.text('Sair da conta'));
-    await passar(tester);
+    await settleAnimations(tester);
     await tester.tap(find.text('Sair'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Você não está conectado'), findsOneWidget);
     expect(find.text('Ana Exemplo'), findsNothing);
   });
 
-  testWidgets('meta diária: muda, e avisa se não salvar', (tester) async {
-    await abrir(tester, ProfileScreen(controller: controller));
-    await passar(tester);
-    // A meta é ajustada no slider; soltar nele salva
-    Future<void> escolher(int minutos) async {
+  testWidgets('daily goal: updates immediately and warns if save fails', (
+    tester,
+  ) async {
+    await openScreen(tester, ProfileScreen(controller: controller));
+    await settleAnimations(tester);
+    // Goal adjusts via slider; releasing triggers save.
+    Future<void> selectGoal(int minutes) async {
       final slider = find.byType(Slider);
-      await mostrar(tester, slider);
-      tester.widget<Slider>(slider).onChangeEnd!(minutos.toDouble());
+      await scrollToAndPump(tester, slider);
+      tester.widget<Slider>(slider).onChangeEnd!(minutes.toDouble());
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 600));
     }
 
-    await escolher(30);
+    await selectGoal(30);
     expect(find.textContaining('de 30 min hoje'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
 
-    servico.falharMeta = true;
-    await escolher(5);
+    service.shouldFailGoal = true;
+    await selectGoal(5);
     expect(find.textContaining('de 5 min hoje'), findsOneWidget);
     expect(find.byType(SnackBar), findsOneWidget);
     expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
   });
 
-  testWidgets('mapa: lista abre uma área por vez e o radar é atalho', (
+  testWidgets('skill map: expands one area at a time and radar acts as shortcut', (
     tester,
   ) async {
-    await abrir(tester, ProgressScreen(controller: controller));
-    await passar(tester);
-    final r = controller.summary!;
+    await openScreen(tester, ProgressScreen(controller: controller));
+    await settleAnimations(tester);
+    final s = controller.summary!;
     expect(
-      find.text('${r.completedProblems} de 18 problemas concluídos'),
+      find.text('${s.completedProblems} de 18 problemas concluídos'),
       findsOneWidget,
     );
     expect(find.byType(ChoiceChip), findsNothing);
 
     final radar = find.byType(AreaRadar);
-    final raciocinio = find.widgetWithText(InkWell, 'Dedução Lógica');
-    final tecnicas = find.widgetWithText(
-      InkWell,
-      'Padrões e Regras',
-    );
-    int? noRadar() => tester.widget<AreaRadar>(radar).selected;
+    final reasoning = find.widgetWithText(InkWell, 'Dedução Lógica');
+    final techniques = find.widgetWithText(InkWell, 'Padrões e Regras');
+    int? selectedOnRadar() => tester.widget<AreaRadar>(radar).selected;
 
-    // Linhas confortáveis de tocar, com acerto ou "Sem notas"
-    for (final area in r.byArea) {
-      final linha = find.widgetWithText(
+    // Rows have comfortable touch targets and display accuracy or "Sem notas".
+    for (final area in s.byArea) {
+      final row = find.widgetWithText(
         InkWell,
         ProgressStyle.areaLabel(area.key, area.label),
       );
-      expect(tester.getSize(linha).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
       expect(
         find.descendant(
-          of: linha,
+          of: row,
           matching: find.text(
             area.attempted == 0
                 ? 'Sem notas'
-                : formatarPorcentagem(area.accuracy),
+                : formatPercentage(area.accuracy),
           ),
         ),
         findsOneWidget,
       );
     }
 
-    await mostrar(tester, raciocinio);
-    await tester.tap(raciocinio);
-    await passar(tester);
+    await scrollToAndPump(tester, reasoning);
+    await tester.tap(reasoning);
+    await settleAnimations(tester);
     expect(find.text('Ad hoc'), findsOneWidget);
-    expect(noRadar(), 4);
+    expect(selectedOnRadar(), 4);
 
-    // Abrir outra fecha a primeira
-    await mostrar(tester, tecnicas);
-    await tester.tap(tecnicas);
-    await passar(tester);
+    // Opening another collapses the first.
+    await scrollToAndPump(tester, techniques);
+    await tester.tap(techniques);
+    await settleAnimations(tester);
     expect(find.text('Ad hoc'), findsNothing);
-    expect(find.text('Ainda não há problemas de Padrões e Regras.'), findsOneWidget);
+    expect(
+      find.text('Ainda não há problemas de Padrões e Regras.'),
+      findsOneWidget,
+    );
 
-    // Tocar de novo fecha
-    await tester.tap(tecnicas);
-    await passar(tester);
-    expect(noRadar(), isNull);
+    // Tapping again closes it.
+    await tester.tap(techniques);
+    await settleAnimations(tester);
+    expect(selectedOnRadar(), isNull);
 
-    // Atalho: vértice de cima (Implementação) e rótulo da esquerda (Raciocínio)
-    Future<void> tocarRadar(double x, double y) async {
-      await mostrar(tester, radar);
-      final caixa = tester.getRect(radar);
+    // Shortcut: top vertex (Implementation) and left label (Reasoning).
+    Future<void> tapRadar(double x, double y) async {
+      await scrollToAndPump(tester, radar);
+      final box = tester.getRect(radar);
       await tester.tapAt(
-        Offset(caixa.left + caixa.width * x, caixa.top + caixa.height * y),
+        Offset(box.left + box.width * x, box.top + box.height * y),
       );
-      await passar(tester);
+      await settleAnimations(tester);
     }
 
-    await tocarRadar(0.5, 0.15);
-    expect(noRadar(), 0);
-    await tocarRadar(0.12, 0.36);
-    expect(noRadar(), 4);
+    await tapRadar(0.5, 0.15);
+    expect(selectedOnRadar(), 0);
+    await tapRadar(0.12, 0.36);
+    expect(selectedOnRadar(), 4);
     expect(find.text('Ad hoc'), findsOneWidget);
-    // A tela rolou o suficiente para mostrar a linha aberta
-    expect(tester.getRect(raciocinio).bottom, lessThanOrEqualTo(700));
+    // Screen scrolled enough to keep the expanded row visible.
+    expect(tester.getRect(reasoning).bottom, lessThanOrEqualTo(700));
   });
 
-  testWidgets('sugestão abre o quiz do problema sugerido', (tester) async {
-    final resumo = ProgressMock.resumo();
-    (int, String)? aberto;
-    await abrir(
+  testWidgets('suggestion chip opens the suggested problem quiz', (
+    tester,
+  ) async {
+    final summary = ProgressMock.buildSummary();
+    (int, String)? opened;
+    await openScreen(
       tester,
       Scaffold(
         body: ProgressOverviewTab(
-          summary: resumo,
+          summary: summary,
           onRefresh: () async {},
-          onOpenQuiz: (id, titulo) => aberto = (id, titulo),
+          onOpenQuiz: (id, title) => opened = (id, title),
         ),
       ),
     );
-    await passar(tester);
+    await settleAnimations(tester);
     await tester.tap(find.byType(ActionChip));
-    final sugerido = resumo.highlights.suggestedNextProblem!;
-    expect(aberto, (sugerido.problemId, sugerido.title));
+    final suggested = summary.highlights.suggestedNextProblem!;
+    expect(opened, (suggested.problemId, suggested.title));
   });
 
-  testWidgets('progresso: calendário troca de mês', (tester) async {
-    await abrir(tester, ProgressScreen(controller: controller));
-    await passar(tester);
+  testWidgets('progress: study calendar switches months', (tester) async {
+    await openScreen(tester, ProgressScreen(controller: controller));
+    await settleAnimations(tester);
     await tester.tap(find.text('Evolução'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.byType(ScoreLineChart), findsOneWidget);
 
-    final proximo = find.byTooltip('Próximo mês');
-    final anterior = find.byTooltip('Mês anterior');
-    await mostrar(tester, anterior);
-    IconButton botao(Finder f) => tester.widget(
+    final nextMonth = find.byTooltip('Próximo mês');
+    final prevMonth = find.byTooltip('Mês anterior');
+    await scrollToAndPump(tester, prevMonth);
+    IconButton iconButtonFor(Finder f) => tester.widget(
       find.ancestor(of: f, matching: find.byType(IconButton)).first,
     );
     expect(find.byType(StudyCalendar), findsOneWidget);
-    expect(botao(proximo).onPressed, isNull);
+    expect(iconButtonFor(nextMonth).onPressed, isNull);
 
-    var meses = 0;
-    while (botao(anterior).onPressed != null) {
-      await tester.tap(anterior);
-      await passar(tester);
-      meses++;
+    var monthsBack = 0;
+    while (iconButtonFor(prevMonth).onPressed != null) {
+      await tester.tap(prevMonth);
+      await settleAnimations(tester);
+      monthsBack++;
     }
-    // O mock tem 16 semanas: 3 ou 4 meses para trás, e para ali
-    expect(meses, inInclusiveRange(3, 4));
-    await tester.tap(proximo);
-    await passar(tester);
-    expect(botao(anterior).onPressed, isNotNull);
+    // Mock spans 16 weeks: 3 or 4 months back before stopping.
+    expect(monthsBack, inInclusiveRange(3, 4));
+    await tester.tap(nextMonth);
+    await settleAnimations(tester);
+    expect(iconButtonFor(prevMonth).onPressed, isNotNull);
   });
 
-  testWidgets('o "i" explica com os números do aluno', (tester) async {
-    await abrir(
+  testWidgets('info sheets explain using student metrics', (tester) async {
+    await openScreen(
       tester,
       ProgressScreen(controller: controller),
-      tamanho: const Size(360, 2400),
+      size: const Size(360, 2400),
     );
-    await passar(tester);
-    final r = controller.summary!;
-    Future<void> ver(Finder alvo, List<String> textos) async {
-      await tester.tap(alvo);
-      await passar(tester);
-      for (final texto in textos) {
-        expect(find.textContaining(texto), findsWidgets, reason: texto);
+    await settleAnimations(tester);
+    final s = controller.summary!;
+    Future<void> verifySheet(Finder target, List<String> texts) async {
+      await tester.tap(target);
+      await settleAnimations(tester);
+      for (final text in texts) {
+        expect(find.textContaining(text), findsWidgets, reason: text);
       }
       await tester.tapAt(const Offset(10, 10));
-      await passar(tester);
+      await settleAnimations(tester);
       expect(find.byType(BottomSheet), findsNothing);
     }
 
-    final area = r.byArea.last;
-    await ver(find.byTooltip('Entenda: Mapa de Habilidades'), [
+    final area = s.byArea.last;
+    await verifySheet(find.byTooltip('Entenda: Mapa de Habilidades'), [
       '(${area.correct} de ${area.answered} respostas)',
       'no centro do mapa: Técnicas.',
     ]);
-    expect(find.textContaining('.'), findsNothing); // só vírgula decimal
-    await ver(find.byTooltip('Entenda: Por Dificuldade'), [
+    expect(find.textContaining('.'), findsNothing); // decimal comma only
+    await verifySheet(find.byTooltip('Entenda: Por Dificuldade'), [
       'Fácil: 6 de 10 concluídos (60%)',
     ]);
-    await ver(find.text('Taxa de acerto'), [
-      '(${r.correctAnswers} de ${r.answeredQuestions} respostas)',
+    await verifySheet(find.text('Taxa de acerto'), [
+      '(${s.correctAnswers} de ${s.answeredQuestions} respostas)',
     ]);
-    await ver(find.text('Concluídos'), ['Você concluiu 8 de 18 problemas']);
-    await ver(find.text('Média geral'), ['em 11 problemas']);
-    await ver(find.text('Tentativas'), ['Você fez 90 tentativas']);
-    await ver(find.text('Tempo estudo'), [formatarTempo(r.totalTimeSeconds)]);
-    await ver(find.text('Ofensiva'), ['Sua melhor ofensiva foi de 9 dias']);
+    await verifySheet(find.text('Concluídos'), [
+      'Você concluiu 8 de 18 problemas',
+    ]);
+    await verifySheet(find.text('Média geral'), ['em 11 problemas']);
+    await verifySheet(find.text('Tentativas'), ['Você fez 90 tentativas']);
+    await verifySheet(find.text('Tempo estudo'), [
+      formatDuration(s.totalTimeSeconds),
+    ]);
+    await verifySheet(find.text('Ofensiva'), [
+      'Sua melhor ofensiva foi de 9 dias',
+    ]);
 
     await tester.tap(find.text('Evolução'));
-    await passar(tester);
-    final ultima = r.scoreTimeline.last;
-    await ver(find.byTooltip('Entenda: Notas por Tentativa'), [
-      'O ponto azul, ${formatarNota(ultima.score)}',
-      '${ultima.correctCount} de ${ultima.totalQuestions} perguntas certas',
+    await settleAnimations(tester);
+    final latest = s.scoreTimeline.last;
+    await verifySheet(find.byTooltip('Entenda: Notas por Tentativa'), [
+      'O ponto azul, ${formatScore(latest.score)}',
+      '${latest.correctCount} de ${latest.totalQuestions} perguntas certas',
     ]);
   });
 
-  testWidgets('calendário: tocar num dia mostra tempo e tentativas', (
+  testWidgets('calendar: tapping a day shows study time and attempts', (
     tester,
   ) async {
-    final resumo = ProgressCalculator.resumo(
-      agora: DateTime(2026, 11, 25, 12),
-      problemas: [
+    final summary = ProgressCalculator.buildSummary(
+      now: DateTime(2026, 11, 25, 12),
+      problems: [
         {
           'id': 1,
           'title': 'A',
           'topic': 'greedy',
           'difficulty': 'easy',
           'problem_attempts': [
-            for (final (i, segundos) in [480, 600].indexed)
+            for (final (i, seconds) in [480, 600].indexed)
               {
                 'id': i,
                 'score_percentage': 100,
-                'time_seconds': segundos,
+                'time_seconds': seconds,
                 'completed_at': DateTime(
                   2026,
                   11,
@@ -390,42 +404,42 @@ void main() {
         },
       ],
     );
-    await abrir(
+    await openScreen(
       tester,
       Scaffold(
         body: SingleChildScrollView(
           child: StudyCalendar(
-            summary: resumo,
+            summary: summary,
             today: DateTime(2026, 11, 25, 12),
           ),
         ),
       ),
     );
-    await passar(tester);
-    Finder dia(int n) => find.byKey(ValueKey('dia-$n'));
+    await settleAnimations(tester);
+    Finder dayCell(int n) => find.byKey(ValueKey('dia-$n'));
 
-    for (final rotulo in ['D', 'T', '8–14', '29–30', 'Menos ', ' Mais']) {
-      expect(find.text(rotulo), findsOneWidget);
+    for (final label in ['D', 'T', '8–14', '29–30', 'Menos ', ' Mais']) {
+      expect(find.text(label), findsOneWidget);
     }
-    await tester.tap(dia(12));
+    await tester.tap(dayCell(12));
     await tester.pump();
     expect(find.text('12 nov: 18 min, 2 tentativas'), findsOneWidget);
-    await tester.tap(dia(13));
+    await tester.tap(dayCell(13));
     await tester.pump();
     expect(find.text('13 nov: sem estudo'), findsOneWidget);
-    await tester.tap(dia(13));
+    await tester.tap(dayCell(13));
     await tester.pump();
     expect(find.text('Toque em um dia para ver a atividade.'), findsOneWidget);
 
-    // Hoje dá para tocar; amanhã ainda não
-    expect(dia(25), findsOneWidget);
-    expect(dia(26), findsNothing);
-    // Uma linha por semana (nov/2026 começa no domingo), uma coluna por dia
-    expect(tester.getCenter(dia(1)).dy, tester.getCenter(dia(7)).dy);
-    expect(tester.getCenter(dia(1)).dx, tester.getCenter(dia(8)).dx);
-    // Os quadrados ocupam a largura até a borda direita
+    // Today is tappable; tomorrow is not rendered.
+    expect(dayCell(25), findsOneWidget);
+    expect(dayCell(26), findsNothing);
+    // One row per week (Nov 2026 starts on Sunday), one column per day.
+    expect(tester.getCenter(dayCell(1)).dy, tester.getCenter(dayCell(7)).dy);
+    expect(tester.getCenter(dayCell(1)).dx, tester.getCenter(dayCell(8)).dx);
+    // Grid fills width up to the right edge.
     expect(
-      tester.getRect(dia(7)).right,
+      tester.getRect(dayCell(7)).right,
       closeTo(tester.getRect(find.byType(StudyCalendar)).right, 1),
     );
     expect(
@@ -434,17 +448,17 @@ void main() {
     );
   });
 
-  testWidgets('progresso: problema abre histórico e botão de refazer', (
+  testWidgets('progress: problem opens attempt history and retry button', (
     tester,
   ) async {
-    await abrir(tester, ProgressScreen(controller: controller));
-    await passar(tester);
+    await openScreen(tester, ProgressScreen(controller: controller));
+    await settleAnimations(tester);
     await tester.tap(find.text('Problemas'));
-    await passar(tester);
+    await settleAnimations(tester);
 
     final p = controller.summary!.answeredProblems.first;
     await tester.tap(find.text(p.title));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(
       find.textContaining(RegExp('1ª tentativa: nota|Evolução: começou')),
       findsOneWidget,
@@ -453,28 +467,30 @@ void main() {
     expect(find.text('Refazer problema agora'), findsOneWidget);
   });
 
-  testWidgets('aluno sem tentativas não quebra nenhuma aba', (tester) async {
-    servico.outro = ProgressCalculator.perfil(
-      problemas: [
+  testWidgets('student without attempts renders all tabs without errors', (
+    tester,
+  ) async {
+    service.customProfile = ProgressCalculator.buildProfile(
+      problems: [
         {'id': 1, 'title': 'A', 'topic': 'greedy', 'difficulty': 'easy'},
       ],
-      agora: DateTime.now(),
+      now: DateTime.now(),
     );
-    await abrir(tester, ProgressScreen(controller: controller));
-    await passar(tester);
-    await mostrar(tester, find.text('Fácil (0/1)'));
+    await openScreen(tester, ProgressScreen(controller: controller));
+    await settleAnimations(tester);
+    await scrollToAndPump(tester, find.text('Fácil (0/1)'));
     await tester.tap(find.text('Evolução'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(
       find.text('Responda um problema para ver sua evolução.'),
       findsOneWidget,
     );
     await tester.tap(find.text('Problemas'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Nenhum problema respondido ainda'), findsOneWidget);
 
-    await abrir(tester, ProfileScreen(controller: controller));
-    await passar(tester);
+    await openScreen(tester, ProfileScreen(controller: controller));
+    await settleAnimations(tester);
     expect(
       find.text('Responda um problema para ver seus destaques.'),
       findsOneWidget,
@@ -482,13 +498,13 @@ void main() {
     expect(find.text('0 de 15 min hoje'), findsOneWidget);
   });
 
-  testWidgets('animações reduzidas: já abre nos valores finais', (
+  testWidgets('reduced motion: opens immediately at final values', (
     tester,
   ) async {
-    await abrir(
+    await openScreen(
       tester,
       ProfileScreen(controller: controller),
-      semAnimacao: true,
+      disableAnimations: true,
     );
     await tester.pump();
     expect(find.text('6 dias'), findsOneWidget);
@@ -501,56 +517,56 @@ void main() {
     expect(find.text('6 dias'), findsOneWidget);
   });
 
-  testWidgets('o sinal do quiz anima de novo, mas só quando a tela aparece', (
+  testWidgets('quiz signal replays animation only when screen becomes visible', (
     tester,
   ) async {
-    await abrir(tester, ProfileScreen(controller: controller));
-    await passar(tester);
+    await openScreen(tester, ProfileScreen(controller: controller));
+    await settleAnimations(tester);
 
-    // Outra tela cobre o perfil enquanto o quiz salva
+    // Another screen covers ProfileScreen while quiz saves.
     final nav = tester.state<NavigatorState>(find.byType(Navigator));
     unawaited(
       nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
     );
-    await passar(tester);
+    await settleAnimations(tester);
     progressSignal.value++;
-    await passar(tester);
+    await settleAnimations(tester);
     nav.pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('6 dias'), findsNothing); // ainda contando
-    await passar(tester);
+    expect(find.text('6 dias'), findsNothing); // still counting up
+    await settleAnimations(tester);
     expect(find.text('6 dias'), findsOneWidget);
   });
 
-  testWidgets('início: carrega a tela inteira, sem piscar "Estudante"', (
+  testWidgets('home: loads whole screen without flashing "Estudante"', (
     tester,
   ) async {
-    servico.segurar = Completer<void>();
-    await abrir(
+    service.gate = Completer<void>();
+    await openScreen(
       tester,
       MainScreen(controller: controller),
-      tamanho: const Size(520, 700),
+      size: const Size(520, 700),
     );
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.byType(HomeLoadingView), findsOneWidget);
     expect(find.textContaining('Estudante'), findsNothing);
     expect(find.text('Seu progresso'), findsNothing);
 
-    servico.segurar!.complete();
-    await passar(tester);
+    service.gate!.complete();
+    await settleAnimations(tester);
     expect(find.byType(HomeLoadingView), findsNothing);
     expect(find.text('Oi, ana.exemplo!'), findsOneWidget);
     expect(find.text('Seu progresso'), findsOneWidget);
   });
 
-  testWidgets('início: nunca mostra USACO (nome de terceiro)', (tester) async {
-    await abrir(
+  testWidgets('home: never shows USACO (third-party name)', (tester) async {
+    await openScreen(
       tester,
       MainScreen(controller: controller),
-      tamanho: const Size(520, 700),
+      size: const Size(520, 700),
     );
-    await passar(tester);
+    await settleAnimations(tester);
     expect(
       find.textContaining(RegExp('usaco', caseSensitive: false)),
       findsNothing,
@@ -558,90 +574,133 @@ void main() {
     expect(find.text('PAPA Bronze'), findsOneWidget);
   });
 
-  testWidgets('barra flutuante troca de aba e mantém o estado', (tester) async {
-    // Mais largo que um celular: a fonte do teste é larga demais para o home
-    await abrir(
+  testWidgets('floating nav bar switches tabs and preserves scroll state', (
+    tester,
+  ) async {
+    // Wider than a phone because test font metrics are wider on Home.
+    await openScreen(
       tester,
       MainScreen(controller: controller),
-      tamanho: const Size(520, 700),
+      size: const Size(520, 700),
     );
-    await passar(tester);
-    // O início já mostra o progresso, então o perfil carrega na abertura
+    await settleAnimations(tester);
+    // Home shows progress summary, so profile loads on startup.
     expect(controller.profile, isNotNull);
 
-    await tester.tap(barra(tester, 'Perfil'));
-    await passar(tester);
+    await tester.tap(navTab(tester, 'Perfil'));
+    await settleAnimations(tester);
     expect(find.text('Ana Exemplo'), findsOneWidget);
-    await mostrar(tester, find.text('Sair da conta'));
-    // O último botão fica acima da barra flutuante
+    await scrollToAndPump(tester, find.text('Sair da conta'));
+    // Bottom button stays above the floating nav bar.
     expect(
       tester.getRect(find.text('Sair da conta')).bottom,
       lessThan(tester.getRect(find.byType(CustomBottomNavBar)).top),
     );
-    final posicao = tester.getTopLeft(find.text('Sair da conta'));
+    final savedPos = tester.getTopLeft(find.text('Sair da conta'));
 
-    await tester.tap(barra(tester, 'Problemas'));
-    await passar(tester);
+    await tester.tap(navTab(tester, 'Problemas'));
+    await settleAnimations(tester);
     expect(find.text('Ana Exemplo'), findsNothing);
-    await tester.tap(barra(tester, 'Perfil'));
-    await passar(tester);
-    expect(tester.getTopLeft(find.text('Sair da conta')), posicao);
+    await tester.tap(navTab(tester, 'Perfil'));
+    await settleAnimations(tester);
+    expect(tester.getTopLeft(find.text('Sair da conta')), savedPos);
   });
 
-  testWidgets('aba Problemas: erro, nova tentativa e lista', (tester) async {
-    var falhar = true;
-    await abrir(
+  testWidgets('Problems tab: error, retry, and problem list', (tester) async {
+    var shouldFail = true;
+    await openScreen(
       tester,
       ProblemsScreen(
         loadProblems: () async {
-          if (falhar) throw Exception('sem internet');
+          if (shouldFail) throw Exception('sem internet');
           return [
             {'id': 7, 'title': 'Fila', 'topic': 'greedy', 'difficulty': 'hard'},
           ];
         },
       ),
     );
-    await passar(tester);
-    falhar = false;
+    await settleAnimations(tester);
+    shouldFail = false;
     await tester.tap(find.text('Tentar novamente'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('7. Fila'), findsOneWidget);
     expect(find.text('Difícil'), findsOneWidget);
     expect(find.text('Guloso'), findsOneWidget);
   });
 
-  // Um estouro de layout faz o teste falhar sozinho
-  for (final (tamanho, texto) in [
+  testWidgets('home: Ver todos switches to Problems tab catalog', (
+    tester,
+  ) async {
+    final cachedProblems = [
+      for (final p in ProgressMock.buildSummary().problems)
+        {
+          'id': p.problemId,
+          'title': p.title,
+          'topic': p.topic,
+          'difficulty': p.difficulty,
+          'summary': '',
+          'logic': '1. Passo um\n2. Passo dois',
+        },
+    ];
+    SharedPreferences.setMockInitialValues({
+      'cache_problemas': jsonEncode(cachedProblems),
+    });
+
+    await openScreen(
+      tester,
+      MainScreen(
+        controller: controller,
+        loadProblems: () async => cachedProblems,
+      ),
+      size: const Size(520, 700),
+    );
+    await settleAnimations(tester);
+
+    expect(find.text('Para você hoje'), findsOneWidget);
+    expect(find.text('Ver todos'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Ver todos'));
+    await tester.tap(find.text('Ver todos'));
+    await settleAnimations(tester);
+
+    expect(find.text('Todos os problemas'), findsOneWidget);
+  });
+
+  // Any layout overflow automatically fails the test.
+  for (final (size, textScale) in [
     (const Size(320, 568), 1.0),
     (const Size(320, 568), 2.0),
     (const Size(1280, 800), 1.0),
   ]) {
-    testWidgets('sem estouro em $tamanho com texto ${texto}x', (tester) async {
-      await abrir(
+    testWidgets('no overflow at $size with text ${textScale}x', (tester) async {
+      await openScreen(
         tester,
         ProfileScreen(controller: controller),
-        tamanho: tamanho,
-        texto: texto,
+        size: size,
+        textScale: textScale,
       );
-      await passar(tester);
-      await abrir(
+      await settleAnimations(tester);
+      await openScreen(
         tester,
         ProgressScreen(controller: controller),
-        tamanho: tamanho,
-        texto: texto,
+        size: size,
+        textScale: textScale,
       );
-      await passar(tester);
-      await mostrar(tester, find.widgetWithText(InkWell, 'Dedução Lógica'));
+      await settleAnimations(tester);
+      await scrollToAndPump(
+        tester,
+        find.widgetWithText(InkWell, 'Dedução Lógica'),
+      );
       await tester.tap(find.widgetWithText(InkWell, 'Dedução Lógica'));
-      await passar(tester);
+      await settleAnimations(tester);
       await tester.tap(find.text('Evolução'));
-      await passar(tester);
+      await settleAnimations(tester);
       await tester.tap(find.text('Problemas'));
-      await passar(tester);
+      await settleAnimations(tester);
       final p = controller.summary!.answeredProblems.first;
       await tester.tap(find.text(p.title));
-      await passar(tester);
-      expect(ProgressMock.detalhe(p.problemId).attempts, isNotEmpty);
+      await settleAnimations(tester);
+      expect(ProgressMock.buildDetail(p.problemId).attempts, isNotEmpty);
     });
   }
 }

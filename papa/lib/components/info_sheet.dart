@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'progress_style.dart';
 
-/// Abre a janela inferior que explica os números de um cartão.
+/// Opens a bottom sheet explaining the metrics displayed on a card.
 Future<void> showInfoSheet(
   BuildContext context,
   String title,
@@ -23,9 +23,9 @@ Future<void> showInfoSheet(
           spacing: 12,
           children: [
             Text(title, style: ProgressStyle.title(17)),
-            for (final paragrafo in paragraphs)
+            for (final paragraph in paragraphs)
               Text(
-                paragrafo,
+                paragraph,
                 style: ProgressStyle.text(
                   14,
                   ProgressStyle.body,
@@ -38,7 +38,7 @@ Future<void> showInfoSheet(
   );
 }
 
-/// Ícone "i" ao lado do título de um cartão.
+/// Info ("i") icon button placed next to a card title.
 class InfoButton extends StatelessWidget {
   final String title;
   final List<String> paragraphs;
@@ -49,6 +49,7 @@ class InfoButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: 'Entenda: $title',
+      visualDensity: VisualDensity.compact,
       onPressed: () => showInfoSheet(context, title, paragraphs),
       icon: const Icon(
         Icons.info_outline_rounded,

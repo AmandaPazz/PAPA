@@ -3,34 +3,34 @@ import 'package:flutter/material.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-OverlayEntry? _atual;
+OverlayEntry? _activeToastEntry;
 
-/// Mostra [message] num aviso flutuante no topo da tela, que some sozinho.
-/// Um novo aviso substitui o anterior.
+/// Displays [message] in a self-dismissing top floating toast.
+/// Any previous toast is immediately replaced.
 void showTrailToast(
   BuildContext context,
   String message, {
   IconData icon = Icons.lock_rounded,
 }) {
   final overlay = Overlay.of(context, rootOverlay: true);
-  if (_atual?.mounted ?? false) _atual!.remove();
-  late final OverlayEntry entrada;
-  entrada = OverlayEntry(
+  if (_activeToastEntry?.mounted ?? false) _activeToastEntry!.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
     builder: (_) => TrailToast(
       message: message,
       icon: icon,
       onDone: () {
-        if (entrada.mounted) entrada.remove();
-        if (_atual == entrada) _atual = null;
+        if (entry.mounted) entry.remove();
+        if (_activeToastEntry == entry) _activeToastEntry = null;
       },
     ),
   );
-  _atual = entrada;
-  overlay.insert(entrada);
+  _activeToastEntry = entry;
+  overlay.insert(entry);
 }
 
-/// Aviso arredondado: entra deslizando, fica [visible] e sai esmaecendo. Com
-/// animações reduzidas aparece e some sem movimento.
+/// Rounded top toast: slides in, remains for [visible], and fades out.
+/// Respects reduced-motion accessibility settings.
 class TrailToast extends StatefulWidget {
   final String message;
   final IconData icon;
@@ -51,41 +51,44 @@ class TrailToast extends StatefulWidget {
 
 class _TrailToastState extends State<TrailToast>
     with SingleTickerProviderStateMixin {
-  static const _transicao = Duration(milliseconds: 220);
+  static const _transitionDuration = Duration(milliseconds: 220);
 
-  // Entrada, espera e saída numa só animação: nenhum Timer solto
-  late final _controle = AnimationController(
+  // Single controller drives enter, hold, and exit without a separate Timer
+  late final _controller = AnimationController(
     vsync: this,
-    duration: _transicao * 2 + widget.visible,
+    duration: _transitionDuration * 2 + widget.visible,
   );
 
-  late final double _fimEntrada =
-      _transicao.inMilliseconds / _controle.duration!.inMilliseconds;
+  late final double _enterFraction =
+      _transitionDuration.inMilliseconds /
+      _controller.duration!.inMilliseconds;
 
   @override
   void initState() {
     super.initState();
-    // Também com animações reduzidas: é o relógio que fecha o aviso
-    _controle.forward().whenComplete(widget.onDone);
+    // Even under reduced motion, the animation clock schedules dismissal
+    _controller.forward().whenComplete(widget.onDone);
   }
 
   @override
   void dispose() {
-    _controle.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  /// 0 fora da tela, 1 visível.
-  double _presenca(double t) {
-    if (t < _fimEntrada) return Curves.easeOutCubic.transform(t / _fimEntrada);
-    if (t > 1 - _fimEntrada) return (1 - t) / _fimEntrada;
+  /// Visibility factor: 0 off-screen, 1 fully visible.
+  double _visibilityAt(double t) {
+    if (t < _enterFraction) {
+      return Curves.easeOutCubic.transform(t / _enterFraction);
+    }
+    if (t > 1 - _enterFraction) return (1 - t) / _enterFraction;
     return 1;
   }
 
   @override
   Widget build(BuildContext context) {
-    final semMovimento = MediaQuery.disableAnimationsOf(context);
-    final cartao = DecoratedBox(
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final card = DecoratedBox(
       decoration: BoxDecoration(
         color: ProgressStyle.dark,
         borderRadius: BorderRadius.circular(18),
@@ -130,18 +133,18 @@ class _TrailToastState extends State<TrailToast>
         type: MaterialType.transparency,
         child: Semantics(
           liveRegion: true,
-          child: semMovimento
-              ? cartao
+          child: disableAnimations
+              ? card
               : AnimatedBuilder(
-                  animation: _controle,
-                  child: cartao,
-                  builder: (_, filho) {
-                    final p = _presenca(_controle.value);
+                  animation: _controller,
+                  child: card,
+                  builder: (_, child) {
+                    final progress = _visibilityAt(_controller.value);
                     return Opacity(
-                      opacity: p.clamp(0, 1),
+                      opacity: progress.clamp(0, 1),
                       child: Transform.translate(
-                        offset: Offset(0, -24 * (1 - p)),
-                        child: filho,
+                        offset: Offset(0, -24 * (1 - progress)),
+                        child: child,
                       ),
                     );
                   },

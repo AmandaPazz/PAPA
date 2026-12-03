@@ -9,145 +9,145 @@ import 'package:papa/services/progress_service.dart';
 import 'package:papa/services/progress_signal.dart';
 import 'package:papa/services/quiz_service.dart';
 
-/// Cada busca fica pendente até o teste responder.
-class ServicoFalso implements ProgressService {
-  final pedidos = <Completer<ProfileData>>[];
+/// Fake service where each profile fetch stays pending until completed by the test.
+class FakeProgressService implements ProgressService {
+  final requests = <Completer<ProfileData>>[];
 
   @override
-  Future<ProfileData> buscarPerfil() {
-    pedidos.add(Completer());
-    return pedidos.last.future;
+  Future<ProfileData> fetchProfile() {
+    requests.add(Completer());
+    return requests.last.future;
   }
 
   @override
-  Future<ProblemProgressDetail> buscarDetalhe(int problemId) async =>
-      ProgressMock.detalhe(problemId);
+  Future<ProblemProgressDetail> fetchDetail(int problemId) async =>
+      ProgressMock.buildDetail(problemId);
 
-  bool falharMeta = false;
+  bool failGoalSave = false;
 
   @override
-  Future<void> salvarMetaDiaria(int minutos) async {
-    if (falharMeta) throw Exception('sem internet');
+  Future<void> saveDailyGoal(int minutes) async {
+    if (failGoalSave) throw Exception('sem internet');
   }
 
   @override
-  Future<void> sair() async {}
+  Future<void> signOut() async {}
 }
 
 void main() {
-  late ServicoFalso servico;
+  late FakeProgressService service;
   late ProgressController controller;
 
   setUp(() {
-    servico = ServicoFalso();
-    controller = ProgressController(service: servico);
+    service = FakeProgressService();
+    controller = ProgressController(service: service);
   });
 
-  test('load mostra carregando e depois os dados, uma vez só', () async {
-    final carga = controller.load();
+  test('load shows loading state then data, only once', () async {
+    final loading = controller.load();
     expect(controller.isLoading, isTrue);
-    await controller.load(); // já está carregando: não busca de novo
+    await controller.load(); // already loading: does not fetch again
 
-    servico.pedidos.single.complete(ProgressMock.perfil());
-    await carga;
+    service.requests.single.complete(ProgressMock.buildProfile());
+    await loading;
     expect(controller.isLoading, isFalse);
     expect(controller.summary!.totalProblems, 18);
 
-    await controller.load(); // já tem dados: não busca de novo
-    expect(servico.pedidos, hasLength(1));
+    await controller.load(); // already has data: does not fetch again
+    expect(service.requests, hasLength(1));
     controller.dispose();
   });
 
-  test('o sinal do quiz recarrega sem apagar os dados antigos', () async {
-    final carga = controller.load();
-    servico.pedidos.single.complete(ProgressMock.perfil());
-    await carga;
+  test('quiz signal reloads without clearing existing data', () async {
+    final loading = controller.load();
+    service.requests.single.complete(ProgressMock.buildProfile());
+    await loading;
 
     progressSignal.value++;
-    expect(servico.pedidos, hasLength(2));
+    expect(service.requests, hasLength(2));
     expect(controller.isLoading, isTrue);
     expect(controller.profile, isNotNull);
 
-    final novo = ProgressMock.perfil();
-    servico.pedidos.last.complete(novo);
+    final updated = ProgressMock.buildProfile();
+    service.requests.last.complete(updated);
     await pumpEventQueue();
-    expect(controller.profile, same(novo));
+    expect(controller.profile, same(updated));
     controller.dispose();
   });
 
-  test('resposta de um pedido antigo é ignorada', () async {
-    final antigo = ProgressMock.perfil();
-    final novo = ProgressMock.perfil();
+  test('stale response from an older request is ignored', () async {
+    final older = ProgressMock.buildProfile();
+    final newer = ProgressMock.buildProfile();
     controller.load();
     progressSignal.value++;
 
-    servico.pedidos[1].complete(novo);
+    service.requests[1].complete(newer);
     await pumpEventQueue();
-    servico.pedidos[0].complete(antigo);
+    service.requests[0].complete(older);
     await pumpEventQueue();
-    expect(controller.profile, same(novo));
+    expect(controller.profile, same(newer));
     controller.dispose();
   });
 
-  test('falha mantém os dados; sem aluno logado, limpa', () async {
-    final carga = controller.load();
-    servico.pedidos.last.complete(ProgressMock.perfil());
-    await carga;
+  test('failure preserves data; unauthenticated error clears it', () async {
+    final loading = controller.load();
+    service.requests.last.complete(ProgressMock.buildProfile());
+    await loading;
 
-    final falha = controller.refresh();
-    servico.pedidos.last.completeError(Exception('sem internet'));
-    await falha;
+    final failed = controller.refresh();
+    service.requests.last.completeError(Exception('sem internet'));
+    await failed;
     expect(controller.errorMessage, isNotNull);
     expect(controller.profile, isNotNull);
 
-    final saiu = controller.refresh();
-    servico.pedidos.last.completeError(const SemUsuarioException());
-    await saiu;
+    final signedOut = controller.refresh();
+    service.requests.last.completeError(const UnauthenticatedUserException());
+    await signedOut;
     expect(controller.errorMessage, contains('Entre na sua conta'));
     expect(controller.profile, isNull);
     controller.dispose();
   });
 
-  test('meta: usa a da conta, muda na hora e sobrevive à falha', () async {
-    expect(controller.dailyGoalMinutes, 15); // padrão antes de carregar
-    final carga = controller.load();
-    servico.pedidos.last.complete(ProgressMock.perfil());
-    await carga;
+  test('daily goal uses account value, updates optimistically, survives failure', () async {
+    expect(controller.dailyGoalMinutes, 15); // default before loading
+    final loading = controller.load();
+    service.requests.last.complete(ProgressMock.buildProfile());
+    await loading;
     expect(controller.dailyGoalMinutes, 20);
 
     expect(await controller.setDailyGoal(5), isTrue);
     expect(controller.dailyGoalMinutes, 5);
 
-    servico.falharMeta = true;
+    service.failGoalSave = true;
     expect(await controller.setDailyGoal(30), isFalse);
     expect(controller.dailyGoalMinutes, 30);
 
-    // Recarregar não desfaz a escolha da sessão
-    final recarga = controller.refresh();
-    servico.pedidos.last.complete(ProgressMock.perfil());
-    await recarga;
+    // Refreshing does not revert the choice made in this session.
+    final refreshing = controller.refresh();
+    service.requests.last.complete(ProgressMock.buildProfile());
+    await refreshing;
     expect(controller.dailyGoalMinutes, 30);
     controller.dispose();
   });
 
-  test('sair limpa o perfil e a meta da sessão', () async {
+  test('signOut clears profile and resets session daily goal', () async {
     await controller.setDailyGoal(30);
-    final saida = controller.signOut();
+    final signOutFuture = controller.signOut();
     await pumpEventQueue();
-    servico.pedidos.last.completeError(const SemUsuarioException());
-    await saida;
+    service.requests.last.completeError(const UnauthenticatedUserException());
+    await signOutFuture;
     expect(controller.isSignedOut, isTrue);
     expect(controller.profile, isNull);
     expect(controller.dailyGoalMinutes, 15);
     controller.dispose();
   });
 
-  test('depois do dispose não escuta nem notifica', () async {
+  test('after dispose, ignores signals and notifications', () async {
     controller.load();
     controller.dispose();
     progressSignal.value++;
-    servico.pedidos.single.complete(ProgressMock.perfil());
+    service.requests.single.complete(ProgressMock.buildProfile());
     await pumpEventQueue();
-    expect(servico.pedidos, hasLength(1));
+    expect(service.requests, hasLength(1));
   });
 }

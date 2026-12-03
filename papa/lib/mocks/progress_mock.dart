@@ -4,69 +4,71 @@ import '../models/progress_summary.dart';
 import '../models/trail.dart';
 import '../services/progress_calculator.dart';
 
-/// Situações de exemplo, para ver as trilhas em cada estado sem login.
-enum CenarioMock {
-  /// O aluno de exemplo de sempre (Primeiros Passos em 5 de 6).
-  padrao,
+/// Sample scenarios for previewing trails and progress screens without login.
+enum MockScenario {
+  /// Default sample student (First Steps at 5 of 6).
+  standard,
 
-  /// Nenhuma tentativa ainda.
-  alunoNovo,
+  /// No attempts recorded yet.
+  newStudent,
 
-  /// Primeiros Passos pela metade: 3 concluídos e 1 em andamento.
-  meioPrimeirosPassos,
+  /// First Steps halfway through: 3 completed and 1 in progress.
+  halfFirstSteps,
 
-  /// Só Primeiros Passos concluída: as outras trilhas acabaram de abrir.
-  primeirosPassosConcluida,
+  /// Only First Steps completed: remaining trails have just unlocked.
+  firstStepsCompleted,
 
-  /// Todos os problemas concluídos.
-  tudoConcluido,
+  /// All problems completed.
+  allCompleted,
 }
 
-/// Dados de exemplo para montar e animar as telas sem login nem internet.
+/// Deterministic mock data for building and animating screens without network.
 ///
-/// São linhas cruas passadas pelo [ProgressCalculator], então os números são
-/// coerentes entre si. Sempre os mesmos, com datas relativas a hoje.
+/// Raw rows are processed through [ProgressCalculator] so all metrics remain
+/// internally consistent with dates relative to today.
 abstract final class ProgressMock {
-  /// Perfil completo de um aluno de exemplo.
-  static ProfileData perfil({
-    DateTime? agora,
-    CenarioMock cenario = CenarioMock.padrao,
+  /// Full profile for a sample student.
+  static ProfileData buildProfile({
+    DateTime? now,
+    MockScenario scenario = MockScenario.standard,
   }) {
-    final hoje = agora ?? DateTime.now();
-    return ProgressCalculator.perfil(
-      problemas: _linhas(hoje, cenario),
-      agora: hoje,
-      linhaUsuario: {
+    final today = now ?? DateTime.now();
+    return ProgressCalculator.buildProfile(
+      problems: _buildRows(today, scenario),
+      now: today,
+      userRow: {
         'name': 'Ana Exemplo',
         'username': 'ana.exemplo',
-        'created_at': _texto(DateTime(hoje.year, hoje.month, hoje.day - 120)),
+        'created_at': _toIso(
+          DateTime(today.year, today.month, today.day - 120),
+        ),
       },
       email: 'ana@exemplo.com',
-      metadados: {'daily_goal_minutes': 20},
+      metadata: {'daily_goal_minutes': 20},
     );
   }
 
-  /// Só o resumo do progresso.
-  static ProgressSummary resumo({
-    DateTime? agora,
-    CenarioMock cenario = CenarioMock.padrao,
-  }) => perfil(agora: agora, cenario: cenario).summary;
+  /// Progress summary only.
+  static ProgressSummary buildSummary({
+    DateTime? now,
+    MockScenario scenario = MockScenario.standard,
+  }) => buildProfile(now: now, scenario: scenario).summary;
 
-  /// Detalhe de um dos problemas de exemplo (ids 1 a 18).
-  static ProblemProgressDetail detalhe(
+  /// Detail metrics for one of the sample problems (IDs 1..18).
+  static ProblemProgressDetail buildDetail(
     int problemId, {
-    DateTime? agora,
-    CenarioMock cenario = CenarioMock.padrao,
+    DateTime? now,
+    MockScenario scenario = MockScenario.standard,
   }) {
-    final linhas = _linhas(agora ?? DateTime.now(), cenario);
-    return ProgressCalculator.detalhe(
-      linhas.firstWhere((linha) => linha['id'] == problemId),
+    final rows = _buildRows(now ?? DateTime.now(), scenario);
+    return ProgressCalculator.buildDetail(
+      rows.firstWhere((row) => row['id'] == problemId),
     );
   }
 
-  // Título, tópico, dificuldade e erros na melhor tentativa
-  // (null = não iniciado, 0 = dominado, 1 = bom, 2 = praticar mais)
-  static const _problemas = [
+  // Title, topic, difficulty, and mistakes on best attempt
+  // (null = not started, 0 = mastered, 1 = good, 2 = practice)
+  static const _problems = [
     ('Pintura de Cerca', 'ad_hoc', 'easy', 0),
     ('Misturando Leite', 'simulation', 'easy', 0),
     ('Jogo das Conchas', 'simulation', 'easy', 1),
@@ -87,9 +89,9 @@ abstract final class ProgressMock {
     ('Fogos de São João', 'simulation', 'medium', null),
   ];
 
-  // Tentativas por dia, do mais antigo até hoje: uma linha por semana.
-  // Termina com 6 dias seguidos; a melhor sequência tem 9.
-  static const _tentativasPorDia =
+  // Attempts per day from oldest to today (one row per week).
+  // Ends with 6 consecutive days; longest streak is 9.
+  static const _attemptsPerDay =
       '0010010'
       '1002000'
       '0100310'
@@ -107,120 +109,126 @@ abstract final class ProgressMock {
       '1005020'
       '0121352';
 
-  /// Erros na melhor tentativa do problema [id] no [cenario] (null = não
-  /// iniciado; 0 ou 1 = concluído; 2 = em andamento).
-  static int? _erros(int id, CenarioMock cenario) {
-    final padrao = _problemas[id - 1].$4;
-    final entrada = trilhas.first.problemIds;
-    return switch (cenario) {
-      CenarioMock.padrao => padrao,
-      CenarioMock.alunoNovo => null,
-      // Os 3 primeiros concluídos, o 4º em andamento
-      CenarioMock.meioPrimeirosPassos => switch (entrada.indexOf(id)) {
+  /// Mistakes in the best attempt for problem [id] under [scenario]
+  /// (`null` = not started, `0` or `1` = completed, `2` = in progress).
+  static int? _mistakes(int id, MockScenario scenario) {
+    final defaultVal = _problems[id - 1].$4;
+    final entryIds = trails.first.problemIds;
+    return switch (scenario) {
+      MockScenario.standard => defaultVal,
+      MockScenario.newStudent => null,
+      // First 3 completed, 4th in progress
+      MockScenario.halfFirstSteps => switch (entryIds.indexOf(id)) {
         0 || 1 || 2 => 0,
         3 => 2,
         _ => null,
       },
-      CenarioMock.primeirosPassosConcluida =>
-        entrada.contains(id) ? (padrao ?? 0).clamp(0, 1) : null,
-      CenarioMock.tudoConcluido => (padrao ?? 0).clamp(0, 1),
+      MockScenario.firstStepsCompleted =>
+        entryIds.contains(id) ? (defaultVal ?? 0).clamp(0, 1) : null,
+      MockScenario.allCompleted => (defaultVal ?? 0).clamp(0, 1),
     };
   }
 
-  static List<Map<String, dynamic>> _linhas(
-    DateTime hoje, [
-    CenarioMock cenario = CenarioMock.padrao,
+  static List<Map<String, dynamic>> _buildRows(
+    DateTime today, [
+    MockScenario scenario = MockScenario.standard,
   ]) {
-    final linhas = [
-      for (final (i, p) in _problemas.indexed)
+    final rows = [
+      for (final (i, p) in _problems.indexed)
         <String, dynamic>{
           'id': i + 1,
           'title': p.$1,
           'topic': p.$2,
           'difficulty': p.$3,
           'description': 'Frase curta de exemplo sobre "${p.$1}".',
-          'questions': _perguntas(i + 1),
+          'questions': _buildQuestions(i + 1),
           'problem_progression': <Map<String, dynamic>>[],
           'problem_attempts': <Map<String, dynamic>>[],
-          'erros': _erros(i + 1, cenario),
+          'mistakes': _mistakes(i + 1, scenario),
         },
     ];
-    final iniciados = [
-      for (final linha in linhas)
-        if (linha['erros'] != null) linha,
+    final started = [
+      for (final row in rows)
+        if (row['mistakes'] != null) row,
     ];
-    if (iniciados.isEmpty) return linhas;
+    if (started.isEmpty) return rows;
 
-    // Distribui as tentativas pelos dias, revezando os problemas iniciados
-    var numero = 0;
-    for (var d = 0; d < _tentativasPorDia.length; d++) {
-      final diasAtras = _tentativasPorDia.length - 1 - d;
-      for (var i = 0; i < int.parse(_tentativasPorDia[d]); i++) {
-        // Hoje usa o horário atual, para nunca cair no futuro
-        final data = diasAtras == 0
-            ? hoje
-            : DateTime(hoje.year, hoje.month, hoje.day - diasAtras, 19, i * 9);
-        _tentar(iniciados[numero % iniciados.length], ++numero, data);
+    // Distribute attempts across days, cycling through started problems
+    var attemptSeq = 0;
+    for (var d = 0; d < _attemptsPerDay.length; d++) {
+      final daysAgo = _attemptsPerDay.length - 1 - d;
+      for (var i = 0; i < int.parse(_attemptsPerDay[d]); i++) {
+        // Today uses the current timestamp so it never falls in the future
+        final date = daysAgo == 0
+            ? today
+            : DateTime(today.year, today.month, today.day - daysAgo, 19, i * 9);
+        _appendAttempt(started[attemptSeq % started.length], ++attemptSeq, date);
       }
     }
-    return linhas;
+    return rows;
   }
 
-  static List<Map<String, dynamic>> _perguntas(int problemId) {
-    const enunciados = [
+  static List<Map<String, dynamic>> _buildQuestions(int problemId) {
+    const statements = [
       'O que o problema pede como resposta?',
       'Qual informação você precisa guardar a cada passo?',
       'Que caso especial quebra a solução mais simples?',
       'Qual estratégia resolve o problema?',
       'Quantas operações essa solução faz, no pior caso?',
     ];
-    // 4 ou 5 perguntas por problema
+    // 4 or 5 questions per problem
     return [
       for (var i = 0; i < 4 + problemId % 2; i++)
         {
           'id': problemId * 10 + i,
           'question_order': i + 1,
-          'statement': enunciados[i],
+          'statement': statements[i],
         },
     ];
   }
 
-  /// Acrescenta uma tentativa: o aluno melhora até a nota final do problema.
-  static void _tentar(Map<String, dynamic> linha, int id, DateTime data) {
-    final perguntas = linha['questions'] as List<Map<String, dynamic>>;
-    final tentativas = linha['problem_attempts'] as List<Map<String, dynamic>>;
-    final erros = linha['erros'] as int;
-    final total = perguntas.length;
+  /// Appends an attempt: the student improves toward the problem's final score.
+  static void _appendAttempt(
+    Map<String, dynamic> row,
+    int id,
+    DateTime date,
+  ) {
+    final questions = row['questions'] as List<Map<String, dynamic>>;
+    final attempts = row['problem_attempts'] as List<Map<String, dynamic>>;
+    final mistakes = row['mistakes'] as int;
+    final total = questions.length;
 
-    final numero = tentativas.length + 1;
-    final acertos = numero < total - erros ? numero : total - erros;
+    final attemptNumber = attempts.length + 1;
+    final correctCount = attemptNumber < total - mistakes
+        ? attemptNumber
+        : total - mistakes;
 
-    tentativas.add({
+    attempts.add({
       'id': id,
-      'attempt_number': numero,
-      'correct_count': acertos,
+      'attempt_number': attemptNumber,
+      'correct_count': correctCount,
       'total_questions': total,
-      'score_percentage': acertos / total * 100,
-      'time_seconds': 420 - numero * 25 + (id * 37) % 60,
-      'completed_at': _texto(data),
+      'score_percentage': correctCount / total * 100,
+      'time_seconds': 420 - attemptNumber * 25 + (id * 37) % 60,
+      'completed_at': _toIso(date),
       'question_attempts': [
-        for (final (i, p) in perguntas.indexed)
+        for (final (i, q) in questions.indexed)
           {
-            'question_id': p['id'],
-            // Varia quais perguntas são erradas em cada tentativa
-            'is_correct': (i + numero) % total < acertos,
-            'questions': {'question_order': p['question_order']},
+            'question_id': q['id'],
+            // Vary which questions are missed across attempts
+            'is_correct': (i + attemptNumber) % total < correctCount,
+            'questions': {'question_order': q['question_order']},
           },
       ],
     });
 
-    linha['problem_progression'] = [
+    row['problem_progression'] = [
       {
-        'status': erros < 2 ? 'completed' : 'in_progress',
-        'best_score': (total - erros) / total * 100,
+        'status': mistakes < 2 ? 'completed' : 'in_progress',
+        'best_score': (total - mistakes) / total * 100,
       },
     ];
   }
 
-  static String _texto(DateTime data) => data.toUtc().toIso8601String();
+  static String _toIso(DateTime date) => date.toUtc().toIso8601String();
 }

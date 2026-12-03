@@ -2,29 +2,28 @@ import 'package:flutter/material.dart';
 
 import '../models/trail.dart';
 import 'progress_style.dart';
-import 'progress_widgets.dart';
 
-/// Tons derivados da paleta do app para as trilhas: laranja como destaque e a
-/// cor de cada trilha em fundos, linhas e círculos.
+/// Color tokens and shared UI helpers for learning trails: orange for primary
+/// highlights and each trail's own color for backgrounds, paths, and badges.
 abstract final class TrailStyle {
-  /// Destaque: problema atual, botões de ação e comemorações.
+  /// Accent color for the active problem, CTA buttons, and celebrations.
   static const accent = ProgressStyle.orange;
 
-  /// Confete do Figma (conclusao_desafio): azul, laranja e verde.
+  /// Confetti palette matching the challenge completion prototype.
   static const confetti = [
     ProgressStyle.blue,
     ProgressStyle.orange,
     ProgressStyle.green,
   ];
 
-  /// Cor de [progresso] em caminho, círculos, barra, anel e cartão: o verde de
-  /// sucesso quando todos os problemas estão concluídos, senão a da trilha.
-  static Color of(TrailProgress progresso) =>
-      progresso.finished && progresso.nodes.isNotEmpty
+  /// Resolved color for [progress] along paths, rings, bars, and cards:
+  /// green when every problem is completed, otherwise the trail's base color.
+  static Color of(TrailProgress progress) =>
+      progress.finished && progress.nodes.isNotEmpty
       ? ProgressStyle.green
-      : progresso.trail.color;
+      : progress.trail.color;
 
-  /// Sombra bem suave e larga dos cartões brancos "flutuando".
+  /// Soft elevated shadow for floating white trail cards.
   static final floatingShadow = [
     BoxShadow(
       color: ProgressStyle.dark.withValues(alpha: 0.07),
@@ -33,13 +32,13 @@ abstract final class TrailStyle {
     ),
   ];
 
-  /// Fundo claro de cartão na cor [cor].
-  static Color tint(Color cor) => Color.lerp(cor, Colors.white, 0.9)!;
+  /// Light tinted card background derived from [color].
+  static Color tint(Color color) => Color.lerp(color, Colors.white, 0.9)!;
 
-  /// Versão de [cor] legível como texto pequeno sobre o branco.
-  static Color ink(Color cor) => Color.lerp(cor, ProgressStyle.dark, 0.2)!;
+  /// High-contrast ink shade of [color] suitable for small text on white.
+  static Color ink(Color color) => Color.lerp(color, ProgressStyle.dark, 0.2)!;
 
-  /// Botão cheio laranja das trilhas.
+  /// Primary orange CTA button style for trails.
   static final ctaButton = FilledButton.styleFrom(
     backgroundColor: accent,
     foregroundColor: Colors.white,
@@ -49,7 +48,7 @@ abstract final class TrailStyle {
   );
 }
 
-/// Etiqueta branca em pílula com texto colorido (as tags do Figma).
+/// White pill tag with tinted border and text.
 class TrailTag extends StatelessWidget {
   final String text;
   final Color color;
@@ -64,7 +63,7 @@ class TrailTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tinta = TrailStyle.ink(color);
+    final inkColor = TrailStyle.ink(color);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -76,7 +75,7 @@ class TrailTag extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: tinta),
+            Icon(icon, size: 13, color: inkColor),
             const SizedBox(width: 4),
           ],
           Flexible(
@@ -84,40 +83,11 @@ class TrailTag extends StatelessWidget {
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: ProgressStyle.strong(11.5, tinta),
+              style: ProgressStyle.strong(11.5, inkColor),
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Selo das funcionalidades em teste (Trilhas e Oficina).
-const betaPill = PillLabel(text: 'Beta', color: ProgressStyle.orange);
-
-/// Título [text] seguido do selo Beta.
-class BetaTitle extends StatelessWidget {
-  final String text;
-  final double size;
-
-  const BetaTitle(this.text, {super.key, this.size = 18});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            text,
-            overflow: TextOverflow.ellipsis,
-            style: ProgressStyle.title(size),
-          ),
-        ),
-        const SizedBox(width: 8),
-        betaPill,
-      ],
     );
   }
 }

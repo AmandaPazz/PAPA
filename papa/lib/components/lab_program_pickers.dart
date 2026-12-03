@@ -7,8 +7,9 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Cor de cada família de bloco: controle, variável e estrutura.
-Color corDoBloco(LabStmt s) => switch (s) {
+/// Accent color for each statement family: control flow, variables, and
+/// data structures.
+Color blockColor(LabStmt s) => switch (s) {
   ForEachStmt() ||
   ForIndexStmt() ||
   ForRangeStmt() ||
@@ -18,68 +19,72 @@ Color corDoBloco(LabStmt s) => switch (s) {
   _ => ProgressStyle.blue,
 };
 
-Future<T?> _folha<T>(
+Future<T?> _showPickerSheet<T>(
   BuildContext context,
-  String titulo,
-  Widget Function(BuildContext) corpo,
+  String title,
+  Widget Function(BuildContext) builder,
 ) => showModalBottomSheet<T>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   showDragHandle: true,
   backgroundColor: Colors.white,
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
   ),
-  builder: (context) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-    ),
-    child: SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
+  builder: (context) => SafeArea(
+    top: false,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.8,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(titulo, style: ProgressStyle.title(18)),
-          const SizedBox(height: 12),
-          corpo(context),
-        ],
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          24 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: ProgressStyle.title(18)),
+            const SizedBox(height: 12),
+            builder(context),
+          ],
+        ),
       ),
     ),
   ),
 );
 
-class _Secao extends StatelessWidget {
-  final String titulo;
-  final List<Widget> itens;
+class _PickerSection extends StatelessWidget {
+  final String title;
+  final List<Widget> items;
 
-  const _Secao(this.titulo, this.itens);
+  const _PickerSection(this.title, this.items);
 
   @override
   Widget build(BuildContext context) {
-    if (itens.isEmpty) return const SizedBox.shrink();
+    if (items.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(titulo, style: ProgressStyle.strong(12.5, ProgressStyle.muted)),
+          Text(title, style: ProgressStyle.strong(12.5, ProgressStyle.muted)),
           const SizedBox(height: 6),
-          Wrap(spacing: 8, runSpacing: 8, children: itens),
+          Wrap(spacing: 8, runSpacing: 8, children: items),
         ],
       ),
     );
   }
 }
 
-/// Paleta de comandos: devolve o tipo escolhido.
-Future<LabBlockType?> escolherBloco(BuildContext context, LabPalette paleta) =>
-    _folha(context, 'Adicionar bloco', (context) {
-      Widget opcao(LabBlockType t) => LabPillButton(
+/// Command block palette sheet: returns the selected [LabBlockType].
+Future<LabBlockType?> pickBlock(BuildContext context, LabPalette palette) =>
+    _showPickerSheet(context, 'Adicionar bloco', (context) {
+      Widget option(LabBlockType t) => LabPillButton(
         label: t.label,
         color: t.isControl
             ? TrailStyle.accent
@@ -88,155 +93,159 @@ Future<LabBlockType?> escolherBloco(BuildContext context, LabPalette paleta) =>
             : ProgressStyle.blue,
         onPressed: () => Navigator.pop(context, t),
       );
-      final tipos = paleta.blocks;
+      final types = palette.blocks;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Secao('Controle', [
-            for (final t in tipos)
-              if (t.isControl) opcao(t),
+          _PickerSection('Controle', [
+            for (final t in types)
+              if (t.isControl) option(t),
           ]),
-          _Secao('Variáveis', [
-            for (final t in tipos)
+          _PickerSection('Variáveis', [
+            for (final t in types)
               if (!t.isControl && t.index <= LabBlockType.assignMin.index)
-                opcao(t),
+                option(t),
           ]),
-          _Secao('Estruturas', [
-            for (final t in tipos)
-              if (t.index > LabBlockType.assignMin.index) opcao(t),
+          _PickerSection('Estruturas', [
+            for (final t in types)
+              if (t.index > LabBlockType.assignMin.index) option(t),
           ]),
         ],
       );
     });
 
-/// Escolhe um nome em [opcoes]; com [novaVariavel], dá para criar outro.
-Future<String?> escolherNome(
+/// Picks a name from [options]; when [variableController] is provided, allows
+/// creating a new variable.
+Future<String?> pickName(
   BuildContext context, {
-  required String titulo,
-  required List<String> opcoes,
-  LabProgramController? novaVariavel,
-}) => _folha(
+  required String title,
+  required List<String> options,
+  LabProgramController? variableController,
+}) => _showPickerSheet(
   context,
-  titulo,
+  title,
   (context) => Wrap(
     spacing: 8,
     runSpacing: 8,
     children: [
-      for (final o in opcoes)
+      for (final o in options)
         LabPillButton(label: o, onPressed: () => Navigator.pop(context, o)),
-      if (novaVariavel != null)
+      if (variableController != null)
         LabPillButton(
           label: 'Nova variável',
           icon: Icons.add_rounded,
           color: TrailStyle.accent,
           onPressed: () async {
-            final nome = await pedirNovaVariavel(context, novaVariavel);
-            if (nome == null || !context.mounted) return;
-            Navigator.pop(context, nome);
+            final name = await promptNewVariable(context, variableController);
+            if (name == null || !context.mounted) return;
+            Navigator.pop(context, name);
           },
         ),
     ],
   ),
 );
 
-/// Pede o nome de uma variável nova (validado), cria com valor 0 e devolve
-/// o nome; nulo se cancelou.
-Future<String?> pedirNovaVariavel(
+/// Prompts for a new variable name (validated), creates it initialized to 0,
+/// and returns its name (or null if canceled).
+Future<String?> promptNewVariable(
   BuildContext context,
-  LabProgramController c,
+  LabProgramController controller,
 ) async {
-  final nome = (await pedirTexto(
+  final name = (await promptText(
     context,
-    titulo: 'Nova variável',
-    dica: 'Ex.: contador',
-    validar: c.invalidName,
+    title: 'Nova variável',
+    hint: 'Ex.: contador',
+    validate: controller.invalidName,
   ))?.trim();
-  if (nome == null || nome.isEmpty) return null;
-  c.addVariable(nome);
-  return nome;
+  if (name == null || name.isEmpty) return null;
+  controller.addVariable(name);
+  return name;
 }
 
-/// Escolhe um bloco de valor. Trocar uma conta por outra do mesmo tipo
-/// mantém o que já estava nos encaixes.
-Future<LabExpr?> escolherValor(
+/// Picks a value expression block. Replacing a binary/index expression with
+/// another of the same kind preserves its existing inner slots.
+Future<LabExpr?> pickValue(
   BuildContext context,
-  LabProgramController c, {
-  LabExpr? atual,
-}) => _folha(context, 'Escolher valor', (context) {
-  final v = c.challenge.palette.values;
-  void usar(LabExpr e) => Navigator.pop(context, _manter(atual, e));
-  Widget opcao(String rotulo, LabExpr e) =>
-      LabPillButton(label: rotulo, onPressed: () => usar(e));
+  LabProgramController controller, {
+  LabExpr? current,
+}) => _showPickerSheet(context, 'Escolher valor', (context) {
+  final available = controller.challenge.palette.values;
+  void select(LabExpr e) => Navigator.pop(context, _preserveSlots(current, e));
+  Widget option(String label, LabExpr e) =>
+      LabPillButton(label: label, onPressed: () => select(e));
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      if (v.contains(LabValueType.number))
-        _Secao('Número', [
+      if (available.contains(LabValueType.number))
+        _PickerSection('Número', [
           LabPillButton(
             label: 'Digitar número',
             icon: Icons.dialpad_rounded,
             onPressed: () async {
-              final texto = await pedirTexto(
+              final text = await promptText(
                 context,
-                titulo: 'Número',
-                numero: true,
-                inicial: atual is NumExpr ? '${atual.value}' : '',
+                title: 'Número',
+                numeric: true,
+                initial: current is NumExpr ? '${current.value}' : '',
               );
-              final n = int.tryParse(texto?.trim() ?? '');
-              if (n != null) usar(NumExpr(n));
+              final n = int.tryParse(text?.trim() ?? '');
+              if (n != null) select(NumExpr(n));
             },
           ),
-          for (final n in const [0, 1]) opcao('$n', NumExpr(n)),
+          for (final n in const [0, 1]) option('$n', NumExpr(n)),
         ]),
-      if (v.contains(LabValueType.variable))
-        _Secao('Variáveis', [
-          for (final nome in c.variables) opcao(nome, VarExpr(nome)),
+      if (available.contains(LabValueType.variable))
+        _PickerSection('Variáveis', [
+          for (final name in controller.variables) option(name, VarExpr(name)),
         ]),
-      _Secao('Estruturas', [
-        for (final vec in c.vectors) ...[
-          if (v.contains(LabValueType.item))
-            opcao('$vec[?]', ItemExpr(vec, null)),
-          if (v.contains(LabValueType.vecLen))
-            opcao('tamanho de $vec', VecLenExpr(vec)),
+      _PickerSection('Estruturas', [
+        for (final vec in controller.vectors) ...[
+          if (available.contains(LabValueType.item))
+            option('$vec[?]', ItemExpr(vec, null)),
+          if (available.contains(LabValueType.vecLen))
+            option('tamanho de $vec', VecLenExpr(vec)),
         ],
-        for (final alvo in c.markTargets) ...[
-          if (v.contains(LabValueType.markedCount))
-            opcao('marcados em $alvo', MarkedCountExpr(alvo)),
-          if (v.contains(LabValueType.isMarked))
-            opcao('$alvo[?] marcado', IsMarkedExpr(alvo, null)),
+        for (final target in controller.markTargets) ...[
+          if (available.contains(LabValueType.markedCount))
+            option('marcados em $target', MarkedCountExpr(target)),
+          if (available.contains(LabValueType.isMarked))
+            option('$target[?] marcado', IsMarkedExpr(target, null)),
         ],
-        if (v.contains(LabValueType.linesCount))
-          opcao('linhas', const LinesCountExpr()),
+        if (available.contains(LabValueType.linesCount))
+          option('linhas', const LinesCountExpr()),
       ]),
-      _Secao('Contas', [
-        if (v.contains(LabValueType.textLen))
-          opcao('tamanho(?)', const TextLenExpr(null)),
-        if (v.contains(LabValueType.plus))
-          opcao('? + ?', const BinExpr('+', null, null)),
-        if (v.contains(LabValueType.minus))
-          opcao('? − ?', const BinExpr('−', null, null)),
-        if (v.contains(LabValueType.dist))
-          opcao('distância(?, ?)', const DistExpr(null, null)),
+      _PickerSection('Contas', [
+        if (available.contains(LabValueType.textLen))
+          option('tamanho(?)', const TextLenExpr(null)),
+        if (available.contains(LabValueType.plus))
+          option('? + ?', const BinExpr('+', null, null)),
+        if (available.contains(LabValueType.minus))
+          option('? − ?', const BinExpr('−', null, null)),
+        if (available.contains(LabValueType.dist))
+          option('distância(?, ?)', const DistExpr(null, null)),
       ]),
-      if (v.contains(LabValueType.compare))
-        _Secao('Comparações', [
+      if (available.contains(LabValueType.compare))
+        _PickerSection('Comparações', [
           for (final op in const ['<', '≤', '>', '≥', '=', '≠'])
-            opcao('? $op ?', CmpExpr(op, null, null)),
+            option('? $op ?', CmpExpr(op, null, null)),
         ]),
-      if (v.contains(LabValueType.logic))
-        _Secao('Lógica', [
+      if (available.contains(LabValueType.logic))
+        _PickerSection('Lógica', [
           for (final op in const ['e', 'ou'])
-            opcao('? $op ?', LogicExpr(op, null, null)),
+            option('? $op ?', LogicExpr(op, null, null)),
         ]),
     ],
   );
 });
 
-/// Mesmo tipo de conta: mantém os dois lados já preenchidos.
-LabExpr _manter(LabExpr? antes, LabExpr novo) => switch ((antes, novo)) {
-  (BinExpr(:final a, :final b), BinExpr(:final op)) => BinExpr(op, a, b),
-  (CmpExpr(:final a, :final b), CmpExpr(:final op)) => CmpExpr(op, a, b),
-  (LogicExpr(:final a, :final b), LogicExpr(:final op)) => LogicExpr(op, a, b),
-  (ItemExpr(:final index), ItemExpr(:final vector)) => ItemExpr(vector, index),
-  _ => novo,
-};
+/// Same expression family: preserves both already-filled operands.
+LabExpr _preserveSlots(LabExpr? previous, LabExpr next) =>
+    switch ((previous, next)) {
+      (BinExpr(:final a, :final b), BinExpr(:final op)) => BinExpr(op, a, b),
+      (CmpExpr(:final a, :final b), CmpExpr(:final op)) => CmpExpr(op, a, b),
+      (LogicExpr(:final a, :final b), LogicExpr(:final op)) =>
+        LogicExpr(op, a, b),
+      (ItemExpr(:final index), ItemExpr(:final vector)) =>
+        ItemExpr(vector, index),
+      _ => next,
+    };

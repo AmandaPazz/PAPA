@@ -18,7 +18,7 @@ class ProblemDetailScreen extends StatefulWidget {
 class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   late Future<Map<String, dynamic>> _problemFuture;
 
-  // Paleta de cores fiel ao protótipo do Figma
+  // Color palette matching the Figma prototype
   static const Color _primaryBlue = Color(0xFF0047FF);
   static const Color _softBlueBg = Color(0xFFEEF3FF);
   static const Color _badgeBlueBg = Color(0xFFE5EDFF);
@@ -29,7 +29,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   static const Color _textSubtle = Color(0xFF64748B);
   static const Color _borderLight = Color(0xFFE2E8F0);
 
-  // Cores de dificuldade (easy -> verde, medium -> amarelo, hard -> vermelho)
+  // Difficulty colors (easy -> green, medium -> yellow, hard -> red)
   static const Color _easyGreen = Color(0xFF16A34A);
   static const Color _mediumYellow = Color(0xFFEAB308);
   static const Color _hardRed = Color(0xFFDC2626);
@@ -70,7 +70,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
     });
   }
 
-  // Formata o tópico vindo do banco para exibição amigável
+  // Maps raw database topic keys to localized display labels
   String _formatTopic(String? rawTopic) {
     if (rawTopic == null || rawTopic.trim().isEmpty) {
       return 'Lógica Geral';
@@ -90,7 +90,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
     return topicMap[key] ?? rawTopic;
   }
 
-  // Rótulo fixo "Bronze"; a dificuldade é representada pelas barras e cores
+  // Fixed "Bronze" label; difficulty is conveyed by signal bars and color
   String _formatDifficultyLabel(String? difficulty) {
     return 'Bronze';
   }
@@ -121,7 +121,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
     }
   }
 
-  // Extrai os passos numerados da coluna 'logic' do banco
+  // Extracts numbered steps from the database `logic` column
   List<String> _parseLogicSteps(String? rawLogic) {
     if (rawLogic == null || rawLogic.trim().isEmpty) {
       return const [
@@ -130,7 +130,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
       ];
     }
 
-    // Trata tanto quebras de linha reais quanto '\n' literal salvo no seed.sql
+    // Handle both real newlines and literal '\n' sequences from seed.sql
     final normalized = rawLogic.replaceAll(r'\n', '\n');
     final lines = normalized
         .split('\n')
@@ -139,7 +139,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
         .toList();
 
     return lines.map((line) {
-      // Remove prefixos como "1. ", "2) ", "- "
+      // Strip prefixes such as "1. ", "2) ", or "- "
       return line.replaceFirst(RegExp(r'^(\d+[\.\)\-]\s*|\-\s*)'), '');
     }).toList();
   }
@@ -149,26 +149,31 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: FutureBuilder<Map<String, dynamic>>(
-          future: _problemFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return _buildLoadingState();
-            }
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: _problemFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return _buildLoadingState();
+                }
 
-            if (snapshot.hasError || !snapshot.hasData) {
-              return _buildErrorState(context);
-            }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return _buildErrorState(context);
+                }
 
-            return _buildNormalState(context, snapshot.data!);
-          },
+                return _buildNormalState(context, snapshot.data!);
+              },
+            ),
+          ),
         ),
       ),
     );
   }
 
   // ===========================================================================
-  // A. ESTADO NORMAL (detalhes_problema_normal)
+  // A. NORMAL STATE (detalhes_problema_normal)
   // ===========================================================================
   Widget _buildNormalState(BuildContext context, Map<String, dynamic> problem) {
     final int id = (problem['id'] as num?)?.toInt() ?? widget.problemId;
@@ -206,7 +211,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 2. Badges Superiores (Tópico e Nível/Dificuldade)
+                // 2. Top badges (Topic and Difficulty)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -264,7 +269,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // 3. Cabeçalho do Problema (Título numerado + Metadados)
+                // 3. Problem header (Numbered title + metadata)
                 Text(
                   '$id. $title',
                   style: GoogleFonts.poppins(
@@ -286,7 +291,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                 ),
                 const SizedBox(height: 18),
 
-                // 4. Card de Resumo ("RESUMO DO PROBLEMA")
+                // 4. Summary card ("RESUMO DO PROBLEMA")
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
@@ -322,7 +327,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // 5. Seção de Raciocínio ("Como pensar na lógica")
+                // 5. Reasoning section ("Como pensar na lógica")
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
@@ -334,7 +339,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Subcard ilustrativo com robô e dica inicial
+                      // Illustrative subcard with robot mascot and initial tip
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(
@@ -384,7 +389,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                       ),
                       const SizedBox(height: 18),
 
-                      // Passos sequenciais numerados em círculos azuis
+                      // Sequential numbered steps in blue circles
                       ...List.generate(steps.length, (index) {
                         final stepText = steps[index];
                         return Padding(
@@ -403,12 +408,18 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                                   color: _primaryBlue,
                                   shape: BoxShape.circle,
                                 ),
-                                child: Text(
-                                  '${index + 1}',
-                                  style: GoogleFonts.poppins(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${index + 1}',
+                                      style: GoogleFonts.poppins(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -437,7 +448,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
           ),
         ),
 
-        // 6. Botão Inferior Fixo ("Iniciar quiz")
+        // 6. Fixed bottom CTA button ("Iniciar quiz")
         Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
@@ -481,12 +492,12 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   }
 
   // ===========================================================================
-  // B. ESTADO DE CARREGAMENTO (detalhes_problema_loading)
+  // B. LOADING STATE (detalhes_problema_loading)
   // ===========================================================================
   Widget _buildLoadingState() {
     return Column(
       children: [
-        // Skeleton do cabeçalho (AppBar)
+        // AppBar skeleton
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
           child: Row(
@@ -504,7 +515,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Skeleton das badges
+                // Badges skeleton
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -514,13 +525,13 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Skeleton do título e subtítulo
+                // Title and subtitle skeleton
                 _buildSkeletonBox(width: 220, height: 24, radius: 8),
                 const SizedBox(height: 8),
                 _buildSkeletonBox(width: 160, height: 14, radius: 7),
                 const SizedBox(height: 18),
 
-                // Card central com ilustração do robô e "Preparando o raciocínio..."
+                // Central card with robot illustration and loading copy
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
@@ -554,7 +565,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Skeleton da seção de lógica abaixo
+                // Logic steps skeleton below
                 _buildSkeletonBox(
                   width: double.infinity,
                   height: 310,
@@ -565,7 +576,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
           ),
         ),
 
-        // Skeleton do botão fixo inferior
+        // Bottom fixed button skeleton
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
           child: _buildSkeletonBox(
@@ -594,7 +605,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   }
 
   // ===========================================================================
-  // C. ESTADO DE ERRO (detalhes_problema_erro)
+  // C. ERROR STATE (detalhes_problema_erro)
   // ===========================================================================
   Widget _buildErrorState(BuildContext context) {
     const double contentMaxWidth = 250.0;
@@ -649,24 +660,33 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 26),
-                    SizedBox(
-                      width: contentMaxWidth,
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: _retryFetch,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _primaryBlue,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: contentMaxWidth,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: _retryFetch,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _primaryBlue,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            minimumSize: const Size.fromHeight(52),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          'Tentar novamente',
-                          style: GoogleFonts.poppins(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                          child: Text(
+                            'Tentar novamente',
+                            style: GoogleFonts.poppins(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
@@ -682,7 +702,7 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
   }
 
   // ===========================================================================
-  // BARRA SUPERIOR (AppBar Customizada fiel ao Figma)
+  // TOP APP BAR (Custom AppBar matching Figma)
   // ===========================================================================
   Widget _buildTopBar(BuildContext context) {
     return Padding(
@@ -707,12 +727,16 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            'Detalhes do problema',
-            style: GoogleFonts.poppins(
-              color: _textDark,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
+          Expanded(
+            child: Text(
+              'Detalhes do problema',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(
+                color: _textDark,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -722,11 +746,11 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
 }
 
 // =============================================================================
-// COMPONENTES AUXILIARES DE UI E ILUSTRAÇÕES VETORIAIS
+// UI HELPER WIDGETS & VECTOR ILLUSTRATIONS
 // =============================================================================
 
-/// Ícone de barras de sinal (nível de dificuldade) do badge "Bronze"
-/// Muda de cor conforme a dificuldade: verde (easy), amarelo (medium), vermelho (hard)
+/// Signal-bars icon representing difficulty inside the "Bronze" badge.
+/// Color adapts by difficulty: green (easy), yellow (medium), red (hard).
 class _SignalBarsIcon extends StatelessWidget {
   final int activeBars; // 1 a 3
   final Color activeColor;
@@ -784,7 +808,7 @@ class _SignalBarsIcon extends StatelessWidget {
 
 enum _RobotMood { happyFullBody, thinkingHead, sadHead }
 
-/// Ilustração vetorial do mascote robô do PAPA fiel aos 3 estados do Figma
+/// Vector illustration of the PAPA robot mascot matching all 3 Figma states
 class _RobotIllustration extends StatefulWidget {
   final _RobotMood mood;
   final double width;
@@ -836,27 +860,27 @@ class _RobotIllustrationState extends State<_RobotIllustration>
     super.dispose();
   }
 
-  // Calcula a abertura vertical dos olhos: 2 piscadas rápidas + intervalo aberto
+  // Computes vertical eye openness: 2 quick blinks followed by an open interval
   double _computeEyeOpenFactor(double t) {
-    // 1ª piscada rápida: t em [0.04, 0.12]
+    // 1st quick blink: t in [0.04, 0.12]
     if (t >= 0.04 && t <= 0.12) {
       final local = (t - 0.04) / 0.08; // 0 -> 1
       final closeAmount = 1.0 - (2.0 * local - 1.0).abs(); // 0 -> 1 -> 0
       return 1.0 - 0.88 * closeAmount;
     }
-    // 2ª piscada rápida: t em [0.16, 0.24]
+    // 2nd quick blink: t in [0.16, 0.24]
     if (t >= 0.16 && t <= 0.24) {
       final local = (t - 0.16) / 0.08; // 0 -> 1
       final closeAmount = 1.0 - (2.0 * local - 1.0).abs(); // 0 -> 1 -> 0
       return 1.0 - 0.88 * closeAmount;
     }
-    // Intervalo com os olhos abertos no restante do ciclo
+    // Open eyes interval for the rest of the cycle
     return 1.0;
   }
 
-  // Calcula o piscar da bolinha da antena entre laranja (0.0) e branco (1.0)
+  // Computes antenna tip blink between orange (0.0) and white (1.0)
   double _computeAntennaBlinkFactor(double t) {
-    // Pisca 3 vezes por ciclo de 2.4s (a cada 800ms alterna entre laranja e branco)
+    // Blinks 3 times per 2.4s cycle (alternates between orange and white every 800ms)
     final cycle = (t * 3.0) % 1.0;
     return 1.0 - (2.0 * cycle - 1.0).abs();
   }
@@ -885,15 +909,15 @@ class _RobotIllustrationState extends State<_RobotIllustration>
 
         if (widget.mood == _RobotMood.happyFullBody) {
           if (elapsedSec < 3.0) {
-            // Primeiros 3s: balança o braço levantado apontando para a lógica
+            // First 3s: waves raised pointing arm toward the logic section
             fullBodyThinkTransition = 0.0;
             fullBodyArmWave = math.sin(elapsedSec * math.pi * 3.0);
           } else if (elapsedSec < 3.5) {
-            // Transição suave (0.5s) inclinando a cabeça e levando a mão à cabeça
+            // Smooth 0.5s transition tilting head and raising hand to head
             final raw = ((elapsedSec - 3.0) / 0.5).clamp(0.0, 1.0);
             fullBodyThinkTransition = Curves.easeInOut.transform(raw);
           } else {
-            // A partir daí fica pensando em loop contínuo
+            // Continuous thinking loop thereafter
             fullBodyThinkTransition = 1.0;
             final thinkSec = elapsedSec - 3.5;
             fullBodyHeadScratch = math.sin(thinkSec * math.pi * 4.5);
@@ -971,10 +995,10 @@ class _RobotPainter extends CustomPainter {
     final double h = size.height;
 
     if (mood == _RobotMood.happyFullBody) {
-      // Versão de corpo inteiro ("Como pensar na lógica")
+      // Full-body variant ("Como pensar na lógica")
       final double cx = w * 0.43;
 
-      // 0. Bolinhas de pensamento subindo na diagonal após entrar no estado pensativo
+      // 0. Thought bubbles rising diagonally after entering the thinking pose
       if (fullBodyThinkTransition > 0.6) {
         final double bubbleVisibility = ((fullBodyThinkTransition - 0.6) / 0.4)
             .clamp(0.0, 1.0);
@@ -1003,14 +1027,14 @@ class _RobotPainter extends CustomPainter {
         }
       }
 
-      // Grupo da cabeça (inclina levemente para a direita ao pensar)
+      // Head group (tilts slightly right while thinking)
       canvas.save();
       final Offset headPivot = Offset(cx, h * 0.42);
       canvas.translate(headPivot.dx, headPivot.dy);
       canvas.rotate(0.14 * fullBodyThinkTransition);
       canvas.translate(-headPivot.dx, -headPivot.dy);
 
-      // 1. Haste da antena e bolinha laranja no topo
+      // 1. Antenna stem and orange tip at the top
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromCenter(
@@ -1024,7 +1048,7 @@ class _RobotPainter extends CustomPainter {
       );
       canvas.drawCircle(Offset(cx, h * 0.09), w * 0.044, orangePaint);
 
-      // 2. Cabeça azul arredondada
+      // 2. Rounded blue head
       final RRect headRect = RRect.fromRectAndRadius(
         Rect.fromCenter(
           center: Offset(cx, h * 0.315),
@@ -1035,7 +1059,7 @@ class _RobotPainter extends CustomPainter {
       );
       canvas.drawRRect(headRect, bluePaint);
 
-      // 3. Visor escuro da cabeça
+      // 3. Dark visor on the head
       final RRect visorRect = RRect.fromRectAndRadius(
         Rect.fromCenter(
           center: Offset(cx, h * 0.30),
@@ -1046,7 +1070,7 @@ class _RobotPainter extends CustomPainter {
       );
       canvas.drawRRect(visorRect, darkPaint);
 
-      // 4. Olhos claros (piscando) e boca (sorriso -> expressão séria ao pensar)
+      // 4. Light eyes (blinking) and mouth (smile -> neutral expression while thinking)
       final double eyeDiameter = w * 0.066;
       final double eyeHeight = (eyeDiameter * eyeOpenFactor).clamp(
         h * 0.012,
@@ -1092,7 +1116,7 @@ class _RobotPainter extends CustomPainter {
 
       canvas.restore();
 
-      // 5. Braços azuis (desenhados antes do tronco para o ombro ficar atrás do corpo)
+      // 5. Blue arms (drawn behind the torso so shoulders connect cleanly)
       final Paint armStrokePaint = Paint()
         ..color = robotBlue
         ..strokeWidth = w * 0.074
@@ -1152,7 +1176,7 @@ class _RobotPainter extends CustomPainter {
 
       canvas.drawCircle(rightHandCenter, w * 0.052, bluePaint);
 
-      // 6. Perninhas azuis inferiores
+      // 6. Lower blue legs
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromCenter(
@@ -1176,7 +1200,7 @@ class _RobotPainter extends CustomPainter {
         bluePaint,
       );
 
-      // 7. Tronco escuro arredondado com círculo laranja central
+      // 7. Rounded dark torso with central orange core
       final RRect torsoRect = RRect.fromRectAndRadius(
         Rect.fromCenter(
           center: Offset(cx, h * 0.675),
@@ -1192,15 +1216,15 @@ class _RobotPainter extends CustomPainter {
     }
 
     // =========================================================================
-    // Versão Cabeça Grande (Loading - Imagem 2 | Erro - Imagem 3)
-    // Na tela de loading (h = 74), a cabeça azul fica com ~46.2 de altura
+    // Large Head Variant (Loading - State 2 | Error - State 3)
+    // On the loading screen (h = 74), the blue head is ~46.2px tall
     // =========================================================================
     final double cx = mood == _RobotMood.thinkingHead ? w * 0.48 : w * 0.50;
     final double headCenterY = h * 0.625;
     final double headWidth = w * 0.68;
-    final double headHeight = h * 0.625; // 74 * 0.625 = 46.25px no Loading
+    final double headHeight = h * 0.625; // 74 * 0.625 = 46.25px in Loading
 
-    // 1. Haste da antena
+    // 1. Antenna stem
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -1213,13 +1237,13 @@ class _RobotPainter extends CustomPainter {
       darkPaint,
     );
 
-    // 2. Bolinha da antena (pisca de laranja para branco na tela de erro)
+    // 2. Antenna tip (blinks between orange and white on the error screen)
     final Paint antennaPaint = Paint()
       ..color = Color.lerp(accentOrange, Colors.white, antennaWhiteFactor)!
       ..style = PaintingStyle.fill;
     canvas.drawCircle(Offset(cx, h * 0.135), w * 0.062, antennaPaint);
 
-    // 3. Bolinhas de pensamento subindo na diagonal e aumentando até sumir (Loading)
+    // 3. Thought bubbles rising diagonally and growing before fading out (Loading)
     if (mood == _RobotMood.thinkingHead) {
       final Offset startPos = Offset(cx + w * 0.255, h * 0.28);
       final Offset endPos = Offset(cx + w * 0.365, h * 0.17);
@@ -1229,7 +1253,7 @@ class _RobotPainter extends CustomPainter {
         final double phase = (thinkingProgress + i * 0.5) % 1.0;
         final Offset center = Offset.lerp(startPos, endPos, phase)!;
 
-        // Cresce progressivamente até 85% do trajeto e depois some no topo
+        // Grows progressively up to 85% of the path, then fades out at the top
         final double growth = (phase / 0.85).clamp(0.0, 1.0);
         final double fadeOut = phase <= 0.85
             ? 1.0
@@ -1245,7 +1269,7 @@ class _RobotPainter extends CustomPainter {
       }
     }
 
-    // 4. Orelhas laterais escuras em formato pílula
+    // 4. Pill-shaped dark side ears
     final double earOffsetX = (headWidth * 0.5) + (w * 0.046);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -1270,7 +1294,7 @@ class _RobotPainter extends CustomPainter {
       darkPaint,
     );
 
-    // 5. Cabeça azul arredondada com altura maior
+    // 5. Taller rounded blue head
     final RRect headRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(cx, headCenterY),
@@ -1281,7 +1305,7 @@ class _RobotPainter extends CustomPainter {
     );
     canvas.drawRRect(headRect, bluePaint);
 
-    // 6. Visor interno escuro posicionado na metade superior/central da cabeça
+    // 6. Dark inner visor positioned in the upper/center half of the head
     final double visorCenterY = h * 0.555;
     final RRect visorRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
@@ -1293,7 +1317,7 @@ class _RobotPainter extends CustomPainter {
     );
     canvas.drawRRect(visorRect, darkPaint);
 
-    // 7. Olhos brancos (com suporte à animação de piscar na tela de erro)
+    // 7. White eyes (with blinking animation on the error screen)
     final double eyeY = h * 0.52;
     final double eyeDiameter = w * 0.096;
     final double eyeHeight = (eyeDiameter * eyeOpenFactor).clamp(
@@ -1323,7 +1347,7 @@ class _RobotPainter extends CustomPainter {
       whitePaint,
     );
 
-    // 8. Boca conforme o estado (Branca reta no Loading / Laranja ondulada no Erro)
+    // 8. State-dependent mouth (flat white on Loading / wavy orange on Error)
     if (mood == _RobotMood.thinkingHead) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(

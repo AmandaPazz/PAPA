@@ -6,15 +6,15 @@ import 'lab_widgets.dart';
 import 'progress_style.dart';
 import 'trail_style.dart';
 
-/// Cor e ícone de cada veredito.
-(Color, IconData) visualDoVeredito(LabVerdictKind k) => switch (k) {
+/// Accent color and icon for each judge verdict kind.
+(Color, IconData) verdictAppearance(LabVerdictKind k) => switch (k) {
   LabVerdictKind.accepted => (ProgressStyle.green, Icons.check_circle_rounded),
   LabVerdictKind.wrongAnswer => (TrailStyle.accent, Icons.cancel_rounded),
   LabVerdictKind.timeLimit => (ProgressStyle.red, Icons.timer_off_rounded),
   LabVerdictKind.runtimeError => (ProgressStyle.red, Icons.error_rounded),
 };
 
-/// Resultado de "Analisar meu algoritmo", como num juiz de programação.
+/// Judge verdict card shown after "Analisar meu algoritmo".
 class LabVerdictCard extends StatelessWidget {
   final LabVerdict verdict;
   final LabChallenge challenge;
@@ -28,45 +28,45 @@ class LabVerdictCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = verdict;
-    final (cor, icone) = visualDoVeredito(v.kind);
+    final (color, icon) = verdictAppearance(v.kind);
     return Semantics(
       container: true,
       liveRegion: true,
       child: LabCard(
-        borderColor: cor,
+        borderColor: color,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Icon(icone, color: cor, size: 28),
+                Icon(icon, color: color, size: 28),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     v.kind.label,
-                    style: ProgressStyle.title(18, cor),
+                    style: ProgressStyle.title(18, color),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
             ...switch (v.kind) {
-              LabVerdictKind.accepted => _aceito(v),
+              LabVerdictKind.accepted => _buildAccepted(v),
               LabVerdictKind.wrongAnswer => [
-                _Linha('Menor caso que falhou (n = ${v.n})', v.input!),
-                _Linha('Esperado', v.expected!),
-                _Linha('Seu algoritmo deu', v.obtained!),
+                _DetailRow('Menor caso que falhou (n = ${v.n})', v.input!),
+                _DetailRow('Esperado', v.expected!),
+                _DetailRow('Seu algoritmo deu', v.obtained!),
               ],
               LabVerdictKind.timeLimit => [
-                _Linha('No caso com n = ${v.n}', v.input!),
+                _DetailRow('No caso com n = ${v.n}', v.input!),
                 Text(
                   v.message!,
                   style: ProgressStyle.text(13, ProgressStyle.dark),
                 ),
               ],
               LabVerdictKind.runtimeError => [
-                _Linha('No caso com n = ${v.n}', v.input!),
-                _Linha('O que aconteceu', v.message!),
+                _DetailRow('No caso com n = ${v.n}', v.input!),
+                _DetailRow('O que aconteceu', v.message!),
                 Text(
                   'O bloco com o problema está marcado em vermelho.',
                   style: ProgressStyle.text(12.5),
@@ -79,9 +79,9 @@ class LabVerdictCard extends StatelessWidget {
     );
   }
 
-  List<Widget> _aceito(LabVerdict v) {
-    final seu = v.exponent!;
-    final otimo = v.optimalExponent;
+  List<Widget> _buildAccepted(LabVerdict v) {
+    final studentExp = v.exponent!;
+    final optimalExp = v.optimalExponent;
     return [
       Text(
         'Passou no exemplo e em todos os casos escondidos.',
@@ -93,11 +93,11 @@ class LabVerdictCard extends StatelessWidget {
         runSpacing: 6,
         children: [
           TrailTag(
-            text: 'Seu algoritmo: ${bigO(seu)}',
+            text: 'Seu algoritmo: ${bigO(studentExp)}',
             color: LabChartColors.student,
           ),
           TrailTag(
-            text: 'Solução ótima: ${bigO(otimo)}',
+            text: 'Solução ótima: ${bigO(optimalExp)}',
             color: LabChartColors.optimal,
           ),
         ],
@@ -105,23 +105,23 @@ class LabVerdictCard extends StatelessWidget {
       const SizedBox(height: 12),
       LabComplexityChart(optimal: v.optimalPoints, student: v.points),
       const SizedBox(height: 12),
-      _Nota(
-        titulo: v.optimal ? 'Igual à solução ótima!' : 'Dá para fazer melhor',
-        texto: v.optimal
-            ? explicarBigO(seu)
-            : '${explicarBigO(seu)} '
+      _NoteBox(
+        title: v.optimal ? 'Igual à solução ótima!' : 'Dá para fazer melhor',
+        text: v.optimal
+            ? explainBigO(studentExp)
+            : '${explainBigO(studentExp)} '
                   '${challenge.slowerHint}',
-        cor: v.optimal ? ProgressStyle.green : TrailStyle.accent,
+        color: v.optimal ? ProgressStyle.green : TrailStyle.accent,
       ),
     ];
   }
 }
 
-class _Linha extends StatelessWidget {
-  final String titulo;
-  final String texto;
+class _DetailRow extends StatelessWidget {
+  final String title;
+  final String text;
 
-  const _Linha(this.titulo, this.texto);
+  const _DetailRow(this.title, this.text);
 
   @override
   Widget build(BuildContext context) {
@@ -130,37 +130,41 @@ class _Linha extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(titulo, style: ProgressStyle.strong(12, ProgressStyle.muted)),
+          Text(title, style: ProgressStyle.strong(12, ProgressStyle.muted)),
           const SizedBox(height: 2),
-          Text(texto, style: ProgressStyle.text(13.5, ProgressStyle.dark)),
+          Text(text, style: ProgressStyle.text(13.5, ProgressStyle.dark)),
         ],
       ),
     );
   }
 }
 
-/// Caixa colorida com título e explicação.
-class _Nota extends StatelessWidget {
-  final String titulo;
-  final String texto;
-  final Color cor;
+/// Colored callout box with a title and explanation.
+class _NoteBox extends StatelessWidget {
+  final String title;
+  final String text;
+  final Color color;
 
-  const _Nota({required this.titulo, required this.texto, required this.cor});
+  const _NoteBox({
+    required this.title,
+    required this.text,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: TrailStyle.tint(cor),
+        color: TrailStyle.tint(color),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(titulo, style: ProgressStyle.title(14, TrailStyle.ink(cor))),
+          Text(title, style: ProgressStyle.title(14, TrailStyle.ink(color))),
           const SizedBox(height: 4),
-          Text(texto, style: ProgressStyle.text(13, ProgressStyle.dark)),
+          Text(text, style: ProgressStyle.text(13, ProgressStyle.dark)),
         ],
       ),
     );

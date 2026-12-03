@@ -1,26 +1,26 @@
 import 'progress_summary.dart';
 
-/// Dados da tela de perfil: quem é o aluno e o resumo do progresso.
+/// Profile screen data: student identity and progress summary.
 class ProfileData {
-  /// Nome para exibir; 'Visitante' se não houver nome nem e-mail.
+  /// Display name; `'Visitante'` if neither name nor email is available.
   final String displayName;
 
-  /// Nome de usuário, sem '@'; vazio se não houver.
+  /// Username without `@`; empty if unavailable.
   final String username;
 
-  /// E-mail da conta; vazio para sessão anônima.
+  /// Account email; empty for anonymous sessions.
   final String email;
 
-  /// Data local de criação da conta; nula se desconhecida.
+  /// Local account creation date; null if unknown.
   final DateTime? memberSince;
 
-  /// Uma ou duas letras maiúsculas para o avatar, ex.: 'AP'.
+  /// One or two uppercase letters for the avatar, e.g., `'AP'`.
   final String initials;
 
-  /// Meta diária de estudo, em minutos (15 se o aluno nunca escolheu).
+  /// Daily study goal in minutes (15 if never configured).
   final int dailyGoalMinutes;
 
-  /// Resumo do progresso.
+  /// Aggregated progress summary.
   final ProgressSummary summary;
 
   const ProfileData({

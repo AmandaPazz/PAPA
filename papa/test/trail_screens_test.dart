@@ -16,26 +16,27 @@ import 'package:papa/services/progress_calculator.dart';
 import 'package:papa/services/progress_signal.dart';
 import 'package:papa/services/trail_celebrations.dart';
 
-// No mock, Primeiros Passos está em 5 de 6: falta o 12 (Jokenpô Misterioso)
+// In mock data, Primeiros Passos is at 5 of 6: missing #12 (Jokenpô Misterioso).
 
-class Servico extends ProgressServiceMock {
-  ProfileData? outro;
+class MockProgressService extends ProgressServiceMock {
+  ProfileData? customProfile;
 
   @override
-  Future<ProfileData> buscarPerfil() async => outro ?? super.buscarPerfil();
+  Future<ProfileData> fetchProfile() async =>
+      customProfile ?? super.fetchProfile();
 }
 
-/// Perfil com os problemas [concluidos] terminados no dia 20 de novembro.
-ProfileData perfilCom(Set<int> concluidos) => ProgressCalculator.perfil(
-  agora: DateTime(2026, 11, 25),
-  problemas: [
+/// Profile with [completedIds] finished on November 20.
+ProfileData profileWith(Set<int> completedIds) => ProgressCalculator.buildProfile(
+  now: DateTime(2026, 11, 25),
+  problems: [
     for (var id = 1; id <= 18; id++)
       {
         'id': id,
         'title': 'Problema $id',
         'topic': 'greedy',
         'difficulty': 'easy',
-        if (concluidos.contains(id)) ...{
+        if (completedIds.contains(id)) ...{
           'problem_progression': [
             {'status': 'completed', 'best_score': 100},
           ],
@@ -52,53 +53,53 @@ ProfileData perfilCom(Set<int> concluidos) => ProgressCalculator.perfil(
 );
 
 void main() {
-  late Servico servico;
+  late MockProgressService service;
   late ProgressController controller;
 
   setUp(() {
     GoogleFonts.config.allowRuntimeFetching = false;
-    servico = Servico();
-    controller = ProgressController(service: servico);
+    service = MockProgressService();
+    controller = ProgressController(service: service);
     trailCelebrations.clear();
   });
 
   tearDown(() => controller.dispose());
 
-  Future<void> abrir(
+  Future<void> openScreen(
     WidgetTester tester,
-    Widget tela, {
-    Size tamanho = const Size(400, 800),
-    double texto = 1,
-    bool semAnimacao = false,
+    Widget screen, {
+    Size size = const Size(400, 800),
+    double textScale = 1,
+    bool disableAnimations = false,
   }) async {
-    tester.view.physicalSize = tamanho;
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(texto),
-            disableAnimations: semAnimacao,
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: disableAnimations,
           ),
           child: child!,
         ),
-        home: Scaffold(body: tela),
+        home: Scaffold(body: screen),
       ),
     );
     await tester.pump();
   }
 
-  Future<void> passar(WidgetTester tester) async {
+  Future<void> settleAnimations(WidgetTester tester) async {
     for (var i = 0; i < 25; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
 
-  Widget inicio() =>
+  Widget buildHomeCard() =>
       SingleChildScrollView(child: TrailHomeCard(controller: controller));
 
-  List<Map<String, dynamic>> linhas() => [
+  List<Map<String, dynamic>> problemRows() => [
     for (final p in controller.summary!.problems)
       {
         'id': p.problemId,
@@ -108,78 +109,81 @@ void main() {
       },
   ]..sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
 
-  Widget problemas() => TrailProblemsView(
+  Widget buildProblemsView() => TrailProblemsView(
     controller: controller,
-    problems: linhas(),
+    problems: problemRows(),
     onRefresh: () async {},
     cardBuilder: (p) => ListTile(title: Text('${p['id']}. ${p['title']}')),
   );
 
-  /// Centro horizontal do cartão da trilha [nome] na aba Problemas.
-  double centroDoCartao(WidgetTester tester, String nome) => tester
+  /// Horizontal center of the [name] trail card on the Problems tab.
+  double cardCenterX(WidgetTester tester, String name) => tester
       .getCenter(
-        find.ancestor(of: find.text(nome), matching: find.byType(TrailCard)),
+        find.ancestor(of: find.text(name), matching: find.byType(TrailCard)),
       )
       .dx;
 
-  final passoConcluida = {
-    ...trilhas.first.problemIds,
-    ...trilhas[1].problemIds,
+  final stepByStepDone = {
+    ...trails.first.problemIds,
+    ...trails[1].problemIds,
   };
 
-  group('aba Problemas centraliza a trilha em foco', () {
-    testWidgets('anima até a próxima trilha ficar no meio', (tester) async {
-      servico.outro = perfilCom(passoConcluida);
+  group('Problems tab centers the focused trail', () {
+    testWidgets('animates until the next trail is centered', (tester) async {
+      service.customProfile = profileWith(stepByStepDone);
       await controller.load();
-      await abrir(tester, problemas());
-      final nome = trilhas[2].name;
-      // Começa no início e desliza
-      expect(centroDoCartao(tester, nome), greaterThan(400));
+      await openScreen(tester, buildProblemsView());
+      final name = trails[2].name;
+      // Starts off-screen to the right and scrolls into center.
+      expect(cardCenterX(tester, name), greaterThan(400));
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.binding.transientCallbackCount, greaterThan(0));
-      await passar(tester);
-      expect(centroDoCartao(tester, nome), closeTo(200, 1));
+      await settleAnimations(tester);
+      expect(cardCenterX(tester, name), closeTo(200, 1));
     });
 
-    testWidgets('com animações reduzidas pula direto', (tester) async {
-      servico.outro = perfilCom(passoConcluida);
+    testWidgets('reduced motion jumps straight to center', (tester) async {
+      service.customProfile = profileWith(stepByStepDone);
       await controller.load();
-      await abrir(tester, problemas(), semAnimacao: true);
+      await openScreen(tester, buildProblemsView(), disableAnimations: true);
       await tester.pump();
-      expect(centroDoCartao(tester, trilhas[2].name), closeTo(200, 1));
+      expect(cardCenterX(tester, trails[2].name), closeTo(200, 1));
     });
 
-    testWidgets('aba escondida espera aparecer; muda o foco, centraliza', (
+    testWidgets('hidden tab waits until visible; updates center on focus change', (
       tester,
     ) async {
-      servico.outro = perfilCom(passoConcluida);
+      service.customProfile = profileWith(stepByStepDone);
       await controller.load();
-      final visivel = ValueNotifier(false);
-      addTearDown(visivel.dispose);
-      await abrir(
+      final visible = ValueNotifier(false);
+      addTearDown(visible.dispose);
+      await openScreen(
         tester,
         ValueListenableBuilder(
-          valueListenable: visivel,
-          builder: (_, v, filho) => TickerMode(enabled: v, child: filho!),
-          child: problemas(),
+          valueListenable: visible,
+          builder: (_, v, child) => TickerMode(enabled: v, child: child!),
+          child: buildProblemsView(),
         ),
       );
-      await passar(tester);
-      expect(centroDoCartao(tester, trilhas[2].name), greaterThan(400));
+      await settleAnimations(tester);
+      expect(cardCenterX(tester, trails[2].name), greaterThan(400));
 
-      visivel.value = true;
-      await passar(tester);
-      expect(centroDoCartao(tester, trilhas[2].name), closeTo(200, 1));
+      visible.value = true;
+      await settleAnimations(tester);
+      expect(cardCenterX(tester, trails[2].name), closeTo(200, 1));
 
-      // Terminou Testar: o foco passa para Pensar diferente
-      servico.outro = perfilCom({...passoConcluida, ...trilhas[2].problemIds});
+      // Finished Testar: focus moves to Pensar diferente.
+      service.customProfile = profileWith({
+        ...stepByStepDone,
+        ...trails[2].problemIds,
+      });
       await controller.refresh();
-      await passar(tester);
-      // É a última: a lista vai até o fim (não dá para passar do fim)
-      final linha = tester
+      await settleAnimations(tester);
+      // Last trail: list scrolls to maxScrollExtent (cannot scroll past end).
+      final position = tester
           .state<ScrollableState>(
             find.ancestor(
-              of: find.text(trilhas[3].name),
+              of: find.text(trails[3].name),
               matching: find.byWidgetPredicate(
                 (w) =>
                     w is Scrollable && w.axisDirection == AxisDirection.right,
@@ -187,21 +191,21 @@ void main() {
             ),
           )
           .position;
-      expect(linha.pixels, linha.maxScrollExtent);
+      expect(position.pixels, position.maxScrollExtent);
       expect(
-        tester.getRect(find.text(trilhas[3].name)).right,
+        tester.getRect(find.text(trails[3].name)).right,
         lessThanOrEqualTo(400),
       );
     });
   });
 
-  /// Decoração do cartão branco da trilha [nome] na aba Problemas.
-  BoxDecoration cartaoDe(WidgetTester tester, String nome) =>
+  /// BoxDecoration of the white trail card for [name] on the Problems tab.
+  BoxDecoration cardDecorationFor(WidgetTester tester, String name) =>
       tester
               .widget<DecoratedBox>(
                 find.descendant(
                   of: find.ancestor(
-                    of: find.text(nome),
+                    of: find.text(name),
                     matching: find.byType(TrailCard),
                   ),
                   matching: find.byWidgetPredicate(
@@ -215,47 +219,55 @@ void main() {
               .decoration
           as BoxDecoration;
 
-  testWidgets('aba Problemas: concluída marcada; só a trilha em foco com borda', (
+  testWidgets('Problems tab: completed tagged; only focused trail has border', (
     tester,
   ) async {
-    servico.outro = perfilCom(passoConcluida);
+    service.customProfile = profileWith(stepByStepDone);
     await controller.load();
-    await abrir(tester, problemas(), tamanho: const Size(1280, 800));
-    await passar(tester);
+    await openScreen(
+      tester,
+      buildProblemsView(),
+      size: const Size(1280, 800),
+    );
+    await settleAnimations(tester);
 
-    expect(cartaoDe(tester, trilhas[1].name).border, isNotNull); // concluída
-    expect(cartaoDe(tester, trilhas[2].name).border, isNotNull); // em foco
-    expect(cartaoDe(tester, trilhas[3].name).border, isNull);
+    expect(cardDecorationFor(tester, trails[1].name).border, isNotNull); // done
+    expect(cardDecorationFor(tester, trails[2].name).border, isNotNull); // focused
+    expect(cardDecorationFor(tester, trails[3].name).border, isNull);
 
-    final emblema = tester.widget<TrailEmblem>(
+    final emblem = tester.widget<TrailEmblem>(
       find.descendant(
         of: find.ancestor(
-          of: find.text(trilhas[1].name),
+          of: find.text(trails[1].name),
           matching: find.byType(TrailCard),
         ),
         matching: find.byType(TrailEmblem),
       ),
     );
-    expect(emblema.done, isTrue);
+    expect(emblem.done, isTrue);
     expect(find.text('Concluída'), findsNWidgets(2));
   });
 
-  testWidgets('aba Problemas: trilha fechada sem borda; a de entrada em foco', (
+  testWidgets('Problems tab: locked trail has no border; entry trail focused', (
     tester,
   ) async {
     await controller.load();
-    await abrir(tester, problemas(), tamanho: const Size(1280, 800));
-    await passar(tester);
-    expect(cartaoDe(tester, trilhas[1].name).border, isNull);
-    expect(cartaoDe(tester, trilhas.first.name).border, isNotNull);
+    await openScreen(
+      tester,
+      buildProblemsView(),
+      size: const Size(1280, 800),
+    );
+    await settleAnimations(tester);
+    expect(cardDecorationFor(tester, trails[1].name).border, isNull);
+    expect(cardDecorationFor(tester, trails.first.name).border, isNotNull);
   });
 
-  testWidgets('início: destaque de Primeiros Passos abre a trilha', (
+  testWidgets('home: Primeiros Passos highlight opens the trail', (
     tester,
   ) async {
-    // Mais largo: a fonte do teste é larga demais para o detalhe do problema
-    await abrir(tester, inicio(), tamanho: const Size(520, 800));
-    await passar(tester);
+    // Wider viewport so test font metrics fit inside problem detail.
+    await openScreen(tester, buildHomeCard(), size: const Size(520, 800));
+    await settleAnimations(tester);
     expect(find.text('Sua primeira trilha'), findsOneWidget);
     expect(find.text('Primeiros Passos'), findsOneWidget);
     expect(find.text('5 de 6 concluídos'), findsOneWidget);
@@ -263,7 +275,7 @@ void main() {
     expect(find.text('Continuar'), findsOneWidget);
 
     await tester.tap(find.text('Primeiros Passos'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.byType(TrailScreen), findsOneWidget);
     expect(
       find.bySemanticsLabel('4. Jokenpô Misterioso: Próximo'),
@@ -274,23 +286,23 @@ void main() {
       findsOneWidget,
     );
 
-    // Tocar num círculo abre o detalhe do problema de sempre
+    // Tapping a node opens the standard problem detail screen.
     await tester.tap(find.bySemanticsLabel('4. Jokenpô Misterioso: Próximo'));
-    await passar(tester);
-    final detalhe = tester.widget<ProblemDetailScreen>(
+    await settleAnimations(tester);
+    final detail = tester.widget<ProblemDetailScreen>(
       find.byType(ProblemDetailScreen),
     );
-    expect(detalhe.problemId, 12);
+    expect(detail.problemId, 12);
   });
 
-  testWidgets('nota dos concluídos só aparece com algum concluído', (
+  testWidgets('completed note only appears when at least one problem is done', (
     tester,
   ) async {
-    const nota =
+    const note =
         'Problemas que você já resolveu fora da trilha também aparecem '
         'como concluídos aqui.';
-    servico.outro = perfilCom({});
-    await abrir(
+    service.customProfile = profileWith({});
+    await openScreen(
       tester,
       TrailScreen(
         trailId: 'primeiros_passos',
@@ -298,28 +310,26 @@ void main() {
         heroTag: 'x',
       ),
     );
-    await passar(tester);
-    expect(find.text(nota), findsNothing);
+    await settleAnimations(tester);
+    expect(find.text(note), findsNothing);
 
-    servico.outro = perfilCom({2});
+    service.customProfile = profileWith({2});
     await controller.refresh();
-    await passar(tester);
-    expect(find.text(nota), findsOneWidget);
+    await settleAnimations(tester);
+    expect(find.text(note), findsOneWidget);
   });
 
-  testWidgets('início: todas concluídas aparecem com a etiqueta Concluída', (
-    tester,
-  ) async {
-    servico.outro = perfilCom({for (var i = 1; i <= 18; i++) i});
-    await abrir(tester, inicio());
-    await passar(tester);
+  testWidgets('home: all completed trails show Concluída tag', (tester) async {
+    service.customProfile = profileWith({for (var i = 1; i <= 18; i++) i});
+    await openScreen(tester, buildHomeCard());
+    await settleAnimations(tester);
     expect(find.text('Você concluiu todas as trilhas!'), findsOneWidget);
-    expect(find.text('Concluída'), findsNWidgets(trilhas.length));
+    expect(find.text('Concluída'), findsNWidgets(trails.length));
   });
 
-  testWidgets('trilha: o sinal do quiz atualiza os círculos', (tester) async {
-    servico.outro = perfilCom({2});
-    await abrir(
+  testWidgets('trail: quiz signal updates node states', (tester) async {
+    service.customProfile = profileWith({2});
+    await openScreen(
       tester,
       TrailScreen(
         trailId: 'primeiros_passos',
@@ -327,7 +337,7 @@ void main() {
         heroTag: 'x',
       ),
     );
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.bySemanticsLabel('2. Problema 13: Próximo'), findsOneWidget);
     expect(find.bySemanticsLabel('3. Problema 4: Bloqueado'), findsOneWidget);
 
@@ -336,68 +346,68 @@ void main() {
     expect(find.textContaining('Conclua o problema anterior'), findsOneWidget);
     expect(find.byType(ProblemDetailScreen), findsNothing);
 
-    servico.outro = perfilCom({2, 13});
+    service.customProfile = profileWith({2, 13});
     progressSignal.value++;
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.bySemanticsLabel('2. Problema 13: Concluído'), findsOneWidget);
     expect(find.bySemanticsLabel('3. Problema 4: Próximo'), findsOneWidget);
   });
 
-  testWidgets('início depois de concluir uma trilha: a próxima, na ordem', (
+  testWidgets('home after completing a trail: next trail in order', (
     tester,
   ) async {
-    servico.outro = perfilCom({...trilhas.first.problemIds});
-    await abrir(tester, inicio());
-    await passar(tester);
+    service.customProfile = profileWith({...trails.first.problemIds});
+    await openScreen(tester, buildHomeCard());
+    await settleAnimations(tester);
     expect(find.text('Próxima trilha'), findsOneWidget);
     expect(find.text('Passo a passo'), findsOneWidget);
     expect(find.text('Começar'), findsOneWidget);
 
-    // Concluiu Passo a passo: a próxima é Testar todas as possibilidades
-    servico.outro = perfilCom({
-      ...trilhas.first.problemIds,
-      ...trilhas[1].problemIds,
+    // Completed Passo a passo: next is Testar todas as possibilidades.
+    service.customProfile = profileWith({
+      ...trails.first.problemIds,
+      ...trails[1].problemIds,
     });
     await controller.refresh();
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Próxima trilha'), findsOneWidget);
-    expect(find.text(trilhas[2].name), findsOneWidget);
+    expect(find.text(trails[2].name), findsOneWidget);
 
-    servico.outro = perfilCom({...trilhas.first.problemIds, 14});
+    service.customProfile = profileWith({...trails.first.problemIds, 14});
     await controller.refresh();
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Continue sua trilha'), findsOneWidget);
     expect(find.text('Pensar diferente'), findsOneWidget);
     expect(find.text('1 de 3 concluídos'), findsOneWidget);
     expect(find.text('Próximo: Problema 11'), findsOneWidget);
 
-    servico.outro = perfilCom({for (var i = 1; i <= 18; i++) i});
+    service.customProfile = profileWith({for (var i = 1; i <= 18; i++) i});
     await controller.refresh();
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Você concluiu todas as trilhas!'), findsOneWidget);
   });
 
-  testWidgets('problemas: trilhas fechadas, busca e filtros', (tester) async {
+  testWidgets('problems: locked trails, search, and filters', (tester) async {
     await controller.load();
-    await abrir(tester, problemas());
-    await passar(tester);
+    await openScreen(tester, buildProblemsView());
+    await settleAnimations(tester);
 
     expect(find.text('Primeiros Passos'), findsOneWidget);
     expect(find.text('Próximo: Jokenpô Misterioso'), findsOneWidget);
-    expect(find.text(dicaTrilhaFechada), findsNWidgets(3));
+    expect(find.text(lockedTrailHint), findsNWidgets(3));
     expect(find.text('18 problemas'), findsOneWidget);
 
-    // Trilha fechada não abre: o cartão balança e depois vem o aviso
-    final antes = tester.getTopLeft(find.text('Passo a passo'));
+    // Locked trail stays closed: card shakes and shows toast.
+    final before = tester.getTopLeft(find.text('Passo a passo'));
     await tester.tap(find.text('Passo a passo'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 40));
-    expect(tester.getTopLeft(find.text('Passo a passo')), isNot(antes));
+    expect(tester.getTopLeft(find.text('Passo a passo')), isNot(before));
     expect(find.byType(TrailToast), findsNothing);
     await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.getTopLeft(find.text('Passo a passo')), antes);
+    expect(tester.getTopLeft(find.text('Passo a passo')), before);
     expect(find.byType(TrailToast), findsOneWidget);
-    expect(find.text(dicaTrilhaFechada), findsNWidgets(4));
+    expect(find.text(lockedTrailHint), findsNWidgets(4));
     expect(find.byType(TrailScreen), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'jokenpo');
@@ -422,115 +432,147 @@ void main() {
     expect(find.text('Dificuldade'), findsOneWidget);
   });
 
-  testWidgets('pulso do problema atual para fora da tela e volta nela', (
+  testWidgets('problems: skill-map category chips filter and group catalog', (
     tester,
   ) async {
-    await abrir(
+    await controller.load();
+    await openScreen(tester, buildProblemsView());
+    await settleAnimations(tester);
+
+    // Category chips appear above the filter chips
+    expect(find.text('Todos'), findsOneWidget);
+    final areaChip = find.text('Análise de Casos').first;
+    await tester.ensureVisible(areaChip);
+    await tester.tap(areaChip);
+    await settleAnimations(tester);
+
+    // Filtered subset belongs strictly to techniques topics
+    expect(find.text('18 problemas'), findsNothing);
+    expect(find.textContaining('de 18 problemas'), findsOneWidget);
+
+    // Tópico filter options are scoped to selected category
+    await tester.tap(find.text('Tópico'));
+    await tester.pumpAndSettle();
+    expect(find.text('Guloso'), findsNothing);
+    await tester.tap(find.text('Todos').last);
+    await tester.pumpAndSettle();
+
+    // Tapping Todos chip restores all 18 problems
+    final allChip = find.text('Todos').first;
+    await tester.ensureVisible(allChip);
+    await tester.tap(allChip);
+    await settleAnimations(tester);
+    expect(find.text('18 problemas'), findsOneWidget);
+  });
+
+  testWidgets('current node pulse pauses off-screen and resumes on-screen', (
+    tester,
+  ) async {
+    await openScreen(
       tester,
       TrailScreen(
         trailId: 'primeiros_passos',
         controller: controller,
         heroTag: 'x',
       ),
-      tamanho: const Size(400, 420),
+      size: const Size(400, 420),
     );
-    await passar(tester);
-    final lista = find.byType(Scrollable).first;
-    // Na tela (a trilha rola até ele): pulsando
+    await settleAnimations(tester);
+    final scrollable = find.byType(Scrollable).first;
+    // On screen (trail auto-scrolls to it): pulsing.
     expect(tester.binding.transientCallbackCount, greaterThan(0));
 
-    // Rolado para o topo, longe do círculo: nada animando (senão o
-    // pumpAndSettle não termina)
-    await tester.drag(lista, const Offset(0, 3000));
+    // Scrolled to top, away from node: nothing animating.
+    await tester.drag(scrollable, const Offset(0, 3000));
     await tester.pumpAndSettle();
     expect(tester.binding.transientCallbackCount, 0);
 
-    // De volta: pulsa de novo
-    await tester.drag(lista, const Offset(0, -3000));
-    await passar(tester);
+    // Back in view: pulses again.
+    await tester.drag(scrollable, const Offset(0, -3000));
+    await settleAnimations(tester);
     expect(tester.binding.transientCallbackCount, greaterThan(0));
   });
 
-  testWidgets('animações reduzidas: a trilha não fica animando', (
+  testWidgets('reduced motion: trail leaves no running animations', (
     tester,
   ) async {
-    await abrir(
+    await openScreen(
       tester,
       TrailScreen(
         trailId: 'primeiros_passos',
         controller: controller,
         heroTag: 'x',
       ),
-      semAnimacao: true,
+      disableAnimations: true,
     );
-    await passar(tester);
+    await settleAnimations(tester);
     expect(
       find.bySemanticsLabel('4. Jokenpô Misterioso: Próximo'),
       findsOneWidget,
     );
-    // Sem pulso infinito: nada continua animando
+    // No infinite pulse: zero active animations.
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  Widget trilha() => TrailScreen(
+  Widget buildTrailScreen() => TrailScreen(
     trailId: 'primeiros_passos',
     controller: controller,
     heroTag: 'x',
   );
 
-  /// Simula um quiz por cima da trilha que salva [concluidos] e volta.
-  Future<void> quiz(WidgetTester tester, Set<int> concluidos) async {
+  /// Simulates a quiz on top of the trail that saves [completed] and pops.
+  Future<void> completeQuiz(WidgetTester tester, Set<int> completed) async {
     final nav = tester.state<NavigatorState>(find.byType(Navigator));
     nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
-    await passar(tester);
-    servico.outro = perfilCom(concluidos);
+    await settleAnimations(tester);
+    service.customProfile = profileWith(completed);
     progressSignal.value++;
-    await passar(tester);
-    // Escondida atrás do quiz, a trilha espera para comemorar
+    await settleAnimations(tester);
+    // Hidden behind quiz: trail waits to celebrate.
     expect(find.byType(ConfettiBurst, skipOffstage: false), findsNothing);
     nav.pop();
     await tester.pump();
   }
 
-  testWidgets('comemora o problema novo e, no fim, libera as trilhas', (
+  testWidgets('celebrates newly completed node and unlocks trails at end', (
     tester,
   ) async {
-    final todosPP = {...trilhas.first.problemIds};
-    servico.outro = perfilCom({2});
-    await abrir(tester, trilha());
-    await passar(tester);
+    final allFirstSteps = {...trails.first.problemIds};
+    service.customProfile = profileWith({2});
+    await openScreen(tester, buildTrailScreen());
+    await settleAnimations(tester);
     expect(find.byType(ConfettiBurst), findsNothing);
 
-    await quiz(tester, {2, 13});
+    await completeQuiz(tester, {2, 13});
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ConfettiBurst), findsOneWidget);
     expect(find.text('Novas trilhas liberadas!'), findsNothing);
-    await passar(tester);
+    await settleAnimations(tester);
 
-    await quiz(tester, todosPP);
+    await completeQuiz(tester, allFirstSteps);
     await tester.pump(const Duration(milliseconds: 300));
-    // Um confete por círculo novo (4, 12, 1 e 9) e o grande, da trilha
+    // One confetti burst per newly completed node (4, 12, 1, 9) plus cannons.
     expect(find.byType(ConfettiBurst), findsNWidgets(5));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Novas trilhas liberadas!'), findsOneWidget);
     await tester.tap(find.text('Vamos lá!'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Novas trilhas liberadas!'), findsNothing);
 
-    // Cada evento uma vez só
-    await abrir(tester, const SizedBox());
-    await abrir(tester, trilha());
-    await passar(tester);
+    // Each event plays only once.
+    await openScreen(tester, const SizedBox());
+    await openScreen(tester, buildTrailScreen());
+    await settleAnimations(tester);
     expect(find.byType(ConfettiBurst), findsNothing);
     expect(find.text('Novas trilhas liberadas!'), findsNothing);
   });
 
-  testWidgets('outra trilha concluída: robô comemorando uma vez', (
+  testWidgets('another trail completed: celebrating robot dialog once', (
     tester,
   ) async {
-    final base = {...trilhas.first.problemIds, 14, 11};
-    servico.outro = perfilCom(base);
-    await abrir(
+    final base = {...trails.first.problemIds, 14, 11};
+    service.customProfile = profileWith(base);
+    await openScreen(
       tester,
       TrailScreen(
         trailId: 'pensar_diferente',
@@ -538,101 +580,112 @@ void main() {
         heroTag: 'x',
       ),
     );
-    await passar(tester);
-    await quiz(tester, {...base, 16});
-    await passar(tester);
+    await settleAnimations(tester);
+    await completeQuiz(tester, {...base, 16});
+    await settleAnimations(tester);
     expect(find.text('Você dominou a trilha'), findsOneWidget);
     expect(find.text('Novas trilhas liberadas!'), findsNothing);
     await tester.tap(find.text('Vamos lá!'));
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Você dominou a trilha'), findsNothing);
-    // Canhões, estouros e chuva já terminaram e saíram da árvore
+    // Cannons, node bursts, and rain have all exited the tree.
     expect(find.byType(ConfettiBurst), findsNothing);
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  testWidgets('início avisa uma vez quando Primeiros Passos termina', (
+  testWidgets('home announces once when Primeiros Passos finishes', (
     tester,
   ) async {
-    final todosPP = {...trilhas.first.problemIds};
-    servico.outro = perfilCom({...todosPP}..remove(9));
-    await abrir(tester, inicio());
-    await passar(tester);
-    servico.outro = perfilCom(todosPP);
+    final allFirstSteps = {...trails.first.problemIds};
+    service.customProfile = profileWith({...allFirstSteps}..remove(9));
+    await openScreen(tester, buildHomeCard());
+    await settleAnimations(tester);
+    service.customProfile = profileWith(allFirstSteps);
     await controller.refresh();
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Novas trilhas liberadas!'), findsOneWidget);
     await tester.tap(find.text('Vamos lá!'));
     await controller.refresh();
-    await passar(tester);
+    await settleAnimations(tester);
     expect(find.text('Novas trilhas liberadas!'), findsNothing);
     expect(find.text('Próxima trilha'), findsOneWidget);
   });
 
-  testWidgets('animações reduzidas: sem confete, mas com o aviso', (
+  testWidgets('reduced motion: no confetti, still shows unlock dialog', (
     tester,
   ) async {
-    servico.outro = perfilCom({...trilhas.first.problemIds}..remove(9));
-    await abrir(tester, trilha(), semAnimacao: true);
-    await passar(tester);
-    await quiz(tester, {...trilhas.first.problemIds});
-    await passar(tester);
+    service.customProfile = profileWith({
+      ...trails.first.problemIds,
+    }..remove(9));
+    await openScreen(tester, buildTrailScreen(), disableAnimations: true);
+    await settleAnimations(tester);
+    await completeQuiz(tester, {...trails.first.problemIds});
+    await settleAnimations(tester);
     expect(find.text('Novas trilhas liberadas!'), findsOneWidget);
-    // O confete fica parado no fim (não desenha nada)
     expect(tester.binding.transientCallbackCount, 0);
   });
 
-  testWidgets('"Voltar para o início" do quiz: trilha se veio dela', (
+  testWidgets('popToTrailOrHome returns to trail if opened from one', (
     tester,
   ) async {
-    await abrir(tester, const Text('início'));
+    await openScreen(tester, const Text('início'));
     final nav = tester.state<NavigatorState>(find.byType(Navigator));
-    MaterialPageRoute<void> pagina(String texto, [String? nome]) =>
+    MaterialPageRoute<void> page(String text, [String? routeName]) =>
         MaterialPageRoute(
-          settings: RouteSettings(name: nome),
-          builder: (_) => Scaffold(body: Text(texto)),
+          settings: RouteSettings(name: routeName),
+          builder: (_) => Scaffold(body: Text(text)),
         );
 
-    // De fora de uma trilha: volta ao início, como antes
-    nav.push(pagina('detalhe'));
-    nav.push(pagina('quiz'));
-    await passar(tester);
-    nav.popUntil(voltarParaTrilhaOuInicio);
-    await passar(tester);
+    // Opened outside a trail: pops to home as before.
+    nav.push(page('detalhe'));
+    nav.push(page('quiz'));
+    await settleAnimations(tester);
+    nav.popUntil(popToTrailOrHome);
+    await settleAnimations(tester);
     expect(find.text('início'), findsOneWidget);
 
-    nav.push(pagina('trilha', TrailScreen.routeName));
-    nav.push(pagina('detalhe'));
-    nav.push(pagina('quiz'));
-    await passar(tester);
-    nav.popUntil(voltarParaTrilhaOuInicio);
-    await passar(tester);
+    nav.push(page('trilha', TrailScreen.routeName));
+    nav.push(page('detalhe'));
+    nav.push(page('quiz'));
+    await settleAnimations(tester);
+    nav.popUntil(popToTrailOrHome);
+    await settleAnimations(tester);
     expect(find.text('trilha'), findsOneWidget);
   });
 
-  // Um estouro de layout faz o teste falhar sozinho
-  for (final (tamanho, texto) in [
+  // Any layout overflow automatically fails the test.
+  for (final (size, textScale) in [
     (const Size(320, 568), 1.0),
     (const Size(320, 568), 2.0),
     (const Size(1280, 800), 1.0),
   ]) {
-    testWidgets('trilhas sem estouro em $tamanho com texto ${texto}x', (
+    testWidgets('trails have no overflow at $size with text ${textScale}x', (
       tester,
     ) async {
       await controller.load();
-      for (final tela in [
-        inicio(),
-        problemas(),
-        for (final t in trilhas)
+      for (final screen in [
+        buildHomeCard(),
+        buildProblemsView(),
+        for (final t in trails)
           TrailScreen(trailId: t.id, controller: controller, heroTag: t.id),
       ]) {
-        await abrir(tester, tela, tamanho: tamanho, texto: texto);
-        await passar(tester);
+        await openScreen(
+          tester,
+          screen,
+          size: size,
+          textScale: textScale,
+        );
+        await settleAnimations(tester);
       }
-      servico.outro = perfilCom({...trilhas.first.problemIds});
+      service.customProfile = profileWith({...trails.first.problemIds});
       await controller.refresh();
-      await abrir(tester, inicio(), tamanho: tamanho, texto: texto);
-      await passar(tester);
+      await openScreen(
+        tester,
+        buildHomeCard(),
+        size: size,
+        textScale: textScale,
+      );
+      await settleAnimations(tester);
     });
   }
 }

@@ -3,13 +3,14 @@ import 'package:papa/components/trail_problems_view.dart';
 import 'package:papa/mocks/progress_mock.dart';
 import 'package:papa/models/problem_progress.dart';
 import 'package:papa/models/trail.dart';
+import 'package:papa/services/progress_calculator.dart';
 import 'package:papa/services/trail_celebrations.dart';
 
-/// Problema com status e, se tentado, a data da última tentativa (dia de nov).
-ProblemProgress p(
+/// Problem with status and, if attempted, last attempt day in Nov 2026.
+ProblemProgress makeProblem(
   int id, [
-  ProgressStatus s = ProgressStatus.notStarted,
-  int? dia,
+  ProgressStatus status = ProgressStatus.notStarted,
+  int? day,
 ]) => ProblemProgress(
   problemId: id,
   title: 'P$id',
@@ -18,58 +19,58 @@ ProblemProgress p(
   difficultyLabel: 'Fácil',
   topic: 'greedy',
   topicLabel: 'Guloso',
-  status: s,
-  bestScore: dia == null ? null : 50,
-  attempts: dia == null ? 0 : 1,
-  lastAttemptAt: dia == null ? null : DateTime(2026, 11, dia),
+  status: status,
+  bestScore: day == null ? null : 50,
+  attempts: day == null ? 0 : 1,
+  lastAttemptAt: day == null ? null : DateTime(2026, 11, day),
   lastAttemptResults: const [],
   level: ProgressLevel.none,
 );
 
-const c = ProgressStatus.completed;
-const andamento = ProgressStatus.inProgress;
+const completedStatus = ProgressStatus.completed;
+const inProgressStatus = ProgressStatus.inProgress;
 
-List<TrailNodeState> estados(TrailProgress t) =>
+List<TrailNodeState> nodeStates(TrailProgress t) =>
     t.nodes.map((n) => n.state).toList();
 
 void main() {
-  final todos = [for (var id = 1; id <= 18; id++) p(id)];
+  final allProblems = [for (var id = 1; id <= 18; id++) makeProblem(id)];
 
-  test('as trilhas usam os ids pedidos, sem repetir problema', () {
-    expect(trilhas.map((t) => t.name), [
+  test('trails use expected IDs with no duplicate problems', () {
+    expect(trails.map((t) => t.name), [
       'Primeiros Passos',
       'Passo a passo',
       'Testar todas as possibilidades',
       'Pensar diferente',
     ]);
-    expect(trilhas.first.problemIds, [2, 13, 4, 12, 1, 9]);
-    final ids = trilhas.expand((t) => t.problemIds).toList();
+    expect(trails.first.problemIds, [2, 13, 4, 12, 1, 9]);
+    final ids = trails.expand((t) => t.problemIds).toList();
     expect(ids.toSet(), hasLength(ids.length));
     expect(ids.toSet(), {for (var i = 1; i <= 18; i++) i});
-    expect(trilhas.where((t) => t.sequential), [trilhas.first]);
+    expect(trails.where((t) => t.sequential), [trails.first]);
   });
 
-  test('aluno novo: só o primeiro problema abre, o resto fica fechado', () {
-    final r = calcularTrilhas(todos);
-    expect(estados(r.first), [
+  test('new student: only first problem opens, rest stay locked', () {
+    final result = computeTrails(allProblems);
+    expect(nodeStates(result.first), [
       TrailNodeState.current,
       ...List.filled(5, TrailNodeState.locked),
     ]);
-    expect(r.first.next!.problemId, 2);
-    for (final t in r.skip(1)) {
+    expect(result.first.next!.problemId, 2);
+    for (final t in result.skip(1)) {
       expect(t.locked, isTrue);
       expect(t.next, isNull);
-      expect(estados(t).toSet(), {TrailNodeState.locked});
+      expect(nodeStates(t).toSet(), {TrailNodeState.locked});
     }
   });
 
-  test('Primeiros Passos abre em ordem; feito fora de ordem conta', () {
-    final lista = [...todos];
-    lista[2 - 1] = p(2, c, 20);
-    lista[12 - 1] = p(12, c, 21); // feito pela lista de problemas
-    lista[13 - 1] = p(13, andamento, 22);
-    final r = calcularTrilhas(lista).first;
-    expect(estados(r), [
+  test('Primeiros Passos opens sequentially; out-of-order completions count', () {
+    final list = [...allProblems];
+    list[2 - 1] = makeProblem(2, completedStatus, 20);
+    list[12 - 1] = makeProblem(12, completedStatus, 21); // completed via problems list
+    list[13 - 1] = makeProblem(13, inProgressStatus, 22);
+    final first = computeTrails(list).first;
+    expect(nodeStates(first), [
       TrailNodeState.completed,
       TrailNodeState.current,
       TrailNodeState.locked,
@@ -77,67 +78,72 @@ void main() {
       TrailNodeState.locked,
       TrailNodeState.locked,
     ]);
-    expect((r.completed, r.fraction), (2, 2 / 6));
-    expect(r.lastActivity, DateTime(2026, 11, 22));
+    expect((first.completed, first.fraction), (2, 2 / 6));
+    expect(first.lastActivity, DateTime(2026, 11, 22));
   });
 
-  test('ao terminar Primeiros Passos, as outras abrem por inteiro', () {
-    final lista = [...todos];
-    for (final id in trilhas.first.problemIds) {
-      lista[id - 1] = p(id, c, 10);
+  test('finishing Primeiros Passos unlocks all other trails', () {
+    final list = [...allProblems];
+    for (final id in trails.first.problemIds) {
+      list[id - 1] = makeProblem(id, completedStatus, 10);
     }
-    lista[15 - 1] = p(15, c, 12);
-    final r = calcularTrilhas(lista);
-    expect(r.first.finished, isTrue);
-    expect(r.first.next, isNull);
-    final passo = r[1];
-    expect(passo.locked, isFalse);
-    // A ordem só sugere: o primeiro não feito é o "próximo", o resto já abre
-    expect(estados(passo), [
+    list[15 - 1] = makeProblem(15, completedStatus, 12);
+    final result = computeTrails(list);
+    expect(result.first.finished, isTrue);
+    expect(result.first.next, isNull);
+    final stepByStep = result[1];
+    expect(stepByStep.locked, isFalse);
+    // Order is only a suggestion: first unfinished is current, rest are open.
+    expect(nodeStates(stepByStep), [
       TrailNodeState.current,
       TrailNodeState.completed,
       TrailNodeState.open,
       TrailNodeState.open,
       TrailNodeState.open,
     ]);
-    expect(passo.next!.problemId, 3);
+    expect(stepByStep.next!.problemId, 3);
   });
 
-  test(
-    'continuar: trilha aberta e não terminada com a tentativa mais recente',
-    () {
-      final lista = [...todos];
-      for (final id in trilhas.first.problemIds) {
-        lista[id - 1] = p(id, c, 25); // a mais recente, mas já terminou
-      }
-      expect(trilhaParaContinuar(calcularTrilhas(lista)), isNull);
+  test('continue: unlocked unfinished trail with most recent attempt', () {
+    final list = [...allProblems];
+    for (final id in trails.first.problemIds) {
+      list[id - 1] = makeProblem(id, completedStatus, 25); // most recent, finished
+    }
+    expect(nextTrailToContinue(computeTrails(list)), isNull);
 
-      lista[3 - 1] = p(3, andamento, 15);
-      lista[14 - 1] = p(14, c, 18);
-      expect(
-        trilhaParaContinuar(calcularTrilhas(lista))!.trail.id,
-        'pensar_diferente',
-      );
-    },
-  );
-
-  test('trilha fechada não é sugerida para continuar', () {
-    final lista = [...todos];
-    lista[3 - 1] = p(3, andamento, 15);
-    lista[2 - 1] = p(2, andamento, 10);
+    list[3 - 1] = makeProblem(3, inProgressStatus, 15);
+    list[14 - 1] = makeProblem(14, completedStatus, 18);
     expect(
-      trilhaParaContinuar(calcularTrilhas(lista))!.trail.id,
+      nextTrailToContinue(computeTrails(list))!.trail.id,
+      'pensar_diferente',
+    );
+  });
+
+  test('locked trail is never suggested to continue', () {
+    final list = [...allProblems];
+    list[3 - 1] = makeProblem(3, inProgressStatus, 15);
+    list[2 - 1] = makeProblem(2, inProgressStatus, 10);
+    expect(
+      nextTrailToContinue(computeTrails(list))!.trail.id,
       'primeiros_passos',
     );
   });
 
-  test('problema que não existe no banco fica fora da trilha', () {
-    final r = calcularTrilhas(todos.where((x) => x.problemId != 13).toList());
-    expect(r.first.nodes.map((n) => n.problem.problemId), [2, 4, 12, 1, 9]);
+  test('problem missing from database is omitted from trail', () {
+    final result = computeTrails(
+      allProblems.where((x) => x.problemId != 13).toList(),
+    );
+    expect(result.first.nodes.map((n) => n.problem.problemId), [
+      2,
+      4,
+      12,
+      1,
+      9,
+    ]);
   });
 
-  test('busca ignora acentos e maiúsculas e combina com os filtros', () {
-    final linhas = [
+  test('search ignores diacritics and case and combines with filters', () {
+    final rows = [
       {
         'id': 1,
         'title': 'Jokenpô Misterioso',
@@ -152,131 +158,235 @@ void main() {
         'difficulty': 'hard',
       },
     ];
-    List<Object?> ids(List<Map<String, dynamic>> l) =>
-        l.map((x) => x['id']).toList();
-    expect(ids(filtrarProblemas(linhas, busca: ' JOKENPO ')), [1]);
-    expect(ids(filtrarProblemas(linhas, busca: 'sao')), [3]);
-    expect(ids(filtrarProblemas(linhas, dificuldade: 'hard')), [2, 3]);
+    List<Object?> ids(List<Map<String, dynamic>> list) =>
+        list.map((x) => x['id']).toList();
+    expect(ids(filterProblems(rows, query: ' JOKENPO ')), [1]);
+    expect(ids(filterProblems(rows, query: 'sao')), [3]);
+    expect(ids(filterProblems(rows, difficulty: 'hard')), [2, 3]);
     expect(
-      ids(filtrarProblemas(linhas, dificuldade: 'hard', topico: 'greedy')),
+      ids(filterProblems(rows, difficulty: 'hard', topic: 'greedy')),
       [2],
     );
     expect(
-      ids(filtrarProblemas(linhas, busca: 'fi', topico: 'ad_hoc')),
+      ids(filterProblems(rows, query: 'fi', topic: 'ad_hoc')),
       isEmpty,
     );
-    expect(ids(filtrarProblemas(linhas)), [1, 2, 3]);
+    expect(ids(filterProblems(rows)), [1, 2, 3]);
   });
 
-  group('comemorações', () {
-    List<TrailProgress> com(Set<int> ids) => calcularTrilhas([
+  group('celebrations', () {
+    List<TrailProgress> withCompleted(Set<int> ids) => computeTrails([
       for (var id = 1; id <= 18; id++)
-        p(id, ids.contains(id) ? c : ProgressStatus.notStarted, 20),
+        makeProblem(
+          id,
+          ids.contains(id) ? completedStatus : ProgressStatus.notStarted,
+          20,
+        ),
     ]);
 
-    test('primeira vez só guarda; depois comemora só o que é novo', () {
-      final memoria = TrailCelebrations();
-      expect(memoria.onShown(com({2}).first).isEmpty, isTrue);
-      expect(memoria.onShown(com({2}).first).isEmpty, isTrue);
-      final festa = memoria.onShown(com({2, 13}).first);
-      expect(festa.problems, {13});
-      expect(festa.trailCompleted, isFalse);
-      expect(memoria.onShown(com({2, 13}).first).isEmpty, isTrue);
+    test('first view only snapshots; later views celebrate new completions', () {
+      final memory = TrailCelebrations();
+      expect(memory.onShown(withCompleted({2}).first).isEmpty, isTrue);
+      expect(memory.onShown(withCompleted({2}).first).isEmpty, isTrue);
+      final event = memory.onShown(withCompleted({2, 13}).first);
+      expect(event.problems, {13});
+      expect(event.trailCompleted, isFalse);
+      expect(memory.onShown(withCompleted({2, 13}).first).isEmpty, isTrue);
     });
 
-    test('trilha concluída e trilhas liberadas: uma vez cada', () {
-      final memoria = TrailCelebrations();
-      final todosPP = {...trilhas.first.problemIds};
-      final quase = {...todosPP}..remove(9);
-      memoria.onShown(com(quase).first);
-      expect(memoria.unlockedTrails(com(quase)), isFalse);
+    test('completed trail and unlocked trails celebrate once each', () {
+      final memory = TrailCelebrations();
+      final allFirstSteps = {...trails.first.problemIds};
+      final almostDone = {...allFirstSteps}..remove(9);
+      memory.onShown(withCompleted(almostDone).first);
+      expect(memory.unlockedTrails(withCompleted(almostDone)), isFalse);
 
-      final festa = memoria.onShown(com(todosPP).first);
-      expect(festa.problems, {9});
-      expect(festa.trailCompleted, isTrue);
-      expect(memoria.unlockedTrails(com(todosPP)), isTrue);
-      expect(memoria.unlockedTrails(com(todosPP)), isFalse);
-      expect(memoria.onShown(com(todosPP).first).isEmpty, isTrue);
+      final event = memory.onShown(withCompleted(allFirstSteps).first);
+      expect(event.problems, {9});
+      expect(event.trailCompleted, isTrue);
+      expect(memory.unlockedTrails(withCompleted(allFirstSteps)), isTrue);
+      expect(memory.unlockedTrails(withCompleted(allFirstSteps)), isFalse);
+      expect(
+        memory.onShown(withCompleted(allFirstSteps).first).isEmpty,
+        isTrue,
+      );
     });
 
-    test('quem já abre com Primeiros Passos pronta não vê o aviso', () {
-      final memoria = TrailCelebrations();
-      final todosPP = {...trilhas.first.problemIds};
-      expect(memoria.unlockedTrails(com(todosPP)), isFalse);
-      expect(memoria.unlockedTrails(com(todosPP)), isFalse);
+    test('student starting with Primeiros Passos finished skips unlock dialog', () {
+      final memory = TrailCelebrations();
+      final allFirstSteps = {...trails.first.problemIds};
+      expect(memory.unlockedTrails(withCompleted(allFirstSteps)), isFalse);
+      expect(memory.unlockedTrails(withCompleted(allFirstSteps)), isFalse);
     });
   });
 
-  test('cenários do mock: cada estado das trilhas', () {
-    List<TrailProgress> de(CenarioMock cenario) =>
-        calcularTrilhas(ProgressMock.resumo(cenario: cenario).problems);
+  test('mock scenarios: each trail progression state', () {
+    List<TrailProgress> fromScenario(MockScenario scenario) =>
+        computeTrails(ProgressMock.buildSummary(scenario: scenario).problems);
 
-    final padrao = de(CenarioMock.padrao);
-    expect((padrao.first.completed, padrao.first.next!.problemId), (5, 12));
+    final standard = fromScenario(MockScenario.standard);
+    expect((standard.first.completed, standard.first.next!.problemId), (5, 12));
 
-    final novo = de(CenarioMock.alunoNovo);
-    expect(novo.every((t) => t.completed == 0), isTrue);
-    expect(novo.first.next!.problemId, 2);
-    expect(novo.skip(1).every((t) => t.locked), isTrue);
+    final fresh = fromScenario(MockScenario.newStudent);
+    expect(fresh.every((t) => t.completed == 0), isTrue);
+    expect(fresh.first.next!.problemId, 2);
+    expect(fresh.skip(1).every((t) => t.locked), isTrue);
 
-    final meio = de(CenarioMock.meioPrimeirosPassos);
-    expect((meio.first.completed, meio.first.next!.problemId), (3, 12));
-    expect(meio.skip(1).every((t) => t.locked), isTrue);
+    final halfway = fromScenario(MockScenario.halfFirstSteps);
+    expect((halfway.first.completed, halfway.first.next!.problemId), (3, 12));
+    expect(halfway.skip(1).every((t) => t.locked), isTrue);
 
-    final entrada = de(CenarioMock.primeirosPassosConcluida);
-    expect(entrada.first.finished, isTrue);
-    expect(entrada.skip(1).every((t) => !t.locked && t.completed == 0), isTrue);
-    expect(trilhaParaContinuar(entrada), isNull);
+    final entryDone = fromScenario(MockScenario.firstStepsCompleted);
+    expect(entryDone.first.finished, isTrue);
+    expect(
+      entryDone.skip(1).every((t) => !t.locked && t.completed == 0),
+      isTrue,
+    );
+    expect(nextTrailToContinue(entryDone), isNull);
 
-    expect(de(CenarioMock.tudoConcluido).every((t) => t.finished), isTrue);
+    expect(
+      fromScenario(MockScenario.allCompleted).every((t) => t.finished),
+      isTrue,
+    );
   });
 
-  group('trilha em foco', () {
-    /// Problemas com os [ids] concluídos, cada um no dia indicado.
-    List<ProblemProgress> com(Map<int, int> concluidosNoDia) => [
+  group('focused trail', () {
+    /// Problems with [completedOnDay] marked completed on the given day.
+    List<ProblemProgress> withDays(Map<int, int> completedOnDay) => [
       for (var id = 1; id <= 18; id++)
-        concluidosNoDia.containsKey(id) ? p(id, c, concluidosNoDia[id]) : p(id),
+        completedOnDay.containsKey(id)
+            ? makeProblem(id, completedStatus, completedOnDay[id])
+            : makeProblem(id),
     ];
-    Map<int, int> noDia(Iterable<int> ids, int dia) => {
-      for (final i in ids) i: dia,
+    Map<int, int> onDay(Iterable<int> ids, int day) => {
+      for (final i in ids) i: day,
     };
 
-    test('Primeiros Passos até terminar', () {
-      expect(trilhaEmFoco(calcularTrilhas(todos))!.trail, trilhas.first);
+    test('Primeiros Passos until finished', () {
+      expect(focusedTrail(computeTrails(allProblems))!.trail, trails.first);
     });
 
-    test('depois, a próxima na ordem da última concluída', () {
-      final pp = noDia(trilhas.first.problemIds, 10);
-      expect(trilhaEmFoco(calcularTrilhas(com(pp)))!.trail, trilhas[1]);
-      // Concluiu Pensar diferente por último: volta para a primeira aberta
-      final r = calcularTrilhas(
-        com({...pp, ...noDia(trilhas[3].problemIds, 12)}),
+    test('afterwards, next trail following the most recently completed', () {
+      final firstSteps = onDay(trails.first.problemIds, 10);
+      expect(focusedTrail(computeTrails(withDays(firstSteps)))!.trail, trails[1]);
+      // Completed Pensar diferente last: wraps back to first open trail.
+      final wrapped = computeTrails(
+        withDays({...firstSteps, ...onDay(trails[3].problemIds, 12)}),
       );
-      expect(trilhaEmFoco(r)!.trail, trilhas[1]);
-      // Concluiu Passo a passo por último: Testar todas as possibilidades
-      final s = calcularTrilhas(
-        com({...pp, ...noDia(trilhas[1].problemIds, 12)}),
+      expect(focusedTrail(wrapped)!.trail, trails[1]);
+      // Completed Passo a passo last: next is Testar todas as possibilidades.
+      final next = computeTrails(
+        withDays({...firstSteps, ...onDay(trails[1].problemIds, 12)}),
       );
-      expect(trilhaEmFoco(s)!.trail, trilhas[2]);
+      expect(focusedTrail(next)!.trail, trails[2]);
     });
 
-    test('trilha em andamento tem prioridade', () {
-      final r = calcularTrilhas(
-        com({
-          ...noDia(trilhas.first.problemIds, 10),
-          trilhas[3].problemIds.first: 11,
+    test('in-progress trail takes priority', () {
+      final result = computeTrails(
+        withDays({
+          ...onDay(trails.first.problemIds, 10),
+          trails[3].problemIds.first: 11,
         }),
       );
-      expect(trilhaEmFoco(r)!.trail, trilhas[3]);
+      expect(focusedTrail(result)!.trail, trails[3]);
     });
 
-    test('todas concluídas: nenhuma', () {
+    test('all trails completed: returns null', () {
       expect(
-        trilhaEmFoco(
-          calcularTrilhas(com(noDia(List.generate(18, (i) => i + 1), 5))),
+        focusedTrail(
+          computeTrails(withDays(onDay(List.generate(18, (i) => i + 1), 5))),
         ),
         isNull,
       );
+    });
+  });
+
+  group('skill-map categories & home curation', () {
+    test('ProgressCalculator.areaOf resolves all known topics and fallback', () {
+      expect(ProgressCalculator.areaOf('simulation'), 'implementation');
+      expect(ProgressCalculator.areaOf('complete_search'), 'brute_force');
+      expect(ProgressCalculator.areaOf('recursion'), 'brute_force');
+      expect(ProgressCalculator.areaOf('sorting'), 'techniques');
+      expect(ProgressCalculator.areaOf('two_pointers'), 'techniques');
+      expect(ProgressCalculator.areaOf('prefix_sum'), 'techniques');
+      expect(ProgressCalculator.areaOf('greedy'), 'strategy');
+      expect(ProgressCalculator.areaOf('ad_hoc'), 'reasoning');
+      expect(ProgressCalculator.areaOf('other'), 'reasoning');
+      expect(ProgressCalculator.areaOf('unknown_topic'), 'reasoning');
+      expect(ProgressCalculator.areaOf(null), 'reasoning');
+    });
+
+    test('filterProblems filters by skill-map area', () {
+      final rows = [
+        {'id': 1, 'title': 'A', 'topic': 'simulation', 'difficulty': 'easy'},
+        {'id': 2, 'title': 'B', 'topic': 'two_pointers', 'difficulty': 'hard'},
+        {'id': 3, 'title': 'C', 'topic': 'sorting', 'difficulty': 'easy'},
+        {'id': 4, 'title': 'D', 'topic': 'greedy', 'difficulty': 'easy'},
+      ];
+      List<Object?> ids(List<Map<String, dynamic>> list) =>
+          list.map((x) => x['id']).toList();
+
+      expect(ids(filterProblems(rows, area: 'techniques')), [2, 3]);
+      expect(
+        ids(filterProblems(rows, area: 'techniques', difficulty: 'easy')),
+        [3],
+      );
+      expect(ids(filterProblems(rows, area: 'strategy', query: 'd')), [4]);
+    });
+
+    test('curateHomeProblems separates in-progress plus 5 recommendations', () {
+      final rawProblems = [
+        for (final p in ProgressMock.buildSummary().problems)
+          {
+            'id': p.problemId,
+            'title': p.title,
+            'topic': p.topic,
+            'difficulty': p.difficulty,
+          },
+      ];
+
+      final standard = ProgressMock.buildSummary(scenario: MockScenario.standard);
+      final curated = ProgressCalculator.curateHomeProblems(
+        rawProblems,
+        standard,
+      );
+      final expectedInProgressIds = {
+        for (final p in standard.problems)
+          if (p.status == ProgressStatus.inProgress) p.problemId,
+      };
+      final actualInProgressIds = {
+        for (final p in curated.inProgress) p['id'] as int,
+      };
+      expect(actualInProgressIds, expectedInProgressIds);
+      expect(curated.recommended.length, 5);
+      // Problem 12 is already inProgress in MockScenario.standard so it must not
+      // be duplicated in recommended.
+      expect(actualInProgressIds.contains(12), isTrue);
+      final recIds = {for (final p in curated.recommended) p['id'] as int};
+      expect(recIds.intersection(actualInProgressIds), isEmpty);
+
+      // Fresh student: Primeiros Passos first node (2) is recommended first
+      final fresh = ProgressMock.buildSummary(scenario: MockScenario.newStudent);
+      final freshCurated = ProgressCalculator.curateHomeProblems(
+        rawProblems,
+        fresh,
+      );
+      expect(freshCurated.inProgress, isEmpty);
+      expect(freshCurated.recommended.length, 5);
+      expect(freshCurated.recommended.first['id'], 2);
+
+      // Review fallback when all 18 problems are completed
+      final allDone = ProgressMock.buildSummary(
+        scenario: MockScenario.allCompleted,
+      );
+      final review = ProgressCalculator.curateHomeProblems(rawProblems, allDone);
+      expect(review.inProgress, isEmpty);
+      expect(review.recommended.length, 5);
+
+      // Summary == null (loading/offline fallback)
+      final guest = ProgressCalculator.curateHomeProblems(rawProblems, null);
+      expect(guest.inProgress, isEmpty);
+      expect(guest.recommended.length, 5);
     });
   });
 }

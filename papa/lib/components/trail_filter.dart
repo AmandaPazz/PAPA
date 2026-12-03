@@ -2,16 +2,15 @@ import 'package:flutter/material.dart';
 
 import 'progress_style.dart';
 
-/// Filtro em pílula: sem valor mostra o [name] e uma seta; com valor fica azul,
-/// mostra "nome: valor" e um "x" para limpar. Tocar abre as opções numa folha
-/// que sobe de baixo.
+/// Pill-shaped filter chip: shows [name] and a chevron when unset, or turns
+/// blue with `"name: value"` and a clear button when active.
 class TrailFilterChip extends StatelessWidget {
   final String name;
 
-  /// Chave escolhida em [options]; nula = todos.
+  /// Selected key in [options]; null means "all".
   final String? value;
 
-  /// Chave → texto mostrado.
+  /// Option key -> display label.
   final Map<String, String> options;
   final ValueChanged<String?> onChanged;
 
@@ -25,18 +24,18 @@ class TrailFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final escolhido = value != null;
-    final texto = escolhido ? Colors.white : ProgressStyle.dark;
-    final raio = BorderRadius.circular(20);
+    final isSelected = value != null;
+    final textColor = isSelected ? Colors.white : ProgressStyle.dark;
+    final borderRadius = BorderRadius.circular(20);
     return Semantics(
       button: true,
-      selected: escolhido,
+      selected: isSelected,
       child: Material(
-        color: escolhido ? ProgressStyle.blue : Colors.white,
+        color: isSelected ? ProgressStyle.blue : Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: raio,
+          borderRadius: borderRadius,
           side: BorderSide(
-            color: escolhido ? ProgressStyle.blue : ProgressStyle.border,
+            color: isSelected ? ProgressStyle.blue : ProgressStyle.border,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -51,18 +50,18 @@ class TrailFilterChip extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
             child: Padding(
-              padding: EdgeInsets.only(left: 14, right: escolhido ? 4 : 10),
+              padding: EdgeInsets.only(left: 14, right: isSelected ? 4 : 10),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
                     child: Text(
-                      escolhido ? '$name: ${options[value]}' : name,
+                      isSelected ? '$name: ${options[value]}' : name,
                       overflow: TextOverflow.ellipsis,
-                      style: ProgressStyle.strong(13, texto),
+                      style: ProgressStyle.strong(13, textColor),
                     ),
                   ),
-                  if (escolhido)
+                  if (isSelected)
                     IconButton(
                       tooltip: 'Remover filtro',
                       visualDensity: VisualDensity.compact,
@@ -89,8 +88,7 @@ class TrailFilterChip extends StatelessWidget {
   }
 }
 
-/// Folha com as opções do filtro [title], mais "Todos" para limpar. Escolher
-/// chama [onChanged] e fecha a folha.
+/// Bottom sheet listing filter [options] plus "Todos" to clear the filter.
 Future<void> showTrailFilterSheet(
   BuildContext context, {
   required String title,
@@ -103,13 +101,17 @@ Future<void> showTrailFilterSheet(
     backgroundColor: Colors.white,
     showDragHandle: true,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+    ),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (context) {
-      void escolher(String? chave) {
+      void selectOption(String? key) {
         Navigator.of(context).pop();
-        onChanged(chave);
+        onChanged(key);
       }
 
       return SafeArea(
@@ -121,16 +123,16 @@ Future<void> showTrailFilterSheet(
             children: [
               Text(title, style: ProgressStyle.title(18)),
               const SizedBox(height: 12),
-              _Opcao(
+              _FilterOptionRow(
                 text: 'Todos',
                 selected: value == null,
-                onTap: () => escolher(null),
+                onTap: () => selectOption(null),
               ),
-              for (final MapEntry(:key, value: rotulo) in options.entries)
-                _Opcao(
-                  text: rotulo,
+              for (final MapEntry(:key, value: label) in options.entries)
+                _FilterOptionRow(
+                  text: label,
                   selected: key == value,
-                  onTap: () => escolher(key),
+                  onTap: () => selectOption(key),
                 ),
             ],
           ),
@@ -140,13 +142,13 @@ Future<void> showTrailFilterSheet(
   );
 }
 
-/// Linha da folha de filtros; a escolhida fica azul clara com um visto.
-class _Opcao extends StatelessWidget {
+/// Option row inside the filter sheet; active choice is highlighted in soft blue.
+class _FilterOptionRow extends StatelessWidget {
   final String text;
   final bool selected;
   final VoidCallback onTap;
 
-  const _Opcao({
+  const _FilterOptionRow({
     required this.text,
     required this.selected,
     required this.onTap,

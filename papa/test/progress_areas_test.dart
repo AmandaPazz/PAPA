@@ -4,56 +4,57 @@ import 'package:papa/models/activity.dart';
 import 'package:papa/models/progress_summary.dart';
 import 'package:papa/services/progress_calculator.dart';
 
-final agora = DateTime(2026, 11, 25, 12);
+final now = DateTime(2026, 11, 25, 12);
 
-/// Problema com uma tentativa de [certas] acertos em [total] perguntas.
-Map<String, dynamic> problema(
+/// Problem with one attempt having [correct] right out of [total] questions.
+Map<String, dynamic> buildProblem(
   int id,
-  String topico, {
-  int? certas,
+  String topic, {
+  int? correct,
   int total = 4,
-  int tempo = 60,
-  DateTime? data,
+  int timeSeconds = 60,
+  DateTime? date,
 }) => {
   'id': id,
   'title': 'Problema $id',
-  'topic': topico,
+  'topic': topic,
   'difficulty': 'easy',
   'problem_progression': [
-    if (certas != null)
-      {'status': 'completed', 'best_score': certas / total * 100},
+    if (correct != null)
+      {'status': 'completed', 'best_score': correct / total * 100},
   ],
   'problem_attempts': [
-    if (certas != null)
+    if (correct != null)
       {
         'id': id,
         'attempt_number': 1,
-        'correct_count': certas,
+        'correct_count': correct,
         'total_questions': total,
-        'score_percentage': certas / total * 100,
-        'time_seconds': tempo,
-        'completed_at': (data ?? agora).toUtc().toIso8601String(),
+        'score_percentage': correct / total * 100,
+        'time_seconds': timeSeconds,
+        'completed_at': (date ?? now).toUtc().toIso8601String(),
         'question_attempts': [
           for (var i = 0; i < total; i++)
-            {'question_id': i, 'is_correct': i < certas},
+            {'question_id': i, 'is_correct': i < correct},
         ],
       },
   ],
 };
 
-ProgressSummary resumo(List<Map<String, dynamic>> problemas) =>
-    ProgressCalculator.resumo(problemas: problemas, agora: agora);
+ProgressSummary buildSummary(List<Map<String, dynamic>> problems) =>
+    ProgressCalculator.buildSummary(problems: problems, now: now);
 
-int meta(Map<String, dynamic>? metadados) => ProgressCalculator.perfil(
-  problemas: [],
-  agora: agora,
-  metadados: metadados,
-).dailyGoalMinutes;
+int parseGoal(Map<String, dynamic>? metadata) =>
+    ProgressCalculator.buildProfile(
+      problems: [],
+      now: now,
+      metadata: metadata,
+    ).dailyGoalMinutes;
 
 void main() {
-  group('áreas do mapa de habilidades', () {
-    test('são sempre 5, na mesma ordem', () {
-      expect(resumo([]).byArea.map((a) => a.label), [
+  group('skill map areas', () {
+    test('always 5 areas in the same order', () {
+      expect(buildSummary([]).byArea.map((a) => a.label), [
         'Implementação',
         'Força bruta',
         'Técnicas',
@@ -62,8 +63,8 @@ void main() {
       ]);
     });
 
-    test('cada tópico cai na área certa', () {
-      const esperado = {
+    test('each topic maps to the expected area', () {
+      const expected = {
         'simulation': 'implementation',
         'complete_search': 'brute_force',
         'recursion': 'brute_force',
@@ -75,21 +76,21 @@ void main() {
         'other': 'reasoning',
         'topico_desconhecido': 'reasoning',
       };
-      esperado.forEach((topico, area) {
-        final comProblema = resumo([problema(1, topico)]).byArea
+      expected.forEach((topic, area) {
+        final withProblem = buildSummary([buildProblem(1, topic)]).byArea
             .where((a) => a.total > 0)
             .single;
-        expect(comProblema.key, area, reason: topico);
-        expect(comProblema.topics.single.key, topico);
+        expect(withProblem.key, area, reason: topic);
+        expect(withProblem.topics.single.key, topic);
       });
     });
 
-    test('acerto somando as respostas de todos os tópicos da área', () {
-      final area = resumo([
-        problema(1, 'complete_search', certas: 4),
-        problema(2, 'recursion', certas: 1, total: 2),
-        problema(3, 'recursion'),
-        problema(4, 'simulation', certas: 0),
+    test('accuracy aggregates answers across all topics in the area', () {
+      final area = buildSummary([
+        buildProblem(1, 'complete_search', correct: 4),
+        buildProblem(2, 'recursion', correct: 1, total: 2),
+        buildProblem(3, 'recursion'),
+        buildProblem(4, 'simulation', correct: 0),
       ]).byArea[1];
       expect((area.total, area.attempted), (3, 2));
       expect(area.accuracy, closeTo(5 / 6, 1e-9));
@@ -97,12 +98,12 @@ void main() {
       expect(area.topics.map((t) => t.accuracy), [1, 0.5]);
       expect((area.correct, area.answered), (5, 6));
 
-      final semNotas = resumo([problema(1, 'greedy')]).byTopic.single;
-      expect((semNotas.attempted, semNotas.accuracy), (0, 0));
+      final unattempted = buildSummary([buildProblem(1, 'greedy')]).byTopic.single;
+      expect((unattempted.attempted, unattempted.accuracy), (0, 0));
     });
 
-    test('nenhuma área tem o mesmo nome de um tópico', () {
-      const topicos = [
+    test('no area shares a label with a topic', () {
+      const topics = [
         'simulation',
         'sorting',
         'complete_search',
@@ -113,78 +114,85 @@ void main() {
         'recursion',
         'other',
       ];
-      final rotulos = topicos.map(ProgressCalculator.rotuloTopico).toSet();
-      for (final area in resumo([]).byArea) {
-        expect(rotulos, isNot(contains(area.label)));
+      final labels = topics.map(ProgressCalculator.topicLabel).toSet();
+      for (final area in buildSummary([]).byArea) {
+        expect(labels, isNot(contains(area.label)));
       }
     });
 
-    test('área sem problemas fica zerada', () {
-      final tecnicas = resumo([problema(1, 'greedy', certas: 4)]).byArea[2];
-      expect((tecnicas.total, tecnicas.accuracy), (0, 0));
-      expect(tecnicas.topics, isEmpty);
+    test('area with no problems stays at zero', () {
+      final techniques = buildSummary([
+        buildProblem(1, 'greedy', correct: 4),
+      ]).byArea[2];
+      expect((techniques.total, techniques.accuracy), (0, 0));
+      expect(techniques.topics, isEmpty);
     });
 
-    test('destaques pela taxa de acerto, ignorando áreas não tentadas', () {
-      final h = resumo([
-        problema(1, 'greedy', certas: 4),
-        problema(2, 'ad_hoc', certas: 1),
-        problema(3, 'simulation', certas: 3),
-        problema(4, 'sorting'),
+    test('highlights pick by accuracy, ignoring unattempted areas', () {
+      final h = buildSummary([
+        buildProblem(1, 'greedy', correct: 4),
+        buildProblem(2, 'ad_hoc', correct: 1),
+        buildProblem(3, 'simulation', correct: 3),
+        buildProblem(4, 'sorting'),
       ]).highlights;
       expect(h.strongestArea!.label, 'Estratégia');
       expect(h.weakestArea!.label, 'Raciocínio');
     });
 
-    test('com uma área só não há "a melhorar"; no empate, não se repetem', () {
-      final uma = resumo([problema(1, 'greedy', certas: 2)]).highlights;
-      expect(uma.strongestArea!.key, 'strategy');
-      expect(uma.weakestArea, isNull);
-
-      final empate = resumo([
-        problema(1, 'greedy', certas: 4),
-        problema(2, 'ad_hoc', certas: 4),
+    test('with one area there is no weakest; on tie, areas do not repeat', () {
+      final single = buildSummary([
+        buildProblem(1, 'greedy', correct: 2),
       ]).highlights;
-      expect(empate.weakestArea!.key, isNot(empate.strongestArea!.key));
+      expect(single.strongestArea!.key, 'strategy');
+      expect(single.weakestArea, isNull);
+
+      final tie = buildSummary([
+        buildProblem(1, 'greedy', correct: 4),
+        buildProblem(2, 'ad_hoc', correct: 4),
+      ]).highlights;
+      expect(tie.weakestArea!.key, isNot(tie.strongestArea!.key));
     });
   });
 
-  group('calendário do mês', () {
-    test('semanas de domingo a sábado, com casas vazias fora do mês', () {
-      // Novembro de 2026 começa num domingo e termina numa segunda
+  group('month calendar', () {
+    test('weeks run Sunday to Saturday with null padding outside month', () {
+      // November 2026 starts on Sunday and ends on Monday.
       final nov = MonthActivity.of(DateTime(2026, 11, 25), []);
       expect(nov.month, DateTime(2026, 11));
       expect(nov.weeks, hasLength(5));
-      expect(nov.weeks.every((s) => s.length == 7), isTrue);
+      expect(nov.weeks.every((w) => w.length == 7), isTrue);
       expect(nov.weeks.first.first!.date, DateTime(2026, 11, 1));
       expect(nov.weeks.last[1]!.date, DateTime(2026, 11, 30));
       expect(nov.weeks.last.sublist(2), everyElement(isNull));
     });
 
-    test('4, 5 e 6 semanas, ano bissexto e todos os dias uma vez', () {
-      for (final (mes, semanas, dias) in [
+    test('4, 5, and 6 weeks, leap year, and every day once', () {
+      for (final (month, weekCount, dayCount) in [
         (DateTime(2026, 2), 4, 28),
         (DateTime(2028, 2), 5, 29),
         (DateTime(2026, 8), 6, 31),
         (DateTime(2026, 12), 5, 31),
       ]) {
-        final m = MonthActivity.of(mes, []);
-        expect(m.weeks, hasLength(semanas), reason: '$mes');
-        final todos = m.weeks.expand((s) => s).nonNulls.toList();
-        expect(todos.map((d) => d.date.day), List.generate(dias, (i) => i + 1));
-        for (final s in m.weeks) {
-          for (final (coluna, dia) in s.indexed) {
-            if (dia != null) expect(dia.date.weekday % 7, coluna);
+        final m = MonthActivity.of(month, []);
+        expect(m.weeks, hasLength(weekCount), reason: '$month');
+        final allDays = m.weeks.expand((w) => w).nonNulls.toList();
+        expect(
+          allDays.map((d) => d.date.day),
+          List.generate(dayCount, (i) => i + 1),
+        );
+        for (final w in m.weeks) {
+          for (final (col, day) in w.indexed) {
+            if (day != null) expect(day.date.weekday % 7, col);
           }
         }
       }
     });
 
-    test('nível pelo tempo de estudo do dia: 5, 10 e 15 min', () {
-      // (segundos de cada tentativa do dia, nível esperado)
-      final casos = <(List<int>, int)>[
+    test('intensity level by daily study time: 5, 10, and 15 min', () {
+      // (seconds per attempt on that day, expected level)
+      final cases = <(List<int>, int)>[
         ([], 0),
-        ([0], 1), // tentativa sem tempo registrado ainda é atividade
+        ([0], 1), // attempt with no recorded time still counts as activity
         ([299], 1),
         ([150, 150], 2),
         ([599], 2),
@@ -194,118 +202,141 @@ void main() {
         ([7200], 4),
       ];
       final m = MonthActivity.of(DateTime(2026, 11), [
-        for (final (i, (tempos, _)) in casos.indexed)
-          for (final s in tempos)
+        for (final (i, (times, _)) in cases.indexed)
+          for (final s in times)
             (date: DateTime(2026, 11, i + 1, 10), seconds: s),
       ]);
-      final dias = m.weeks.expand((s) => s).nonNulls.toList();
-      for (final (i, (tempos, nivel)) in casos.indexed) {
-        expect(dias[i].level, nivel, reason: '$tempos');
-        expect(dias[i].attempts, tempos.length);
-        expect(dias[i].seconds, tempos.fold(0, (a, b) => a + b));
+      final days = m.weeks.expand((w) => w).nonNulls.toList();
+      for (final (i, (times, level)) in cases.indexed) {
+        expect(days[i].level, level, reason: '$times');
+        expect(days[i].attempts, times.length);
+        expect(days[i].seconds, times.fold(0, (a, b) => a + b));
       }
     });
 
-    test('resumo conta só o mês pedido e respeita a virada', () {
-      final r = resumo([
-        problema(1, 'greedy', certas: 1, data: DateTime(2026, 10, 31, 23, 59)),
-        problema(2, 'greedy', certas: 1, data: DateTime(2026, 11, 1)),
-        problema(3, 'greedy', certas: 1, data: DateTime(2026, 11, 1, 8)),
-        problema(4, 'greedy', certas: 1, data: DateTime(2025, 11, 1)),
+    test('summary counts only the requested month and respects day boundary', () {
+      final s = buildSummary([
+        buildProblem(
+          1,
+          'greedy',
+          correct: 1,
+          date: DateTime(2026, 10, 31, 23, 59),
+        ),
+        buildProblem(2, 'greedy', correct: 1, date: DateTime(2026, 11, 1)),
+        buildProblem(3, 'greedy', correct: 1, date: DateTime(2026, 11, 1, 8)),
+        buildProblem(4, 'greedy', correct: 1, date: DateTime(2025, 11, 1)),
       ]);
-      final nov = r.activityOf(DateTime(2026, 11, 20));
+      final nov = s.activityOf(DateTime(2026, 11, 20));
       expect((nov.studiedDays, nov.attempts), (1, 2));
       expect(nov.weeks.first.first!.seconds, 120);
-      final out = r.activityOf(DateTime(2026, 10));
-      expect((out.studiedDays, out.attempts), (1, 1));
-      expect(r.activityOf(DateTime(2026, 9)).attempts, 0);
+      final oct = s.activityOf(DateTime(2026, 10));
+      expect((oct.studiedDays, oct.attempts), (1, 1));
+      expect(s.activityOf(DateTime(2026, 9)).attempts, 0);
     });
   });
 
-  test('tempo de hoje soma só as tentativas do dia local', () {
-    final r = resumo([
-      problema(1, 'greedy', certas: 1, tempo: 10, data: DateTime(2026, 11, 25)),
-      problema(
+  test('today time sums only attempts from the local day', () {
+    final s = buildSummary([
+      buildProblem(
+        1,
+        'greedy',
+        correct: 1,
+        timeSeconds: 10,
+        date: DateTime(2026, 11, 25),
+      ),
+      buildProblem(
         2,
         'greedy',
-        certas: 1,
-        tempo: 20,
-        data: DateTime(2026, 11, 25, 23, 59),
+        correct: 1,
+        timeSeconds: 20,
+        date: DateTime(2026, 11, 25, 23, 59),
       ),
-      problema(
+      buildProblem(
         3,
         'greedy',
-        certas: 1,
-        tempo: 40,
-        data: DateTime(2026, 11, 24, 23, 59),
+        correct: 1,
+        timeSeconds: 40,
+        date: DateTime(2026, 11, 24, 23, 59),
       ),
     ]);
-    expect(r.todayTimeSeconds, 30);
-    expect(r.totalTimeSeconds, 70);
+    expect(s.todayTimeSeconds, 30);
+    expect(s.totalTimeSeconds, 70);
   });
 
-  test('meta diária vem dos metadados; inválida ou ausente vira 15', () {
-    expect(meta(null), 15);
-    expect(meta({}), 15);
-    expect(meta({'daily_goal_minutes': 30}), 30);
-    expect(meta({'daily_goal_minutes': '10'}), 10);
-    expect(meta({'daily_goal_minutes': 0}), 15);
-    expect(meta({'daily_goal_minutes': 'abc'}), 15);
+  test('daily goal comes from metadata; invalid or missing defaults to 15', () {
+    expect(parseGoal(null), 15);
+    expect(parseGoal({}), 15);
+    expect(parseGoal({'daily_goal_minutes': 30}), 30);
+    expect(parseGoal({'daily_goal_minutes': '10'}), 10);
+    expect(parseGoal({'daily_goal_minutes': 0}), 15);
+    expect(parseGoal({'daily_goal_minutes': 'abc'}), 15);
   });
 
-  test('evolução e problemas respondidos do mais recente ao mais antigo', () {
-    final r = resumo([
-      problema(1, 'greedy', certas: 2, data: DateTime(2026, 11, 20)),
-      problema(2, 'greedy', certas: 3, data: DateTime(2026, 11, 22)),
-      problema(3, 'greedy'),
+  test('score evolution and answered problems ordered most recent first', () {
+    final s = buildSummary([
+      buildProblem(1, 'greedy', correct: 2, date: DateTime(2026, 11, 20)),
+      buildProblem(2, 'greedy', correct: 3, date: DateTime(2026, 11, 22)),
+      buildProblem(3, 'greedy'),
     ]);
-    expect(r.scoreEvolution, 25);
-    expect((r.correctAnswers, r.answeredQuestions), (5, 8));
-    final ultimo = r.scoreTimeline.last;
-    expect((ultimo.correctCount, ultimo.totalQuestions), (3, 4));
-    expect(r.answeredProblems.map((p) => p.problemId), [2, 1]);
+    expect(s.scoreEvolution, 25);
+    expect((s.correctAnswers, s.answeredQuestions), (5, 8));
+    final latest = s.scoreTimeline.last;
+    expect((latest.correctCount, latest.totalQuestions), (3, 4));
+    expect(s.answeredProblems.map((p) => p.problemId), [2, 1]);
   });
 
-  test('evolução fecha com as notas arredondadas da tela', () {
-    final r = resumo([
-      problema(1, 'greedy', certas: 1, total: 3, data: DateTime(2026, 11, 20)),
-      problema(2, 'greedy', certas: 2, total: 3, data: DateTime(2026, 11, 22)),
+  test('evolution matches the rounded scores displayed on screen', () {
+    final s = buildSummary([
+      buildProblem(
+        1,
+        'greedy',
+        correct: 1,
+        total: 3,
+        date: DateTime(2026, 11, 20),
+      ),
+      buildProblem(
+        2,
+        'greedy',
+        correct: 2,
+        total: 3,
+        date: DateTime(2026, 11, 22),
+      ),
     ]);
-    // 6,7 - 3,3 = 3,4, e não 3,3 (66,67 - 33,33)
-    expect(formatarNota(r.scoreTimeline.first.score), '3,3');
-    expect(formatarNota(r.scoreTimeline.last.score), '6,7');
-    expect(formatarEvolucao(r.scoreEvolution!), '+3,4');
+    // 6.7 - 3.3 = 3.4, rather than 3.3 (66.67 - 33.33).
+    expect(formatScore(s.scoreTimeline.first.score), '3,3');
+    expect(formatScore(s.scoreTimeline.last.score), '6,7');
+    expect(formatEvolution(s.scoreEvolution!), '+3,4');
   });
 
-  test('rótulo da semana cobre só os dias do mês', () {
-    List<String> semanas(DateTime mes) =>
-        MonthActivity.of(mes, []).weeks.map(formatarSemana).toList();
-    expect(semanas(DateTime(2026, 11)), [
+  test('week label covers only days within the month', () {
+    List<String> weeksFor(DateTime month) =>
+        MonthActivity.of(month, []).weeks.map(formatWeekRange).toList();
+    expect(weeksFor(DateTime(2026, 11)), [
       '1–7',
       '8–14',
       '15–21',
       '22–28',
       '29–30',
     ]);
-    expect(semanas(DateTime(2026, 8)).first, '1'); // começa num sábado
-    expect(semanas(DateTime(2026, 8)).last, '30–31');
+    expect(weeksFor(DateTime(2026, 8)).first, '1'); // starts on Saturday
+    expect(weeksFor(DateTime(2026, 8)).last, '30–31');
   });
 
-  test('formatos para a tela', () {
-    expect(formatarNota(84), '8,4');
-    expect(formatarNota(100), '10,0');
-    expect(formatarEvolucao(18), '+1,8');
-    expect(formatarEvolucao(-25), '-2,5');
-    expect(formatarEvolucao(0), '0,0');
-    expect(formatarEvolucao(-0.1), '0,0');
-    expect(formatarPorcentagem(7 / 18), '39%');
-    expect(formatarTempo(0), '0m');
-    expect(formatarTempo(45), '45s');
-    expect(formatarTempo(20 * 60), '20m');
-    expect(formatarTempo(4 * 3600 + 20 * 60 + 59), '4h 20m');
-    expect(formatarQuantidade(1, 'dia', 'dias'), '1 dia');
-    expect(formatarQuantidade(0, 'dia', 'dias'), '0 dias');
-    expect(formatarDiaMes(DateTime(2026, 11, 12)), '12 nov');
-    expect(formatarMes(DateTime(2026, 11)), 'Novembro 2026');
+  test('UI display formatters', () {
+    expect(formatScore(84), '8,4');
+    expect(formatScore(100), '10,0');
+    expect(formatEvolution(18), '+1,8');
+    expect(formatEvolution(-25), '-2,5');
+    expect(formatEvolution(0), '0,0');
+    expect(formatEvolution(-0.1), '0,0');
+    expect(formatPercentage(7 / 18), '39%');
+    expect(formatDuration(0), '0m');
+    expect(formatDuration(45), '45s');
+    expect(formatDuration(20 * 60), '20m');
+    expect(formatDuration(4 * 3600 + 20 * 60 + 59), '4h 20m');
+    expect(formatQuantity(1, 'dia', 'dias'), '1 dia');
+    expect(formatQuantity(0, 'dia', 'dias'), '0 dias');
+    expect(formatDayMonth(DateTime(2026, 11, 12)), '12 nov');
+    expect(formatMonthYear(DateTime(2026, 11)), 'Novembro 2026');
   });
 }

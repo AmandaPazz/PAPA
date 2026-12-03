@@ -1,41 +1,41 @@
-/// Programa em blocos da Oficina: valores (expressões, imutáveis) e comandos
-/// (mutáveis, com id, para o editor inserir, remover e reordenar).
+/// Block-based program model for the Logic Lab: immutable value expressions
+/// and mutable statements (with IDs for inserting, removing, and reordering).
 library;
 
-/// Bloco de valor. Um encaixe vazio é `null`.
+/// Value expression block. An empty slot is `null`.
 sealed class LabExpr {
   const LabExpr();
 
-  /// Texto do bloco como aparece na tela.
+  /// Human-readable label shown on screen.
   String get label;
 
   Map<String, dynamic> toJson();
 
-  static LabExpr? fromJson(Object? j) {
-    if (j == null) return null;
-    final m = j as Map<String, dynamic>;
-    LabExpr? e(String k) => fromJson(m[k]);
+  static LabExpr? fromJson(Object? json) {
+    if (json == null) return null;
+    final m = json as Map<String, dynamic>;
+    LabExpr? expr(String k) => fromJson(m[k]);
     return switch (m['t']) {
       'num' => NumExpr(m['v'] as int),
       'var' => VarExpr(m['v'] as String),
-      'item' => ItemExpr(m['vec'] as String, e('i')),
+      'item' => ItemExpr(m['vec'] as String, expr('i')),
       'veclen' => VecLenExpr(m['vec'] as String),
-      'textlen' => TextLenExpr(e('a')),
-      'bin' => BinExpr(m['op'] as String, e('a'), e('b')),
-      'cmp' => CmpExpr(m['op'] as String, e('a'), e('b')),
-      'logic' => LogicExpr(m['op'] as String, e('a'), e('b')),
-      'dist' => DistExpr(e('a'), e('b')),
+      'textlen' => TextLenExpr(expr('a')),
+      'bin' => BinExpr(m['op'] as String, expr('a'), expr('b')),
+      'cmp' => CmpExpr(m['op'] as String, expr('a'), expr('b')),
+      'logic' => LogicExpr(m['op'] as String, expr('a'), expr('b')),
+      'dist' => DistExpr(expr('a'), expr('b')),
       'marked' => MarkedCountExpr(m['alvo'] as String),
-      'ismarked' => IsMarkedExpr(m['alvo'] as String, e('i')),
+      'ismarked' => IsMarkedExpr(m['alvo'] as String, expr('i')),
       'lines' => const LinesCountExpr(),
-      _ => throw FormatException('Bloco de valor desconhecido: ${m['t']}'),
+      _ => throw FormatException('Unknown value block: ${m['t']}'),
     };
   }
 }
 
-String _rotulo(LabExpr? e) => e?.label ?? '?';
+String _slotLabel(LabExpr? e) => e?.label ?? '?';
 
-/// Número fixo.
+/// Constant integer literal.
 class NumExpr extends LabExpr {
   final int value;
   const NumExpr(this.value);
@@ -45,7 +45,7 @@ class NumExpr extends LabExpr {
   Map<String, dynamic> toJson() => {'t': 'num', 'v': value};
 }
 
-/// Valor de uma variável.
+/// Variable reference.
 class VarExpr extends LabExpr {
   final String name;
   const VarExpr(this.name);
@@ -55,13 +55,13 @@ class VarExpr extends LabExpr {
   Map<String, dynamic> toJson() => {'t': 'var', 'v': name};
 }
 
-/// Elemento de um vetor: `vetor[i]`.
+/// Vector element lookup: `vector[i]`.
 class ItemExpr extends LabExpr {
   final String vector;
   final LabExpr? index;
   const ItemExpr(this.vector, this.index);
   @override
-  String get label => '$vector[${_rotulo(index)}]';
+  String get label => '$vector[${_slotLabel(index)}]';
   @override
   Map<String, dynamic> toJson() => {
     't': 'item',
@@ -70,7 +70,7 @@ class ItemExpr extends LabExpr {
   };
 }
 
-/// Quantidade de elementos de um vetor.
+/// Number of elements in a vector.
 class VecLenExpr extends LabExpr {
   final String vector;
   const VecLenExpr(this.vector);
@@ -80,24 +80,24 @@ class VecLenExpr extends LabExpr {
   Map<String, dynamic> toJson() => {'t': 'veclen', 'vec': vector};
 }
 
-/// Quantidade de letras de uma palavra.
+/// Number of characters in a word.
 class TextLenExpr extends LabExpr {
   final LabExpr? of;
   const TextLenExpr(this.of);
   @override
-  String get label => 'tamanho(${_rotulo(of)})';
+  String get label => 'tamanho(${_slotLabel(of)})';
   @override
   Map<String, dynamic> toJson() => {'t': 'textlen', 'a': of?.toJson()};
 }
 
-/// Conta com dois números: `+` ou `−`.
+/// Binary arithmetic operation: `+` or `−`.
 class BinExpr extends LabExpr {
   final String op;
   final LabExpr? a;
   final LabExpr? b;
   const BinExpr(this.op, this.a, this.b);
   @override
-  String get label => '${_rotulo(a)} $op ${_rotulo(b)}';
+  String get label => '${_slotLabel(a)} $op ${_slotLabel(b)}';
   @override
   Map<String, dynamic> toJson() => {
     't': 'bin',
@@ -107,14 +107,14 @@ class BinExpr extends LabExpr {
   };
 }
 
-/// Comparação: `<`, `≤`, `>`, `≥`, `=` ou `≠`.
+/// Comparison operation: `<`, `≤`, `>`, `≥`, `=`, or `≠`.
 class CmpExpr extends LabExpr {
   final String op;
   final LabExpr? a;
   final LabExpr? b;
   const CmpExpr(this.op, this.a, this.b);
   @override
-  String get label => '${_rotulo(a)} $op ${_rotulo(b)}';
+  String get label => '${_slotLabel(a)} $op ${_slotLabel(b)}';
   @override
   Map<String, dynamic> toJson() => {
     't': 'cmp',
@@ -124,14 +124,14 @@ class CmpExpr extends LabExpr {
   };
 }
 
-/// Junta duas condições com `e` ou `ou`.
+/// Combines two boolean conditions with `e` (and) or `ou` (or).
 class LogicExpr extends LabExpr {
   final String op;
   final LabExpr? a;
   final LabExpr? b;
   const LogicExpr(this.op, this.a, this.b);
   @override
-  String get label => '${_rotulo(a)} $op ${_rotulo(b)}';
+  String get label => '${_slotLabel(a)} $op ${_slotLabel(b)}';
   @override
   Map<String, dynamic> toJson() => {
     't': 'logic',
@@ -141,13 +141,13 @@ class LogicExpr extends LabExpr {
   };
 }
 
-/// Distância entre dois números (sempre positiva).
+/// Absolute distance between two numbers.
 class DistExpr extends LabExpr {
   final LabExpr? a;
   final LabExpr? b;
   const DistExpr(this.a, this.b);
   @override
-  String get label => 'distância(${_rotulo(a)}, ${_rotulo(b)})';
+  String get label => 'distância(${_slotLabel(a)}, ${_slotLabel(b)})';
   @override
   Map<String, dynamic> toJson() => {
     't': 'dist',
@@ -156,7 +156,7 @@ class DistExpr extends LabExpr {
   };
 }
 
-/// Quantas posições estão marcadas em [target].
+/// Number of marked positions in [target].
 class MarkedCountExpr extends LabExpr {
   final String target;
   const MarkedCountExpr(this.target);
@@ -166,13 +166,13 @@ class MarkedCountExpr extends LabExpr {
   Map<String, dynamic> toJson() => {'t': 'marked', 'alvo': target};
 }
 
-/// Se a posição de [target] está marcada.
+/// Whether [index] in [target] is currently marked.
 class IsMarkedExpr extends LabExpr {
   final String target;
   final LabExpr? index;
   const IsMarkedExpr(this.target, this.index);
   @override
-  String get label => '$target[${_rotulo(index)}] marcado';
+  String get label => '$target[${_slotLabel(index)}] marcado';
   @override
   Map<String, dynamic> toJson() => {
     't': 'ismarked',
@@ -181,7 +181,7 @@ class IsMarkedExpr extends LabExpr {
   };
 }
 
-/// Quantas linhas o texto já tem.
+/// Current number of lines in the text output.
 class LinesCountExpr extends LabExpr {
   const LinesCountExpr();
   @override
@@ -190,7 +190,7 @@ class LinesCountExpr extends LabExpr {
   Map<String, dynamic> toJson() => {'t': 'lines'};
 }
 
-/// Como a variável recebe o valor num [AssignStmt].
+/// Assignment mode for an [AssignStmt].
 enum LabAssign {
   set('guardar em', 'set'),
   add('somar em', 'add'),
@@ -202,68 +202,68 @@ enum LabAssign {
   final String key;
 }
 
-/// Bloco de comando. Os controles têm corpos (listas) com outros comandos.
+/// Statement block. Control blocks contain nested statement bodies.
 sealed class LabStmt {
   final String id;
   LabStmt(this.id);
 
-  /// Corpos de comandos dentro deste (vazio para ações).
+  /// Nested statement bodies inside this block (empty for action blocks).
   List<List<LabStmt>> get bodies => const [];
 
   Map<String, dynamic> toJson();
 
-  static List<Map<String, dynamic>> listToJson(List<LabStmt> l) => [
-    for (final s in l) s.toJson(),
+  static List<Map<String, dynamic>> listToJson(List<LabStmt> list) => [
+    for (final s in list) s.toJson(),
   ];
 
-  static List<LabStmt> listFromJson(Object? j) => [
-    for (final s in j as List? ?? []) fromJson(s as Map<String, dynamic>),
+  static List<LabStmt> listFromJson(Object? json) => [
+    for (final s in json as List? ?? []) fromJson(s as Map<String, dynamic>),
   ];
 
   static LabStmt fromJson(Map<String, dynamic> m) {
     final id = m['id'] as String;
-    LabExpr? e(String k) => LabExpr.fromJson(m[k]);
-    List<LabStmt> corpo(String k) => listFromJson(m[k]);
+    LabExpr? expr(String k) => LabExpr.fromJson(m[k]);
+    List<LabStmt> body(String k) => listFromJson(m[k]);
     return switch (m['t']) {
       'foreach' => ForEachStmt(
         id,
         m['var'] as String,
         m['vec'] as String,
-        corpo('body'),
+        body('body'),
       ),
       'forindex' => ForIndexStmt(
         id,
         m['var'] as String,
         m['vec'] as String,
-        corpo('body'),
+        body('body'),
       ),
       'forrange' => ForRangeStmt(
         id,
         m['var'] as String,
-        e('from'),
-        e('to'),
-        corpo('body'),
+        expr('from'),
+        expr('to'),
+        body('body'),
       ),
-      'while' => WhileStmt(id, e('cond'), corpo('body')),
-      'if' => IfStmt(id, e('cond'), corpo('then'), corpo('else')),
+      'while' => WhileStmt(id, expr('cond'), body('body')),
+      'if' => IfStmt(id, expr('cond'), body('then'), body('else')),
       'assign' => AssignStmt(
         id,
         LabAssign.values.firstWhere((a) => a.key == m['kind']),
         m['var'] as String,
-        e('expr'),
+        expr('expr'),
       ),
-      'vecadd' => VecAddStmt(id, m['vec'] as String, e('i'), e('expr')),
-      'mark' => MarkStmt(id, m['alvo'] as String, e('i')),
+      'vecadd' => VecAddStmt(id, m['vec'] as String, expr('i'), expr('expr')),
+      'mark' => MarkStmt(id, m['alvo'] as String, expr('i')),
       'clear' => ClearMarksStmt(id, m['alvo'] as String),
-      'append' => AppendWordStmt(id, e('expr')),
+      'append' => AppendWordStmt(id, expr('expr')),
       'newline' => NewLineStmt(id),
       'pointer' => PointerStmt(
         id,
         m['p'] as String,
         m['vec'] as String,
-        e('i'),
+        expr('i'),
       ),
-      _ => throw FormatException('Bloco desconhecido: ${m['t']}'),
+      _ => throw FormatException('Unknown statement block: ${m['t']}'),
     };
   }
 }
@@ -287,7 +287,7 @@ class ForEachStmt extends LabStmt {
   };
 }
 
-/// "Para cada posição [varName] de [vector]" (0 até o tamanho − 1).
+/// "Para cada posição [varName] de [vector]" (`0` to `length - 1`).
 class ForIndexStmt extends LabStmt {
   String varName;
   String vector;
@@ -368,7 +368,7 @@ class IfStmt extends LabStmt {
   };
 }
 
-/// "guardar em", "somar em", "guardar maior em", "guardar menor em".
+/// "guardar em", "somar em", "guardar maior em", or "guardar menor em".
 class AssignStmt extends LabStmt {
   LabAssign kind;
   String varName;
@@ -441,7 +441,7 @@ class NewLineStmt extends LabStmt {
   Map<String, dynamic> toJson() => {'t': 'newline', 'id': id};
 }
 
-/// "mover ponteiro [pointer] de [vector] para [index]" (só para ver).
+/// "mover ponteiro [pointer] de [vector] para [index]" (visual only).
 class PointerStmt extends LabStmt {
   String pointer;
   String vector;
@@ -457,31 +457,31 @@ class PointerStmt extends LabStmt {
   };
 }
 
-/// Todos os comandos de [programa], em profundidade.
-Iterable<LabStmt> todosOsBlocos(List<LabStmt> programa) sync* {
-  for (final s in programa) {
+/// Depth-first traversal of all statements in [program].
+Iterable<LabStmt> allBlocks(List<LabStmt> program) sync* {
+  for (final s in program) {
     yield s;
-    for (final corpo in s.bodies) {
-      yield* todosOsBlocos(corpo);
+    for (final body in s.bodies) {
+      yield* allBlocks(body);
     }
   }
 }
 
-/// Remove o comando [id] de onde estiver; devolve se achou.
-bool removerBloco(List<LabStmt> programa, String id) {
-  final i = programa.indexWhere((s) => s.id == id);
+/// Removes the statement with [id] from [program]; returns whether it was found.
+bool removeBlock(List<LabStmt> program, String id) {
+  final i = program.indexWhere((s) => s.id == id);
   if (i >= 0) {
-    programa.removeAt(i);
+    program.removeAt(i);
     return true;
   }
-  for (final s in programa) {
-    for (final corpo in s.bodies) {
-      if (removerBloco(corpo, id)) return true;
+  for (final s in program) {
+    for (final body in s.bodies) {
+      if (removeBlock(body, id)) return true;
     }
   }
   return false;
 }
 
-/// Cópia independente de [programa].
-List<LabStmt> copiarPrograma(List<LabStmt> programa) =>
-    LabStmt.listFromJson(LabStmt.listToJson(programa));
+/// Independent deep copy of [program].
+List<LabStmt> copyProgram(List<LabStmt> program) =>
+    LabStmt.listFromJson(LabStmt.listToJson(program));

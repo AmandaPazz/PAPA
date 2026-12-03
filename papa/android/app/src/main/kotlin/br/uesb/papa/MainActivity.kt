@@ -1,4 +1,4 @@
-package com.example.papa
+package br.uesb.papa
 
 import android.Manifest
 import android.content.Context
@@ -11,8 +11,12 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
+/**
+ * Main Android activity hosting the Flutter engine and exposing native
+ * haptic feedback and daily study reminder channels.
+ */
 class MainActivity : FlutterActivity() {
-    private val channelName = "com.example.papa/device_feedback"
+    private val channelName = "br.uesb.papa/device_feedback"
     private val notificationPermissionRequestCode = 7001
 
     private var pendingPermissionResult: MethodChannel.Result? = null

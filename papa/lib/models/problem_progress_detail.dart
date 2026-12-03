@@ -1,12 +1,12 @@
-/// Detalhe do progresso em um problema: histórico e desempenho por pergunta.
+/// Detailed progress for a single problem: attempt history and per-question stats.
 class ProblemProgressDetail {
-  /// Tentativas do aluno, da mais antiga para a mais recente.
+  /// Student attempts ordered from oldest to newest.
   final List<AttemptRecord> attempts;
 
-  /// Todas as perguntas do problema, na ordem do quiz, mesmo as não respondidas.
+  /// All questions for the problem in quiz order, including unanswered ones.
   final List<QuestionStats> perQuestion;
 
-  /// Pergunta com mais erros (no empate, a de menor acerto); nula se não errou.
+  /// Question with the most errors (ties broken by lowest accuracy); null if none missed.
   final QuestionStats? mostMissedQuestion;
 
   const ProblemProgressDetail({
@@ -16,24 +16,24 @@ class ProblemProgressDetail {
   });
 }
 
-/// Uma tentativa no histórico do problema.
+/// A single attempt in the problem history.
 class AttemptRecord {
-  /// 1 para a primeira tentativa, 2 para a segunda...
+  /// 1-based attempt index (1 for first attempt, 2 for second, etc.).
   final int attemptNumber;
 
-  /// Nota, de 0 a 100.
+  /// Score from 0 to 100.
   final double score;
 
-  /// Perguntas certas.
+  /// Number of correct answers.
   final int correctCount;
 
-  /// Perguntas do quiz.
+  /// Total questions in the quiz.
   final int totalQuestions;
 
-  /// Duração em segundos (0 se não foi registrada).
+  /// Duration in seconds (0 if not recorded).
   final int timeSeconds;
 
-  /// Data e hora local em que terminou.
+  /// Local date and time when the attempt finished.
   final DateTime completedAt;
 
   const AttemptRecord({
@@ -46,21 +46,21 @@ class AttemptRecord {
   });
 }
 
-/// Desempenho do aluno em uma pergunta, somando todas as tentativas.
+/// Student performance on a single question aggregated across all attempts.
 class QuestionStats {
-  /// Posição da pergunta no quiz (question_order).
+  /// Question position in the quiz (`question_order`).
   final int questionOrder;
 
-  /// Enunciado.
+  /// Question statement.
   final String statement;
 
-  /// Vezes em que foi respondida.
+  /// Number of times answered.
   final int timesAnswered;
 
-  /// Vezes em que acertou.
+  /// Number of times answered correctly.
   final int timesCorrect;
 
-  /// timesCorrect / timesAnswered, de 0 a 1 (0 se nunca respondida).
+  /// `timesCorrect / timesAnswered` from 0 to 1 (0 if never answered).
   final double accuracy;
 
   const QuestionStats({
@@ -71,6 +71,6 @@ class QuestionStats {
     required this.accuracy,
   });
 
-  /// Vezes em que errou.
+  /// Number of times answered incorrectly.
   int get timesWrong => timesAnswered - timesCorrect;
 }

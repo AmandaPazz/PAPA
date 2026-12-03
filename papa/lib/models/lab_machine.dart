@@ -2,16 +2,16 @@ import 'dart:math' as math;
 
 import 'lab_program.dart';
 
-/// Estruturas iniciais de um problema: vetores, variáveis, alvos que podem
-/// ser marcados (com tamanho) e se há texto em linhas.
+/// Initial data structures of a problem: vectors, variables, markable targets
+/// (with size), and whether line-based text output is enabled.
 class LabWorld {
   final Map<String, List<Object>> vectors;
 
-  /// Valores iniciais (números ou palavras).
+  /// Initial variable values (integers or words).
   final Map<String, Object> variables;
 
-  /// Alvo → quantidade de posições. Um alvo com o nome de um vetor marca as
-  /// células desse vetor.
+  /// Target name -> number of positions. A target matching a vector name
+  /// marks cells of that vector.
   final Map<String, int> markSizes;
   final bool lines;
 
@@ -23,7 +23,7 @@ class LabWorld {
   });
 }
 
-/// Erro ao montar ou rodar o programa, no bloco [blockId].
+/// Error while compiling or running the program, at [blockId].
 class LabRunError {
   final String message;
   final String? blockId;
@@ -31,29 +31,29 @@ class LabRunError {
   const LabRunError(this.message, this.blockId);
 }
 
-class _Falha implements Exception {
-  final String mensagem;
-  const _Falha(this.mensagem);
+class _Failure implements Exception {
+  final String message;
+  const _Failure(this.message);
 }
 
-/// Uma instrução da máquina; [block] é o comando de origem (destacado).
+/// A compiled VM instruction; [block] is the source statement ID (highlighted).
 sealed class _Instr {
   final String block;
   const _Instr(this.block);
 }
 
-/// Executa um comando simples (ação ou atribuição).
+/// Executes a simple statement (action or assignment).
 class _Exec extends _Instr {
   final LabStmt stmt;
   const _Exec(super.block, this.stmt);
 }
 
-/// Atribuição criada pelo compilador (contadores dos laços).
+/// Compiler-generated assignment (loop counters).
 class _Set extends _Instr {
   final String name;
   final LabExpr value;
 
-  /// Ponteiro (nome, vetor, contador) que passa a mostrar o elemento lido.
+  /// Pointer `(name, vector, counter)` updated to track the current element.
   final (String, String, String)? follow;
   const _Set(super.block, this.name, this.value, {this.follow});
 }
@@ -69,9 +69,9 @@ class _Jump extends _Instr {
   _Jump(super.block);
 }
 
-/// Executa um programa em blocos, uma instrução por passo. Cada instrução
-/// conta uma operação. Determinística: o mesmo programa e as mesmas
-/// estruturas dão sempre o mesmo resultado.
+/// Executes a block program one instruction per step. Every instruction
+/// counts as one operation. Deterministic: the same program and world always
+/// produce the same result.
 class LabMachine {
   final Map<String, List<Object>> vectors;
   final Map<String, Object> vars;
@@ -80,15 +80,15 @@ class LabMachine {
   final List<List<String>> lines = [];
   final bool hasLines;
 
-  /// Ponteiros para mostrar: nome → (vetor, posição). Os dos laços "Para
-  /// cada" usam o nome da variável; as setas soltas, "seta nome".
+  /// Pointers to display: `name -> (vector, index)`. "For each" loops use
+  /// the variable name; standalone pointers use `"seta $name"`.
   final Map<String, (String, int)> pointers = {};
 
-  /// Variáveis dos laços (para dar a cada uma a sua cor).
+  /// Loop counter variables (each gets its own color).
   final Set<String> loopVars = {};
 
   final _code = <_Instr>[];
-  final _seguidores = <(String, String, String)>[];
+  final _followers = <(String, String, String)>[];
   int _pc = 0;
   int ops = 0;
   LabRunError? error;
@@ -103,50 +103,50 @@ class LabMachine {
       markSizes = {...world.markSizes},
       hasLines = world.lines {
     try {
-      _compilar(program);
+      _compile(program);
     } on LabRunError catch (e) {
       error = e;
     }
   }
 
-  /// Terminou (normalmente ou com erro).
+  /// Whether execution finished (normally or with an error).
   bool get finished => error != null || _pc >= _code.length;
 
-  /// Bloco que vai rodar agora; nulo quando terminou.
+  /// Block ID about to execute next, or null when finished.
   String? get currentBlock => finished ? null : _code[_pc].block;
 
-  /// Variáveis visíveis (sem os contadores internos dos laços).
+  /// Visible variables (excluding internal `#`-prefixed loop counters).
   Map<String, Object> get visibleVars => {
     for (final MapEntry(:key, :value) in vars.entries)
       if (!key.startsWith('#')) key: value,
   };
 
-  // ---------------------------------------------------------------- compilar
+  // ---------------------------------------------------------------- compile
 
-  void _compilar(List<LabStmt> programa) {
-    for (final s in programa) {
-      _comando(s);
+  void _compile(List<LabStmt> program) {
+    for (final s in program) {
+      _compileStmt(s);
     }
   }
 
-  static Never _incompleto(String id) =>
+  static Never _incomplete(String id) =>
       throw LabRunError('Complete o bloco: falta um valor.', id);
 
-  void _exigir(LabExpr? e, String id) {
-    if (e == null) _incompleto(id);
+  void _requireExpr(LabExpr? e, String id) {
+    if (e == null) _incomplete(id);
     switch (e) {
       case ItemExpr(:final index):
-        _exigir(index, id);
+        _requireExpr(index, id);
       case TextLenExpr(:final of):
-        _exigir(of, id);
+        _requireExpr(of, id);
       case BinExpr(:final a, :final b) ||
           CmpExpr(:final a, :final b) ||
           LogicExpr(:final a, :final b) ||
           DistExpr(:final a, :final b):
-        _exigir(a, id);
-        _exigir(b, id);
+        _requireExpr(a, id);
+        _requireExpr(b, id);
       case IsMarkedExpr(:final index):
-        _exigir(index, id);
+        _requireExpr(index, id);
       case NumExpr() ||
           VarExpr() ||
           VecLenExpr() ||
@@ -156,24 +156,29 @@ class LabMachine {
     }
   }
 
-  void _laco(String id, LabExpr cond, void Function() corpo, _Instr passo) {
-    final teste = _JumpIfFalse(id, cond);
-    final inicio = _code.length;
-    _code.add(teste);
-    corpo();
-    _code.add(passo);
-    _code.add(_Jump(id)..target = inicio);
-    teste.target = _code.length;
+  void _emitLoop(
+    String id,
+    LabExpr cond,
+    void Function() compileBody,
+    _Instr increment,
+  ) {
+    final test = _JumpIfFalse(id, cond);
+    final start = _code.length;
+    _code.add(test);
+    compileBody();
+    _code.add(increment);
+    _code.add(_Jump(id)..target = start);
+    test.target = _code.length;
   }
 
-  void _comando(LabStmt s) {
+  void _compileStmt(LabStmt s) {
     final id = s.id;
     switch (s) {
       case ForEachStmt(:final varName, :final vector, :final body):
         loopVars.add(varName);
         final k = '#$id';
         _code.add(_Set(id, k, const NumExpr(0)));
-        _laco(id, CmpExpr('<', VarExpr(k), VecLenExpr(vector)), () {
+        _emitLoop(id, CmpExpr('<', VarExpr(k), VecLenExpr(vector)), () {
           _code.add(
             _Set(
               id,
@@ -182,175 +187,175 @@ class LabMachine {
               follow: (varName, vector, k),
             ),
           );
-          body.forEach(_comando);
+          body.forEach(_compileStmt);
         }, _Set(id, k, BinExpr('+', VarExpr(k), const NumExpr(1))));
       case ForIndexStmt(:final varName, :final vector, :final body):
         loopVars.add(varName);
         _code.add(_Set(id, varName, const NumExpr(0)));
-        _seguidores.add((varName, vector, varName));
-        _laco(
+        _followers.add((varName, vector, varName));
+        _emitLoop(
           id,
           CmpExpr('<', VarExpr(varName), VecLenExpr(vector)),
-          () => body.forEach(_comando),
+          () => body.forEach(_compileStmt),
           _Set(id, varName, BinExpr('+', VarExpr(varName), const NumExpr(1))),
         );
       case ForRangeStmt(:final varName, :final from, :final to, :final body):
         loopVars.add(varName);
-        _exigir(from, id);
-        _exigir(to, id);
+        _requireExpr(from, id);
+        _requireExpr(to, id);
         _code.add(_Set(id, varName, from!));
-        _laco(
+        _emitLoop(
           id,
           CmpExpr('≤', VarExpr(varName), to!),
-          () => body.forEach(_comando),
+          () => body.forEach(_compileStmt),
           _Set(id, varName, BinExpr('+', VarExpr(varName), const NumExpr(1))),
         );
       case WhileStmt(:final cond, :final body):
-        _exigir(cond, id);
-        final teste = _JumpIfFalse(id, cond!);
-        final inicio = _code.length;
-        _code.add(teste);
-        body.forEach(_comando);
-        _code.add(_Jump(id)..target = inicio);
-        teste.target = _code.length;
+        _requireExpr(cond, id);
+        final test = _JumpIfFalse(id, cond!);
+        final start = _code.length;
+        _code.add(test);
+        body.forEach(_compileStmt);
+        _code.add(_Jump(id)..target = start);
+        test.target = _code.length;
       case IfStmt(:final cond, :final then, :final otherwise):
-        _exigir(cond, id);
-        final teste = _JumpIfFalse(id, cond!);
-        _code.add(teste);
-        then.forEach(_comando);
+        _requireExpr(cond, id);
+        final test = _JumpIfFalse(id, cond!);
+        _code.add(test);
+        then.forEach(_compileStmt);
         if (otherwise.isEmpty) {
-          teste.target = _code.length;
+          test.target = _code.length;
         } else {
-          final pula = _Jump(id);
-          _code.add(pula);
-          teste.target = _code.length;
-          otherwise.forEach(_comando);
-          pula.target = _code.length;
+          final skipElse = _Jump(id);
+          _code.add(skipElse);
+          test.target = _code.length;
+          otherwise.forEach(_compileStmt);
+          skipElse.target = _code.length;
         }
       case AssignStmt(:final expr):
-        _exigir(expr, id);
+        _requireExpr(expr, id);
         _code.add(_Exec(id, s));
       case VecAddStmt(:final index, :final expr):
-        _exigir(index, id);
-        _exigir(expr, id);
+        _requireExpr(index, id);
+        _requireExpr(expr, id);
         _code.add(_Exec(id, s));
       case MarkStmt(:final index) || PointerStmt(:final index):
-        _exigir(index, id);
+        _requireExpr(index, id);
         _code.add(_Exec(id, s));
       case AppendWordStmt(:final expr):
-        _exigir(expr, id);
+        _requireExpr(expr, id);
         _code.add(_Exec(id, s));
       case ClearMarksStmt() || NewLineStmt():
         _code.add(_Exec(id, s));
     }
   }
 
-  // ---------------------------------------------------------------- executar
+  // ---------------------------------------------------------------- execute
 
-  /// Roda uma instrução.
+  /// Runs a single instruction.
   void step() {
     if (finished) return;
     final instr = _code[_pc];
     ops++;
     try {
-      _pc = _executar(instr);
-      _seguirPonteiros();
-    } on _Falha catch (f) {
-      error = LabRunError(f.mensagem, instr.block);
+      _pc = _execute(instr);
+      _updatePointers();
+    } on _Failure catch (f) {
+      error = LabRunError(f.message, instr.block);
     }
   }
 
-  /// Roda até terminar ou passar de [budget] operações; devolve se
-  /// terminou dentro do limite.
+  /// Runs until completion or [budget] operations are reached; returns whether
+  /// execution completed within the budget.
   bool run(int budget) {
     while (!finished) {
       if (ops >= budget) return false;
       final instr = _code[_pc];
       ops++;
       try {
-        _pc = _executar(instr);
-      } on _Falha catch (f) {
-        error = LabRunError(f.mensagem, instr.block);
+        _pc = _execute(instr);
+      } on _Failure catch (f) {
+        error = LabRunError(f.message, instr.block);
       }
     }
-    _seguirPonteiros();
+    _updatePointers();
     return true;
   }
 
-  void _seguirPonteiros() {
-    for (final (nome, vetor, contador) in _seguidores) {
-      final i = vars[contador];
-      final v = vectors[vetor];
+  void _updatePointers() {
+    for (final (name, vector, counter) in _followers) {
+      final i = vars[counter];
+      final v = vectors[vector];
       if (i is int && v != null && i >= 0 && i < v.length) {
-        pointers[nome] = (vetor, i);
+        pointers[name] = (vector, i);
       }
     }
   }
 
-  int _executar(_Instr instr) {
+  int _execute(_Instr instr) {
     switch (instr) {
       case _Set(:final name, :final value, :final follow):
-        vars[name] = _valor(value);
+        vars[name] = _eval(value);
         if (follow case (final p, final v, final k)) {
           pointers[p] = (v, vars[k]! as int);
         }
       case _Jump(:final target):
         return target;
       case _JumpIfFalse(:final cond, :final target):
-        if (!_condicao(cond)) return target;
+        if (!_evalCondition(cond)) return target;
       case _Exec(:final stmt):
-        _acao(stmt);
+        _executeAction(stmt);
     }
     return _pc + 1;
   }
 
-  void _acao(LabStmt s) {
+  void _executeAction(LabStmt s) {
     switch (s) {
       case AssignStmt(:final kind, :final varName, :final expr):
-        final valor = _valor(expr!);
+        final value = _eval(expr!);
         if (kind == LabAssign.set) {
-          vars[varName] = valor;
+          vars[varName] = value;
           return;
         }
-        final v = _inteiro(valor, 'o valor');
-        final antes = _inteiro(vars[varName] ?? 0, varName);
+        final v = _requireInt(value, 'o valor');
+        final prev = _requireInt(vars[varName] ?? 0, varName);
         vars[varName] = switch (kind) {
           LabAssign.set => v,
-          LabAssign.add => antes + v,
-          LabAssign.max => math.max(antes, v),
-          LabAssign.min => math.min(antes, v),
+          LabAssign.add => prev + v,
+          LabAssign.max => math.max(prev, v),
+          LabAssign.min => math.min(prev, v),
         };
       case VecAddStmt(:final vector, :final index, :final expr):
-        final lista = _vetor(vector);
-        final i = _posicao(vector, lista.length, _valor(index!));
-        lista[i] =
-            _inteiro(lista[i], '$vector[$i]') +
-            _inteiro(_valor(expr!), 'o valor');
+        final list = _getVector(vector);
+        final i = _requireIndex(vector, list.length, _eval(index!));
+        list[i] =
+            _requireInt(list[i], '$vector[$i]') +
+            _requireInt(_eval(expr!), 'o valor');
       case MarkStmt(:final target, :final index):
-        final tamanho = _tamanhoDoAlvo(target);
-        marks[target]!.add(_posicao(target, tamanho, _valor(index!)));
+        final size = _getTargetSize(target);
+        marks[target]!.add(_requireIndex(target, size, _eval(index!)));
       case ClearMarksStmt(:final target):
-        _tamanhoDoAlvo(target);
+        _getTargetSize(target);
         marks[target]!.clear();
       case AppendWordStmt(:final expr):
-        final palavra = _valor(expr!);
-        if (palavra is! String) {
-          throw const _Falha('Só dá para adicionar palavras na linha.');
+        final word = _eval(expr!);
+        if (word is! String) {
+          throw const _Failure('Só dá para adicionar palavras na linha.');
         }
         if (lines.isEmpty) {
-          throw const _Falha(
+          throw const _Failure(
             'Não há linha para a palavra: use "começar nova linha" antes.',
           );
         }
-        lines.last.add(palavra);
+        lines.last.add(word);
       case NewLineStmt():
-        if (!hasLines) throw const _Falha('Este problema não tem linhas.');
+        if (!hasLines) throw const _Failure('Este problema não tem linhas.');
         lines.add([]);
       case PointerStmt(:final pointer, :final vector, :final index):
-        final lista = _vetor(vector);
+        final list = _getVector(vector);
         pointers['seta $pointer'] = (
           vector,
-          _posicao(vector, lista.length, _valor(index!)),
+          _requireIndex(vector, list.length, _eval(index!)),
         );
       case ForEachStmt() ||
           ForIndexStmt() ||
@@ -361,66 +366,68 @@ class LabMachine {
     }
   }
 
-  List<Object> _vetor(String nome) =>
-      vectors[nome] ?? (throw _Falha('Não existe o vetor $nome.'));
+  List<Object> _getVector(String name) =>
+      vectors[name] ?? (throw _Failure('Não existe o vetor $name.'));
 
-  int _tamanhoDoAlvo(String alvo) =>
-      markSizes[alvo] ?? (throw _Falha('Não dá para marcar em $alvo.'));
+  int _getTargetSize(String target) =>
+      markSizes[target] ?? (throw _Failure('Não dá para marcar em $target.'));
 
-  int _posicao(String nome, int tamanho, Object v) {
-    final i = _inteiro(v, 'a posição');
-    if (tamanho == 0) throw _Falha('$nome está vazio.');
-    if (i < 0 || i >= tamanho) {
-      throw _Falha('Posição $i fora de $nome (vai de 0 a ${tamanho - 1}).');
+  int _requireIndex(String name, int size, Object v) {
+    final i = _requireInt(v, 'a posição');
+    if (size == 0) throw _Failure('$name está vazio.');
+    if (i < 0 || i >= size) {
+      throw _Failure('Posição $i fora de $name (vai de 0 a ${size - 1}).');
     }
     return i;
   }
 
-  static int _inteiro(Object v, String oQue) => v is int
+  static int _requireInt(Object v, String what) => v is int
       ? v
-      : throw _Falha('Era para $oQue ser um número, mas é ${_tipo(v)}.');
+      : throw _Failure('Era para $what ser um número, mas é ${_typeName(v)}.');
 
-  static String _tipo(Object v) => switch (v) {
+  static String _typeName(Object v) => switch (v) {
     String() => 'uma palavra',
     bool() => 'verdadeiro ou falso',
     _ => 'outra coisa',
   };
 
-  bool _condicao(LabExpr e) {
-    final v = _valor(e);
+  bool _evalCondition(LabExpr e) {
+    final v = _eval(e);
     if (v is bool) return v;
-    throw _Falha('A condição precisa ser uma comparação, mas é ${_tipo(v)}.');
+    throw _Failure('A condição precisa ser uma comparação, mas é ${_typeName(v)}.');
   }
 
-  Object _valor(LabExpr e) {
+  Object _eval(LabExpr e) {
     switch (e) {
       case NumExpr(:final value):
         return value;
       case VarExpr(:final name):
         return vars[name] ?? 0;
       case ItemExpr(:final vector, :final index):
-        final lista = _vetor(vector);
-        return lista[_posicao(vector, lista.length, _valor(index!))];
+        final list = _getVector(vector);
+        return list[_requireIndex(vector, list.length, _eval(index!))];
       case VecLenExpr(:final vector):
-        return _vetor(vector).length;
+        return _getVector(vector).length;
       case TextLenExpr(:final of):
-        final v = _valor(of!);
+        final v = _eval(of!);
         if (v is String) return v.length;
-        throw _Falha('tamanho(...) é para palavras, mas recebeu ${_tipo(v)}.');
+        throw _Failure(
+          'tamanho(...) é para palavras, mas recebeu ${_typeName(v)}.',
+        );
       case BinExpr(:final op, :final a, :final b):
-        final x = _inteiro(_valor(a!), 'a conta');
-        final y = _inteiro(_valor(b!), 'a conta');
+        final x = _requireInt(_eval(a!), 'a conta');
+        final y = _requireInt(_eval(b!), 'a conta');
         return op == '+' ? x + y : x - y;
       case DistExpr(:final a, :final b):
-        return (_inteiro(_valor(a!), 'a distância') -
-                _inteiro(_valor(b!), 'a distância'))
+        return (_requireInt(_eval(a!), 'a distância') -
+                _requireInt(_eval(b!), 'a distância'))
             .abs();
       case CmpExpr(:final op, :final a, :final b):
-        final x = _valor(a!);
-        final y = _valor(b!);
+        final x = _eval(a!);
+        final y = _eval(b!);
         if (op == '=' || op == '≠') return (x == y) == (op == '=');
-        final p = _inteiro(x, 'a comparação');
-        final q = _inteiro(y, 'a comparação');
+        final p = _requireInt(x, 'a comparação');
+        final q = _requireInt(y, 'a comparação');
         return switch (op) {
           '<' => p < q,
           '≤' => p <= q,
@@ -428,17 +435,17 @@ class LabMachine {
           _ => p >= q,
         };
       case LogicExpr(:final op, :final a, :final b):
-        final x = _condicao(a!);
-        // Como nas linguagens de verdade: só olha o segundo se precisar
-        if (op == 'e') return x && _condicao(b!);
-        return x || _condicao(b!);
+        final x = _evalCondition(a!);
+        // Short-circuit like real languages: only evaluate RHS when needed.
+        if (op == 'e') return x && _evalCondition(b!);
+        return x || _evalCondition(b!);
       case MarkedCountExpr(:final target):
-        _tamanhoDoAlvo(target);
+        _getTargetSize(target);
         return marks[target]?.length ?? 0;
       case IsMarkedExpr(:final target, :final index):
-        final tamanho = _tamanhoDoAlvo(target);
+        final size = _getTargetSize(target);
         return marks[target]!.contains(
-          _posicao(target, tamanho, _valor(index!)),
+          _requireIndex(target, size, _eval(index!)),
         );
       case LinesCountExpr():
         return lines.length;

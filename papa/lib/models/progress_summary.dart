@@ -1,67 +1,65 @@
 import 'activity.dart';
 import 'problem_progress.dart';
 
-/// Resumo do progresso do aluno: tudo que a tela de progresso precisa.
+/// Aggregated student progress summary used by the progress screens.
 ///
-/// Frações para animar arcos e barras vêm em 0..1; notas vêm em 0..100.
-/// Nenhum número é NaN ou infinito, nem para um aluno sem tentativas.
+/// Fractions for animating arcs and bars are in `0..1`; scores are in `0..100`.
+/// No numeric field is ever `NaN` or infinite, even with zero attempts.
 class ProgressSummary {
-  /// Quantidade de problemas cadastrados na trilha.
+  /// Total number of registered problems in the track.
   final int totalProblems;
 
-  /// Quantos deles o aluno concluiu (terminou o quiz com vidas).
+  /// Number of problems completed (quiz finished with remaining lives).
   final int completedProblems;
 
-  /// completedProblems / totalProblems, de 0 a 1 (arco semicircular).
+  /// `completedProblems / totalProblems`, from 0 to 1 (semicircle gauge).
   final double completionRate;
 
-  /// Média das melhores notas (0..100), só dos problemas já tentados.
+  /// Average of best scores (`0..100`) across attempted problems only.
   final double averageBestScore;
 
-  /// Respostas certas / respostas dadas, de 0 a 1, em todas as tentativas.
+  /// Correct answers divided by total answers (`0..1`) across all attempts.
   final double accuracy;
 
-  /// Respostas dadas em todas as tentativas (a mesma pergunta conta de novo a
-  /// cada tentativa).
+  /// Total answers submitted across all attempts (repeated questions count each time).
   final int answeredQuestions;
 
-  /// Quantas dessas respostas estavam certas.
+  /// Total number of those answers that were correct.
   final int correctAnswers;
 
-  /// Total de tentativas salvas, contando repetições do mesmo problema.
+  /// Total saved attempts, including retries of the same problem.
   final int totalAttempts;
 
-  /// Soma do tempo de todas as tentativas, em segundos.
+  /// Sum of durations across all attempts, in seconds.
   final int totalTimeSeconds;
 
-  /// Soma do tempo das tentativas de hoje (dia local), em segundos.
+  /// Sum of durations for today's attempts (local calendar day), in seconds.
   final int todayTimeSeconds;
 
-  /// Dias seguidos com tentativa, terminando hoje ou ontem (0 se quebrou).
+  /// Consecutive days with at least one attempt, ending today or yesterday (0 if broken).
   final int currentStreakDays;
 
-  /// Maior sequência de dias seguidos que o aluno já fez.
+  /// Longest consecutive-day streak achieved by the student.
   final int bestStreakDays;
 
-  /// Sempre 3 itens, na ordem: fácil, médio, difícil.
+  /// Always 3 items, ordered: easy, medium, hard.
   final List<DifficultyProgress> byDifficulty;
 
-  /// Um item por tópico que existe em problems (eixos do radar), sempre na
-  /// mesma ordem. Com menos de 3 tópicos não dá para desenhar um radar.
+  /// One item per topic present in `problems` (radar axes), in consistent order.
+  /// Fewer than 3 topics cannot form a radar chart.
   final List<TopicProgress> byTopic;
 
-  /// Sempre as 5 áreas do mapa de habilidades, na mesma ordem. Área com
-  /// total 0 não tem problemas cadastrados (desenhe apagada).
+  /// Always the 5 skill-map areas, in consistent order. An area with `total == 0`
+  /// has no registered problems and is rendered muted.
   final List<SkillArea> byArea;
 
-  /// Todas as tentativas, da mais antiga para a mais recente (linha do tempo).
+  /// All attempts ordered from oldest to newest (timeline chart).
   final List<ScorePoint> scoreTimeline;
 
-  /// Todos os problemas, inclusive os não iniciados. Ordenados por status
-  /// (não iniciado, em andamento, concluído) e depois por dificuldade.
+  /// All problems including unstarted ones, ordered by status and difficulty.
   final List<ProblemProgress> problems;
 
-  /// Destaques para cartões do tipo "seu ponto forte".
+  /// Computed highlights for summary cards (e.g., strongest area).
   final ProgressHighlights highlights;
 
   const ProgressSummary({
@@ -85,44 +83,44 @@ class ProgressSummary {
     required this.highlights,
   });
 
-  /// Problemas já respondidos, do mais recente ao mais antigo.
+  /// Problems already attempted, ordered from most recent to oldest.
   List<ProblemProgress> get answeredProblems =>
       problems.where((p) => p.lastAttemptAt != null).toList()
         ..sort((a, b) => b.lastAttemptAt!.compareTo(a.lastAttemptAt!));
 
-  /// Nota da última tentativa menos a da primeira, em pontos de 0 a 100; nula
-  /// com menos de 2 tentativas. Usa as notas arredondadas como aparecem na tela
-  /// (uma casa, de 0 a 10), para a conta fechar com os valores mostrados.
+  /// Latest attempt score minus first attempt score (0..100); null when fewer
+  /// than 2 attempts exist. Uses rounded values matching the displayed 0..10
+  /// scale so the math stays consistent with the UI.
   double? get scoreEvolution => scoreTimeline.length < 2
       ? null
       : scoreTimeline.last.score.roundToDouble() -
             scoreTimeline.first.score.roundToDouble();
 
-  /// Calendário de estudo de qualquer mês (basta o ano e o mês de [month]).
+  /// Study calendar for any month (only year and month of [month] are used).
   MonthActivity activityOf(DateTime month) => MonthActivity.of(
     month,
     scoreTimeline.map((p) => (date: p.date, seconds: p.timeSeconds)),
   );
 }
 
-/// Progresso dentro de uma dificuldade.
+/// Progress breakdown for a single difficulty level.
 class DifficultyProgress {
-  /// Valor do banco: 'easy', 'medium' ou 'hard'.
+  /// Database key: `'easy'`, `'medium'`, or `'hard'`.
   final String key;
 
-  /// 'Fácil', 'Médio' ou 'Difícil'.
+  /// Localized label: `'Fácil'`, `'Médio'`, or `'Difícil'`.
   final String label;
 
-  /// Problemas cadastrados nessa dificuldade.
+  /// Total problems in this difficulty.
   final int total;
 
-  /// Problemas concluídos nessa dificuldade.
+  /// Completed problems in this difficulty.
   final int completed;
 
-  /// completed / total, de 0 a 1 (0 se não houver problemas).
+  /// `completed / total`, from 0 to 1 (0 if there are no problems).
   final double completionRate;
 
-  /// Média das melhores notas (0..100) dos problemas tentados; 0 se nenhum.
+  /// Average best score (`0..100`) of attempted problems; 0 if none attempted.
   final double averageScore;
 
   const DifficultyProgress({
@@ -135,30 +133,30 @@ class DifficultyProgress {
   });
 }
 
-/// Progresso dentro de um tópico (um eixo do radar).
+/// Progress within a single topic (one radar axis).
 class TopicProgress {
-  /// Valor do banco, ex.: 'complete_search'.
+  /// Database key, e.g., `'complete_search'`.
   final String key;
 
-  /// Texto para a tela, ex.: 'Busca completa'.
+  /// Display label, e.g., `'Busca completa'`.
   final String label;
 
-  /// Problemas cadastrados nesse tópico.
+  /// Total problems in this topic.
   final int total;
 
-  /// Problemas já tentados. Se for 0, averageScore 0 quer dizer "sem dados".
+  /// Attempted problems. When 0, `averageScore == 0` indicates no data.
   final int attempted;
 
-  /// Problemas concluídos nesse tópico.
+  /// Completed problems in this topic.
   final int completed;
 
-  /// Média das melhores notas (0..100) dos problemas tentados; 0 se nenhum.
+  /// Average best score (`0..100`) of attempted problems; 0 if none attempted.
   final double averageScore;
 
-  /// averageScore / 100, de 0 a 1.
+  /// `averageScore / 100`, from 0 to 1.
   final double normalized;
 
-  /// Respostas certas / respostas dadas no tópico, de 0 a 1 (0 se nenhuma).
+  /// Correct answers / submitted answers in this topic (`0..1`, 0 if none).
   final double accuracy;
 
   const TopicProgress({
@@ -173,31 +171,31 @@ class TopicProgress {
   });
 }
 
-/// Uma área do mapa de habilidades: um grupo fixo de tópicos.
+/// A skill-map area representing a fixed group of topics.
 class SkillArea {
-  /// Identificador estável, ex.: 'brute_force' (define a cor da área).
+  /// Stable identifier, e.g., `'brute_force'` (determines area color).
   final String key;
 
-  /// Texto para a tela, ex.: 'Força bruta'.
+  /// Display label, e.g., `'Força bruta'`.
   final String label;
 
-  /// Problemas cadastrados na área; 0 = área sem conteúdo (apagada no radar).
+  /// Problems registered in this area; 0 means no content (muted on radar).
   final int total;
 
-  /// Problemas já tentados na área; 0 = "sem notas".
+  /// Problems attempted in this area; 0 means unrated.
   final int attempted;
 
-  /// Respostas certas / respostas dadas na área, de 0 a 1 (0 se nenhuma). É a
-  /// distância do centro no radar e o valor da barra na lista.
+  /// Correct / submitted answers in this area (`0..1`, 0 if none). Used as
+  /// radial distance on the radar and bar fill in the list.
   final double accuracy;
 
-  /// Respostas dadas na área, somando todas as tentativas.
+  /// Total submitted answers in this area across all attempts.
   final int answered;
 
-  /// Quantas dessas respostas estavam certas.
+  /// Number of those answers that were correct.
   final int correct;
 
-  /// Tópicos da área que existem em problems (barras ao tocar na área).
+  /// Topics belonging to this area that exist in `problems`.
   final List<TopicProgress> topics;
 
   const SkillArea({
@@ -212,27 +210,27 @@ class SkillArea {
   });
 }
 
-/// Um ponto do gráfico de linha: uma tentativa.
+/// A single point on the score timeline chart representing one attempt.
 class ScorePoint {
-  /// Data e hora local da tentativa.
+  /// Local date and time of the attempt.
   final DateTime date;
 
-  /// Id do problema tentado.
+  /// Attempted problem ID.
   final int problemId;
 
-  /// Título do problema (para tooltip).
+  /// Problem title (shown in tooltips).
   final String title;
 
-  /// Nota da tentativa, de 0 a 100.
+  /// Attempt score from 0 to 100.
   final double score;
 
-  /// Duração da tentativa, em segundos (0 se não foi registrada).
+  /// Attempt duration in seconds (0 if not recorded).
   final int timeSeconds;
 
-  /// Perguntas certas na tentativa.
+  /// Correct answers in the attempt.
   final int correctCount;
 
-  /// Perguntas do quiz, inclusive as que não foram respondidas.
+  /// Total questions in the quiz, including unanswered ones.
   final int totalQuestions;
 
   const ScorePoint({
@@ -246,23 +244,23 @@ class ScorePoint {
   });
 }
 
-/// Destaques calculados a partir do desempenho. Tudo nulo sem tentativas.
+/// Highlights computed from student performance. All fields are null without attempts.
 class ProgressHighlights {
-  /// Tópico tentado com a maior média.
+  /// Attempted topic with the highest average score.
   final TopicProgress? strongestTopic;
 
-  /// Tópico tentado com a menor média. Com um único tópico tentado, é o mesmo
-  /// de strongestTopic: nesse caso, mostre só um dos cartões.
+  /// Attempted topic with the lowest average score. When only one topic has
+  /// been attempted, this matches [strongestTopic] and only one card is shown.
   final TopicProgress? weakestTopic;
 
-  /// Área com a maior taxa de acerto; nula sem tentativas.
+  /// Area with the highest accuracy; null when no attempts exist.
   final SkillArea? strongestArea;
 
-  /// Área com a menor taxa de acerto; nula se menos de 2 áreas foram tentadas.
+  /// Area with the lowest accuracy; null when fewer than 2 areas were attempted.
   final SkillArea? weakestArea;
 
-  /// Problema não iniciado mais fácil do tópico mais fraco; se não houver, o
-  /// problema tentado com a menor nota.
+  /// Easiest unstarted problem in the weakest topic; otherwise the attempted
+  /// problem with the lowest score.
   final ProblemProgress? suggestedNextProblem;
 
   const ProgressHighlights({

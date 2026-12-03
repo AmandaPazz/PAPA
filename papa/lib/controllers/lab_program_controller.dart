@@ -5,18 +5,18 @@ import 'package:flutter/foundation.dart';
 import '../models/lab_challenge.dart';
 import '../models/lab_program.dart';
 
-/// Programa em blocos sendo montado: inserir, remover, reordenar e
-/// variáveis novas. Avisa a cada mudança (a tela salva e reinicia a
-/// execução).
+/// Block program being assembled: insert, remove, reorder, and custom
+/// variables. Notifies listeners on every change so the screen saves and
+/// restarts execution.
 class LabProgramController extends ChangeNotifier {
   final LabChallenge challenge;
   final List<LabStmt> program;
 
-  /// Só para ver (a solução ótima).
+  /// View-only mode (used for the optimal reference solution).
   final bool readOnly;
 
-  final _criadas = <String>{};
-  int _proximo = 0;
+  final _created = <String>{};
+  int _nextId = 0;
 
   LabProgramController(
     this.challenge, {
@@ -24,17 +24,18 @@ class LabProgramController extends ChangeNotifier {
     this.readOnly = false,
   }) : program = program ?? [];
 
-  /// Nomes dos vetores, dos alvos de marcação e das variáveis disponíveis.
-  late final _mundo = challenge.world(challenge.example);
-  List<String> get vectors => _mundo.vectors.keys.toList();
-  List<String> get markTargets => _mundo.markSizes.keys.toList();
-  bool get hasLines => _mundo.lines;
+  /// Names of vectors, mark targets, and available variables.
+  late final _world = challenge.world(challenge.example);
+  List<String> get vectors => _world.vectors.keys.toList();
+  List<String> get markTargets => _world.markSizes.keys.toList();
+  bool get hasLines => _world.lines;
 
-  /// Variáveis da paleta, as já usadas no programa e as criadas agora.
+  /// Palette variables, variables already referenced in the program, and
+  /// student-created variables.
   List<String> get variables => {
     ...challenge.palette.variables,
-    ..._mundo.variables.keys,
-    for (final s in todosOsBlocos(program))
+    ..._world.variables.keys,
+    for (final s in allBlocks(program))
       ...switch (s) {
         ForEachStmt(:final varName) ||
         ForIndexStmt(:final varName) ||
@@ -42,24 +43,25 @@ class LabProgramController extends ChangeNotifier {
         AssignStmt(:final varName) => [varName],
         _ => const <String>[],
       },
-    ..._criadas,
+    ..._created,
   }.toList();
 
-  /// Variáveis criadas pelo aluno: começam em 0 e são salvas com o
-  /// programa.
-  List<String> get created => [..._criadas];
+  /// Variables created by the student: initialized to 0 and saved with the
+  /// program.
+  List<String> get created => [..._created];
 
-  /// Restaura as variáveis criadas salvas (sem avisar).
-  void restoreCreated(Iterable<String> nomes) => _criadas.addAll(nomes);
+  /// Restores saved student-created variables without notifying listeners.
+  void restoreCreated(Iterable<String> names) => _created.addAll(names);
 
-  /// Por que [nome] não serve para uma variável nova; nulo se serve.
-  String? invalidName(String nome, {String? renaming}) {
-    if (nome.isEmpty) return 'Digite um nome.';
-    if (!RegExp(r'^[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_]*$').hasMatch(nome)) {
+  /// Returns an error reason if [name] cannot be used for a new variable, or
+  /// null if valid.
+  String? invalidName(String name, {String? renaming}) {
+    if (name.isEmpty) return 'Digite um nome.';
+    if (!RegExp(r'^[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_]*$').hasMatch(name)) {
       return 'Use letras, números e _, sem espaço e sem começar com número.';
     }
-    if (nome == renaming) return null;
-    final usados = {
+    if (name == renaming) return null;
+    final reserved = {
       ...variables,
       ...vectors,
       ...markTargets,
@@ -67,103 +69,107 @@ class LabProgramController extends ChangeNotifier {
       ...challenge.palette.pointerNames,
       challenge.palette.elementName,
     };
-    return usados.contains(nome) ? 'Já existe algo com esse nome.' : null;
+    return reserved.contains(name) ? 'Já existe algo com esse nome.' : null;
   }
 
-  void addVariable(String nome) {
-    _criadas.add(nome);
+  void addVariable(String name) {
+    _created.add(name);
     notifyListeners();
   }
 
-  /// [nome] aparece em algum bloco do programa.
-  bool inUse(String nome) =>
+  /// Whether [name] appears anywhere in the program blocks.
+  bool inUse(String name) =>
       jsonEncode(LabStmt.listToJson(program))
-          .contains(RegExp('"(var|v)":"${RegExp.escape(nome)}"'));
+          .contains(RegExp('"(var|v)":"${RegExp.escape(name)}"'));
 
-  /// Apaga uma variável criada que nenhum bloco usa.
-  void removeVariable(String nome) {
-    if (inUse(nome) || !_criadas.remove(nome)) return;
+  /// Removes a student-created variable if no block references it.
+  void removeVariable(String name) {
+    if (inUse(name) || !_created.remove(name)) return;
     notifyListeners();
   }
 
-  /// Renomeia uma variável criada e todos os blocos que a usam.
-  void renameVariable(String de, String para) {
-    if (de == para || !_criadas.contains(de)) return;
-    final ordem = [for (final n in _criadas) n == de ? para : n];
-    _criadas
+  /// Renames a student-created variable and updates every block that uses it.
+  void renameVariable(String from, String to) {
+    if (from == to || !_created.contains(from)) return;
+    final updatedOrder = [for (final n in _created) n == from ? to : n];
+    _created
       ..clear()
-      ..addAll(ordem);
-    // "var" nos comandos e {"t": "var", "v": ...} nos valores
-    Object? trocar(Object? j) => switch (j) {
+      ..addAll(updatedOrder);
+    // "var" in statements and {"t": "var", "v": ...} in expressions.
+    Object? replaceVar(Object? node) => switch (node) {
       Map<String, dynamic> m => <String, dynamic>{
         for (final MapEntry(:key, :value) in m.entries)
-          key: value == de && (key == 'var' || key == 'v' && m['t'] == 'var')
-              ? para
-              : trocar(value),
+          key: value == from && (key == 'var' || key == 'v' && m['t'] == 'var')
+              ? to
+              : replaceVar(value),
       },
-      List l => [for (final x in l) trocar(x)],
-      _ => j,
+      List l => [for (final x in l) replaceVar(x)],
+      _ => node,
     };
-    replaceAll(LabStmt.listFromJson(trocar(LabStmt.listToJson(program))));
+    replaceAll(LabStmt.listFromJson(replaceVar(LabStmt.listToJson(program))));
   }
 
-  String _id() => 'b${DateTime.now().microsecondsSinceEpoch}_${_proximo++}';
+  String _nextBlockId() =>
+      'b${DateTime.now().microsecondsSinceEpoch}_${_nextId++}';
 
-  /// Bloco novo do tipo [t] com nomes já escolhidos (os valores ficam vazios).
-  LabStmt create(LabBlockType t) {
-    final id = _id();
-    final vetor = vectors.firstOrNull ?? '';
-    final alvo = markTargets.firstOrNull ?? '';
-    final conta = challenge.palette.mainVariable;
-    return switch (t) {
-      LabBlockType.forEach => ForEachStmt(id, elementDefault(), vetor),
-      LabBlockType.forIndex => ForIndexStmt(id, loopDefault(), vetor),
+  /// Creates a new block of type [type] with default names prefilled (value
+  /// slots remain empty).
+  LabStmt create(LabBlockType type) {
+    final id = _nextBlockId();
+    final vector = vectors.firstOrNull ?? '';
+    final target = markTargets.firstOrNull ?? '';
+    final mainVar = challenge.palette.mainVariable;
+    return switch (type) {
+      LabBlockType.forEach => ForEachStmt(id, elementDefault(), vector),
+      LabBlockType.forIndex => ForIndexStmt(id, loopDefault(), vector),
       LabBlockType.forRange => ForRangeStmt(id, loopDefault(), null, null),
       LabBlockType.whileLoop => WhileStmt(id, null),
       LabBlockType.ifElse => IfStmt(id, null),
-      LabBlockType.assignSet => AssignStmt(id, LabAssign.set, conta, null),
-      LabBlockType.assignAdd => AssignStmt(id, LabAssign.add, conta, null),
-      LabBlockType.assignMax => AssignStmt(id, LabAssign.max, conta, null),
-      LabBlockType.assignMin => AssignStmt(id, LabAssign.min, conta, null),
-      LabBlockType.vecAdd => VecAddStmt(id, vetor, null, null),
-      LabBlockType.mark => MarkStmt(id, alvo, null),
-      LabBlockType.clearMarks => ClearMarksStmt(id, alvo),
+      LabBlockType.assignSet => AssignStmt(id, LabAssign.set, mainVar, null),
+      LabBlockType.assignAdd => AssignStmt(id, LabAssign.add, mainVar, null),
+      LabBlockType.assignMax => AssignStmt(id, LabAssign.max, mainVar, null),
+      LabBlockType.assignMin => AssignStmt(id, LabAssign.min, mainVar, null),
+      LabBlockType.vecAdd => VecAddStmt(id, vector, null, null),
+      LabBlockType.mark => MarkStmt(id, target, null),
+      LabBlockType.clearMarks => ClearMarksStmt(id, target),
       LabBlockType.appendWord => AppendWordStmt(id, null),
       LabBlockType.newLine => NewLineStmt(id),
-      LabBlockType.pointer => PointerStmt(id, pointerDefault(), vetor, null),
+      LabBlockType.pointer => PointerStmt(id, pointerDefault(), vector, null),
     };
   }
 
-  /// Laço de posição: i, ou o primeiro de [labLoopNames] que nenhum laço em
-  /// volta ([acima]) usa.
-  String loopDefault([Set<String> acima = const {}]) => labLoopNames.firstWhere(
-    (v) => !acima.contains(v),
-    orElse: () => labLoopNames.last,
-  );
+  /// Index loop counter: `i`, or the first name in [labLoopNames] not already
+  /// used by an enclosing loop ([enclosing]).
+  String loopDefault([Set<String> enclosing = const {}]) =>
+      labLoopNames.firstWhere(
+        (v) => !enclosing.contains(v),
+        orElse: () => labLoopNames.last,
+      );
 
-  /// Laço de elemento: o nome do desafio (ex.: palavra); se um laço em volta
-  /// já usa, palavra2, palavra3...
-  String elementDefault([Set<String> acima = const {}]) {
+  /// Element loop variable: the challenge's element name (e.g. `palavra`), or
+  /// `palavra2`, `palavra3`... if already used by an enclosing loop.
+  String elementDefault([Set<String> enclosing = const {}]) {
     final base = challenge.palette.elementName;
-    var nome = base;
-    for (var k = 2; acima.contains(nome); k++) {
-      nome = '$base$k';
+    var name = base;
+    for (var k = 2; enclosing.contains(name); k++) {
+      name = '$base$k';
     }
-    return nome;
+    return name;
   }
 
-  /// Seta solta: o primeiro nome da paleta que não é variável nem laço.
+  /// Standalone pointer: the first palette pointer name not colliding with
+  /// variables or loop counters.
   String pointerDefault() {
-    final ocupados = {...variables, ...loopVariables, ...labLoopNames};
+    final used = {...variables, ...loopVariables, ...labLoopNames};
     return challenge.palette.pointerNames.firstWhere(
-      (p) => !ocupados.contains(p),
+      (p) => !used.contains(p),
       orElse: () => 'seta${challenge.palette.pointerNames.length + 1}',
     );
   }
 
-  /// Variáveis dos laços do programa (cada uma tem a sua cor).
+  /// Loop counter variables used anywhere in the program (each gets a color).
   Set<String> get loopVariables => {
-    for (final s in todosOsBlocos(program))
+    for (final s in allBlocks(program))
       if (s
           case ForEachStmt(:final varName) ||
               ForIndexStmt(:final varName) ||
@@ -171,65 +177,65 @@ class LabProgramController extends ChangeNotifier {
         varName,
   };
 
-  /// Variáveis dos laços que envolvem [corpo] (vazio no programa).
-  Set<String> loopsAround(List<LabStmt> corpo) {
-    Set<String>? busca(List<LabStmt> lista, Set<String> acima) {
-      if (identical(lista, corpo)) return acima;
-      for (final s in lista) {
-        final dentro = switch (s) {
+  /// Loop variables enclosing [body] (empty for top-level program).
+  Set<String> loopsAround(List<LabStmt> body) {
+    Set<String>? search(List<LabStmt> list, Set<String> enclosing) {
+      if (identical(list, body)) return enclosing;
+      for (final s in list) {
+        final inner = switch (s) {
           ForEachStmt(:final varName) ||
           ForIndexStmt(:final varName) ||
-          ForRangeStmt(:final varName) => {...acima, varName},
-          _ => acima,
+          ForRangeStmt(:final varName) => {...enclosing, varName},
+          _ => enclosing,
         };
         for (final b in s.bodies) {
-          if (busca(b, dentro) case final r?) return r;
+          if (search(b, inner) case final found?) return found;
         }
       }
       return null;
     }
 
-    return busca(program, const {}) ?? const {};
+    return search(program, const {}) ?? const {};
   }
 
-  /// Põe [bloco] no fim de [corpo] (o programa ou o corpo de um controle).
-  /// Um laço novo recebe o nome padrão que não colide com os laços em volta
-  /// (i, depois j, depois k).
-  void add(List<LabStmt> corpo, LabStmt bloco) {
-    final acima = loopsAround(corpo);
-    switch (bloco) {
+  /// Appends [block] to [body] (top-level program or a control block's body).
+  /// A new loop receives a default name that does not collide with enclosing
+  /// loops (`i`, then `j`, then `k`).
+  void add(List<LabStmt> body, LabStmt block) {
+    final enclosing = loopsAround(body);
+    switch (block) {
       case ForEachStmt b:
-        b.varName = elementDefault(acima);
+        b.varName = elementDefault(enclosing);
       case ForIndexStmt b:
-        b.varName = loopDefault(acima);
+        b.varName = loopDefault(enclosing);
       case ForRangeStmt b:
-        b.varName = loopDefault(acima);
+        b.varName = loopDefault(enclosing);
       case _:
     }
-    corpo.add(bloco);
+    body.add(block);
     changed();
   }
 
   void remove(String id) {
-    removerBloco(program, id);
+    removeBlock(program, id);
     changed();
   }
 
-  /// Move dentro de [corpo] de [de] para [para] (índice final).
-  void reorder(List<LabStmt> corpo, int de, int para) {
-    if (de == para) return;
-    corpo.insert(para, corpo.removeAt(de));
+  /// Moves a block inside [body] from [fromIndex] to [toIndex].
+  void reorder(List<LabStmt> body, int fromIndex, int toIndex) {
+    if (fromIndex == toIndex) return;
+    body.insert(toIndex, body.removeAt(fromIndex));
     changed();
   }
 
-  /// Troca todo o programa (exemplo pronto ou limpar).
-  void replaceAll(List<LabStmt> novo) {
+  /// Replaces the entire program (e.g. loading an example or clearing).
+  void replaceAll(List<LabStmt> nextProgram) {
     program
       ..clear()
-      ..addAll(novo);
+      ..addAll(nextProgram);
     changed();
   }
 
-  /// Avise depois de mudar um bloco no lugar.
+  /// Notifies listeners after mutating a block in place.
   void changed() => notifyListeners();
 }

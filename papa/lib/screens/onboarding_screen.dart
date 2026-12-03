@@ -64,7 +64,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _OnboardingStepData(
       title: 'PAPA',
       description:
-          'Plataforma de Aprendizagem\npara Programação e Algoritmos',
+          'Plataforma de Aprendizagem para Programação e Algoritmos',
       buttonLabel: 'Continuar',
       showButtonArrow: true,
       dotOpacities: [1.0, 0.35, 0.15],
@@ -72,7 +72,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _OnboardingStepData(
       title: 'Problemas Guiados',
       description:
-          'Explore desafios clássicos de programação\ndivididos em etapas claras para você\ndominar cada conceito lógico.',
+          'Explore desafios clássicos de programação divididos em etapas claras para você dominar cada conceito lógico.',
       buttonLabel: 'Continuar',
       showButtonArrow: true,
       dotOpacities: [0.35, 1.0, 0.15],
@@ -80,7 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _OnboardingStepData(
       title: 'Pratique com Quizzes',
       description:
-          'Valide cada passo do seu raciocínio com\nperguntas rápidas, receba feedback imediato\ne acompanhe seu progresso diário.',
+          'Valide cada passo do seu raciocínio com perguntas rápidas, receba feedback imediato e acompanhe seu progresso diário.',
       buttonLabel: 'Vamos Começar',
       showButtonArrow: false,
       dotOpacities: [0.15, 0.35, 1.0],
@@ -525,26 +525,52 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     return Scaffold(
       backgroundColor: _screenBg,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                children: [
-                  const Spacer(flex: 4),
-                  _buildHeroIllustration(),
-                  const SizedBox(height: 16),
-                  _buildAnimatedTextSection(),
-                  const Spacer(flex: 3),
-                  _buildPaginationDots(stepData.dotOpacities),
-                  const SizedBox(height: 32),
-                  _buildContinueButton(stepData),
-                  const SizedBox(height: 39),
-                ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bool useSpacers =
+                constraints.maxHeight >= 640 &&
+                MediaQuery.textScalerOf(context).scale(1) <= 1.15;
+            final content = ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisSize: useSpacers ? MainAxisSize.max : MainAxisSize.min,
+                  children: [
+                    if (useSpacers)
+                      const Spacer(flex: 4)
+                    else
+                      const SizedBox(height: 20),
+                    _buildHeroIllustration(),
+                    const SizedBox(height: 16),
+                    _buildAnimatedTextSection(),
+                    if (useSpacers)
+                      const Spacer(flex: 3)
+                    else
+                      const SizedBox(height: 28),
+                    _buildPaginationDots(stepData.dotOpacities),
+                    const SizedBox(height: 32),
+                    _buildContinueButton(stepData),
+                    const SizedBox(height: 39),
+                  ],
+                ),
               ),
-            ),
-          ),
+            );
+
+            if (useSpacers) {
+              return SizedBox(
+                height: constraints.maxHeight,
+                child: Center(child: content),
+              );
+            }
+
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Center(child: content),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -693,8 +719,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: 48,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
             child: Center(
               child: Text(
                 stepData.title,
@@ -719,8 +745,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             ),
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            height: 66,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 66),
             child: Text(
               stepData.description,
               textAlign: TextAlign.center,
@@ -763,47 +789,50 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Widget _buildContinueButton(_OnboardingStepData stepData) {
-    return SizedBox(
-      width: 240,
-      height: 48,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 240, minHeight: 48),
       child: ElevatedButton(
         onPressed: _handleContinuePressed,
         style: ElevatedButton.styleFrom(
           backgroundColor: _primaryBlue,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: EdgeInsets.zero,
+          minimumSize: const Size(240, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
         ),
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
-          child: Row(
+          child: FittedBox(
             key: ValueKey<String>(stepData.buttonLabel),
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                stepData.buttonLabel,
-                style: GoogleFonts.inter(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  height: 1.0,
-                ),
-              ),
-              if (stepData.showButtonArrow) ...[
-                const SizedBox(width: 8),
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CustomPaint(
-                    painter: _ButtonArrowPainter(),
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  stepData.buttonLabel,
+                  style: GoogleFonts.inter(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 1.0,
                   ),
                 ),
+                if (stepData.showButtonArrow) ...[
+                  const SizedBox(width: 8),
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CustomPaint(
+                      painter: _ButtonArrowPainter(),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

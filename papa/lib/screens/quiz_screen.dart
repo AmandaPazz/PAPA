@@ -8,10 +8,10 @@ import '../models/question.dart';
 import '../services/device_feedback_service.dart';
 import '../services/quiz_service.dart';
 import 'problem_detail_screen.dart';
-import 'trail_screen.dart' show voltarParaTrilhaOuInicio;
+import 'trail_screen.dart' show popToTrailOrHome;
 
-/// Tela do quiz de um problema: uma pergunta por vez e, no fim, o resultado,
-/// seguindo fielmente o protótipo do Figma com gamificação de vidas e robô animado.
+/// Problem quiz screen: presents one question at a time followed by a result
+/// summary, featuring life-based gamification and an animated robot mascot.
 class QuizScreen extends StatefulWidget {
   final int problemId;
   final String problemTitle;
@@ -28,50 +28,50 @@ class QuizScreen extends StatefulWidget {
 
 class _QuizScreenState extends State<QuizScreen> {
   final QuizService _service = QuizService();
-  late Future<List<Question>> _perguntasFuture;
+  late Future<List<Question>> _questionsFuture;
 
-  // Texto completo do problema, buscado uma vez (null = buscar de novo)
-  Future<String>? _resumoFuture;
+  // Full problem statement fetched once on demand (null = retry next time)
+  Future<String>? _summaryFuture;
 
-  // Ordem embaralhada das alternativas de cada pergunta:
-  // _ordens[pergunta][posição exibida] = índice original da alternativa
-  List<List<int>> _ordens = [];
+  // Shuffled option order per question:
+  // _optionOrders[questionIndex][displayPosition] = original option index
+  List<List<int>> _optionOrders = [];
 
-  // Estado da pergunta atual
-  int _indiceAtual = 0;
+  // Current question state
+  int _currentIndex = 0;
 
-  /// Índice ORIGINAL da alternativa escolhida (não a posição na tela).
-  int? _selecionada;
-  bool _confirmada = false;
-  bool _mostrarDica = false;
+  /// Original index of the selected alternative (not its shuffled display position).
+  int? _selectedOption;
+  bool _isConfirmed = false;
+  bool _showHint = false;
 
-  // Gamificação: sistema de vidas e limite de 1 "Tentar novamente" por questão
-  static const int _maxVidas = 3;
-  int _vidas = _maxVidas;
-  bool _usouSegundaChance = false;
-  bool _respostaRevelada = false;
-  bool _morreuSemVidas = false;
-  final Set<int> _opcoesErradasNaPergunta = {};
+  // Gamification: 3-lives system and 1 retry allowance per question
+  static const int _maxLives = 3;
+  int _lives = _maxLives;
+  bool _usedSecondChance = false;
+  bool _answerRevealed = false;
+  bool _outOfLives = false;
+  final Set<int> _wrongOptionsForQuestion = {};
 
-  // Rolagem da pergunta, usada para mostrar a dica inteira e voltar depois
-  final ScrollController _rolagem = ScrollController();
-  final GlobalKey _chaveDica = GlobalKey();
-  double? _posicaoAntesDaDica;
+  // Question scroll controller used to reveal the full hint and restore position
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _hintKey = GlobalKey();
+  double? _scrollOffsetBeforeHint;
 
-  // Respostas dadas (1 por pergunta; se acertar no "Tentar novamente", computa como acerto)
-  final List<RespostaPergunta> _respostas = [];
-  final Stopwatch _cronometro = Stopwatch();
+  // Recorded answers (1 per question; a successful retry overwrites as correct)
+  final List<QuestionAnswer> _answers = [];
+  final Stopwatch _stopwatch = Stopwatch();
 
-  // Estado da tela de resultado
-  bool _terminou = false;
-  bool _salvando = false;
-  bool _salvouComSucesso = false;
-  bool _buscandoProximo = false;
-  String? _mensagemSalvamento;
+  // Result screen state
+  bool _isFinished = false;
+  bool _isSaving = false;
+  bool _savedSuccessfully = false;
+  bool _isLoadingNext = false;
+  String? _saveMessage;
 
-  static const _letras = ['A', 'B', 'C', 'D'];
+  static const _optionLetters = ['A', 'B', 'C', 'D'];
 
-  // Paleta de cores do Figma
+  // Color palette matching Figma
   static const Color _primaryBlue = Color(0xFF0047FF);
   static const Color _softBlueBg = Color(0xFFEEF3FF);
   static const Color _textDark = Color(0xFF0F172A);
@@ -88,93 +88,102 @@ class _QuizScreenState extends State<QuizScreen> {
   @override
   void initState() {
     super.initState();
-    _perguntasFuture = _carregarPerguntas();
+    _questionsFuture = _loadQuestions();
   }
 
   @override
   void dispose() {
-    _rolagem.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  // 1. Busca as perguntas e começa a contar o tempo
-  Future<List<Question>> _carregarPerguntas() async {
-    final perguntas = await _service.buscarPerguntas(widget.problemId);
-    _ordens = [for (final p in perguntas) _embaralhada(p.alternatives.length)];
-    _cronometro
+  // 1. Fetch questions and start the attempt stopwatch
+  Future<List<Question>> _loadQuestions() async {
+    final questions = await _service.fetchQuestions(widget.problemId);
+    _optionOrders = [
+      for (final q in questions) _shuffledIndices(q.alternatives.length),
+    ];
+    _stopwatch
       ..reset()
       ..start();
-    return perguntas;
+    return questions;
   }
 
-  List<int> _embaralhada(int tamanho) =>
-      List.generate(tamanho, (i) => i)..shuffle();
+  List<int> _shuffledIndices(int length) =>
+      List.generate(length, (i) => i)..shuffle();
 
-  // Busca o resumo só quando precisa; se der erro, tenta de novo na próxima
-  Future<String> _resumo() {
-    return _resumoFuture ??= _service.buscarResumo(widget.problemId).catchError(
-      (Object erro, StackTrace pilha) {
-        _resumoFuture = null;
-        Error.throwWithStackTrace(erro, pilha);
+  // Lazily fetch summary; reset cache on failure so the next tap retries
+  Future<String> _getSummary() {
+    return _summaryFuture ??= _service.fetchSummary(widget.problemId).catchError(
+      (Object error, StackTrace stackTrace) {
+        _summaryFuture = null;
+        Error.throwWithStackTrace(error, stackTrace);
       },
     );
   }
 
-  void _abrirProblema() {
-    mostrarProblema(context, titulo: widget.problemTitle, resumo: _resumo());
+  void _openProblemStatement() {
+    showProblemSheet(
+      context,
+      title: widget.problemTitle,
+      summaryFuture: _getSummary(),
+    );
   }
 
-  // Abre/fecha a dica. Ao abrir, rola até o balão inteiro aparecer;
-  // ao fechar, volta para onde a tela estava antes.
-  void _alternarDica() {
+  // Toggles the hint. When opening, scrolls so the full hint is visible;
+  // when closing, restores the previous scroll offset.
+  void _toggleHint() {
     DeviceFeedbackService.instance.light();
-    final abrindo = !_mostrarDica;
-    if (abrindo && _rolagem.hasClients) _posicaoAntesDaDica = _rolagem.offset;
-    setState(() => _mostrarDica = abrindo);
+    final opening = !_showHint;
+    if (opening && _scrollController.hasClients) {
+      _scrollOffsetBeforeHint = _scrollController.offset;
+    }
+    setState(() => _showHint = opening);
 
-    const duracao = Duration(milliseconds: 300);
-    if (abrindo) {
+    const duration = Duration(milliseconds: 300);
+    if (opening) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final contexto = _chaveDica.currentContext;
-        if (contexto == null || !contexto.mounted) return;
-        final caixa = contexto.findRenderObject() as RenderBox?;
-        final cabe =
-            caixa == null ||
-            !_rolagem.hasClients ||
-            caixa.size.height <= _rolagem.position.viewportDimension;
+        final hintContext = _hintKey.currentContext;
+        if (hintContext == null || !hintContext.mounted) return;
+        final box = hintContext.findRenderObject() as RenderBox?;
+        final fitsViewport =
+            box == null ||
+            !_scrollController.hasClients ||
+            box.size.height <= _scrollController.position.viewportDimension;
         Scrollable.ensureVisible(
-          contexto,
-          duration: duracao,
+          hintContext,
+          duration: duration,
           curve: Curves.easeOut,
           alignment: 0,
-          alignmentPolicy: cabe
+          alignmentPolicy: fitsViewport
               ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
               : ScrollPositionAlignmentPolicy.explicit,
         );
       });
-    } else if (_posicaoAntesDaDica != null && _rolagem.hasClients) {
-      _rolagem.animateTo(
-        _posicaoAntesDaDica!,
-        duration: duracao,
+    } else if (_scrollOffsetBeforeHint != null && _scrollController.hasClients) {
+      _scrollController.animateTo(
+        _scrollOffsetBeforeHint!,
+        duration: duration,
         curve: Curves.easeOut,
       );
-      _posicaoAntesDaDica = null;
+      _scrollOffsetBeforeHint = null;
     }
   }
 
-  void _tentarSair() {
-    if (_respostas.isEmpty || _terminou) {
+  void _tryExit() {
+    if (_answers.isEmpty || _isFinished) {
       Navigator.of(context).pop();
     } else {
-      _confirmarSaida();
+      _confirmExit();
     }
   }
 
-  // Sair no meio da tentativa perde o progresso: pede confirmação
-  Future<void> _confirmarSaida() async {
-    final sair = await showDialog<bool>(
+  // Exiting mid-attempt discards progress: ask for confirmation
+  Future<void> _confirmExit() async {
+    final shouldExit = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -223,185 +232,185 @@ class _QuizScreenState extends State<QuizScreen> {
         ],
       ),
     );
-    if (sair == true && mounted) Navigator.of(context).pop();
+    if (shouldExit == true && mounted) Navigator.of(context).pop();
   }
 
-  /// Salva ou atualiza a resposta da pergunta atual em `_respostas`.
-  /// Quando o usuário acerta usando o "Tentar novamente", sobrescreve para `isCorrect: true`.
-  void _registrarResposta(Question pergunta, int escolha, bool acertou) {
-    final nova = RespostaPergunta(
-      questionId: pergunta.id,
-      selectedOption: escolha,
-      isCorrect: acertou,
+  /// Records or updates the answer for the current question in [_answers].
+  /// When a retry succeeds, overwrites the entry with `isCorrect: true`.
+  void _recordAnswer(Question question, int choice, bool isCorrect) {
+    final answer = QuestionAnswer(
+      questionId: question.id,
+      selectedOption: choice,
+      isCorrect: isCorrect,
     );
-    final idx = _respostas.indexWhere((r) => r.questionId == pergunta.id);
+    final idx = _answers.indexWhere((r) => r.questionId == question.id);
     if (idx == -1) {
-      _respostas.add(nova);
+      _answers.add(answer);
     } else {
-      _respostas[idx] = nova;
+      _answers[idx] = answer;
     }
   }
 
-  // 2. Confirma a alternativa selecionada, aplica a regra de vidas e mostra o feedback
-  void _confirmar(Question pergunta, int totalPerguntas) {
-    final escolha = _selecionada;
-    if (escolha == null) return;
+  // 2. Submits the selected option, applies life rules, and shows feedback
+  void _submitAnswer(Question question, int totalQuestions) {
+    final choice = _selectedOption;
+    if (choice == null) return;
 
-    final acertou = escolha == pergunta.correct;
-    _registrarResposta(pergunta, escolha, acertou);
+    final isCorrect = choice == question.correct;
+    _recordAnswer(question, choice, isCorrect);
 
-    if (acertou) {
+    if (isCorrect) {
       DeviceFeedbackService.instance.success();
     } else {
       DeviceFeedbackService.instance.error();
-      _opcoesErradasNaPergunta.add(escolha);
-      if (_vidas > 0) {
-        _vidas--;
+      _wrongOptionsForQuestion.add(choice);
+      if (_lives > 0) {
+        _lives--;
       }
 
-      // Se as vidas acabaram ("morreu"), encerra o quiz imediatamente e vai para o resultado
-      if (_vidas <= 0) {
-        _finalizar(totalPerguntas: totalPerguntas, morreuSemVidas: true);
+      // If lives hit zero, terminate the quiz immediately and show results
+      if (_lives <= 0) {
+        _finishQuiz(totalQuestions: totalQuestions, outOfLives: true);
         return;
       }
 
-      // Se já usou a única tentativa extra desta questão (mas ainda tem vida),
-      // revela a alternativa correta em verde para o aluno aprender e avançar.
-      if (_usouSegundaChance) {
+      // If the single retry was already used (and lives remain), reveal the
+      // correct answer in green so the student can learn and continue.
+      if (_usedSecondChance) {
         setState(() {
-          _confirmada = true;
-          _respostaRevelada = true;
+          _isConfirmed = true;
+          _answerRevealed = true;
         });
         return;
       }
     }
 
     setState(() {
-      _confirmada = true;
+      _isConfirmed = true;
     });
   }
 
-  // Usa a única chance extra ("Tentar novamente") da questão atual
-  void _tentarNovamentePergunta() {
-    if (_usouSegundaChance || _vidas <= 0) return;
+  // Uses the single extra retry chance for the current question
+  void _retryCurrentQuestion() {
+    if (_usedSecondChance || _lives <= 0) return;
     DeviceFeedbackService.instance.light();
     setState(() {
-      _usouSegundaChance = true;
-      _confirmada = false;
-      _selecionada = null;
+      _usedSecondChance = true;
+      _isConfirmed = false;
+      _selectedOption = null;
     });
   }
 
-  // Revela a resposta correta na tela (mantendo o erro computado) para o aluno ver e avançar
-  void _revelarRespostaCorreta() {
+  // Reveals the correct option on screen (keeping the mistake recorded)
+  void _revealCorrectAnswer() {
     DeviceFeedbackService.instance.light();
     setState(() {
-      _respostaRevelada = true;
+      _answerRevealed = true;
     });
   }
 
-  // 3. Avança para a próxima pergunta ou encerra o quiz
-  void _proxima(List<Question> perguntas) {
-    if (_indiceAtual >= perguntas.length - 1) {
-      _finalizar(totalPerguntas: perguntas.length, morreuSemVidas: false);
+  // 3. Advances to the next question or finishes the quiz
+  void _nextQuestion(List<Question> questions) {
+    if (_currentIndex >= questions.length - 1) {
+      _finishQuiz(totalQuestions: questions.length, outOfLives: false);
       return;
     }
     setState(() {
-      _indiceAtual++;
-      _selecionada = null;
-      _confirmada = false;
-      _mostrarDica = false;
-      _usouSegundaChance = false;
-      _respostaRevelada = false;
-      _opcoesErradasNaPergunta.clear();
-      _posicaoAntesDaDica = null;
+      _currentIndex++;
+      _selectedOption = null;
+      _isConfirmed = false;
+      _showHint = false;
+      _usedSecondChance = false;
+      _answerRevealed = false;
+      _wrongOptionsForQuestion.clear();
+      _scrollOffsetBeforeHint = null;
     });
-    if (_rolagem.hasClients) {
-      _rolagem.jumpTo(0);
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
     }
   }
 
-  // 4. Mostra o resultado e tenta salvar a tentativa no banco
-  Future<void> _finalizar({
-    required int totalPerguntas,
-    required bool morreuSemVidas,
+  // 4. Displays the result screen and persists the attempt to the database
+  Future<void> _finishQuiz({
+    required int totalQuestions,
+    required bool outOfLives,
   }) async {
-    _cronometro.stop();
+    _stopwatch.stop();
     setState(() {
-      _terminou = true;
-      _morreuSemVidas = morreuSemVidas;
-      _salvando = true;
-      _salvouComSucesso = false;
-      _mensagemSalvamento = null;
+      _isFinished = true;
+      _outOfLives = outOfLives;
+      _isSaving = true;
+      _savedSuccessfully = false;
+      _saveMessage = null;
     });
 
-    String mensagem;
-    bool sucesso = false;
+    String message;
+    bool success = false;
     try {
-      final resultado = await _service.salvarTentativa(
+      final result = await _service.saveAttempt(
         problemId: widget.problemId,
-        respostas: List.of(_respostas),
-        tempoSegundos: _cronometro.elapsed.inSeconds,
-        totalPerguntas: totalPerguntas,
-        concluido: !morreuSemVidas,
+        answers: List.of(_answers),
+        timeSeconds: _stopwatch.elapsed.inSeconds,
+        totalQuestions: totalQuestions,
+        completed: !outOfLives,
       );
-      sucesso = true;
-      mensagem =
-          'Tentativa ${resultado.attemptNumber} salva • '
-          'Melhor nota: ${resultado.bestScore.toStringAsFixed(0)}%';
-    } on SemUsuarioException {
-      mensagem = 'Sessão visitante: resultado exibido localmente.';
-    } catch (erro) {
-      mensagem = 'Não foi possível sincronizar o resultado no momento.';
-      debugPrint('Erro ao salvar tentativa: $erro');
+      success = true;
+      message =
+          'Tentativa ${result.attemptNumber} salva • '
+          'Melhor nota: ${result.bestScore.toStringAsFixed(0)}%';
+    } on UnauthenticatedUserException {
+      message = 'Sessão visitante: resultado exibido localmente.';
+    } catch (error) {
+      message = 'Não foi possível sincronizar o resultado no momento.';
+      debugPrint('Error saving quiz attempt: $error');
     }
 
     if (!mounted) return;
     setState(() {
-      _salvando = false;
-      _salvouComSucesso = sucesso;
-      _mensagemSalvamento = mensagem;
+      _isSaving = false;
+      _savedSuccessfully = success;
+      _saveMessage = message;
     });
   }
 
-  // 5. Recomeça o quiz do zero, restaurando as 3 vidas
-  void _refazer() {
+  // 5. Restarts the quiz from scratch, restoring all 3 lives
+  void _restartQuiz() {
     setState(() {
-      _indiceAtual = 0;
-      _selecionada = null;
-      _confirmada = false;
-      _mostrarDica = false;
-      _vidas = _maxVidas;
-      _usouSegundaChance = false;
-      _respostaRevelada = false;
-      _morreuSemVidas = false;
-      _opcoesErradasNaPergunta.clear();
-      _posicaoAntesDaDica = null;
-      _respostas.clear();
-      _ordens = [for (final o in _ordens) _embaralhada(o.length)];
-      _terminou = false;
-      _mensagemSalvamento = null;
-      _cronometro
+      _currentIndex = 0;
+      _selectedOption = null;
+      _isConfirmed = false;
+      _showHint = false;
+      _lives = _maxLives;
+      _usedSecondChance = false;
+      _answerRevealed = false;
+      _outOfLives = false;
+      _wrongOptionsForQuestion.clear();
+      _scrollOffsetBeforeHint = null;
+      _answers.clear();
+      _optionOrders = [
+        for (final order in _optionOrders) _shuffledIndices(order.length),
+      ];
+      _isFinished = false;
+      _saveMessage = null;
+      _stopwatch
         ..reset()
         ..start();
     });
   }
 
-  // 6. Navega para o próximo problema da trilha (ou volta ao início se for o último)
-  Future<void> _irParaProximoProblema() async {
-    if (_buscandoProximo) return;
-    setState(() => _buscandoProximo = true);
+  // 6. Navigates to the next problem in the track (or pops to root if last)
+  Future<void> _goToNextProblem() async {
+    if (_isLoadingNext) return;
+    setState(() => _isLoadingNext = true);
 
     try {
-      final proximoId = await _service.buscarProximoProblemaId(
-        widget.problemId,
-      );
+      final nextId = await _service.fetchNextProblemId(widget.problemId);
       if (!mounted) return;
 
-      if (proximoId != null) {
+      if (nextId != null) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
-            builder: (_) => ProblemDetailScreen(problemId: proximoId),
+            builder: (_) => ProblemDetailScreen(problemId: nextId),
           ),
           (route) => route.isFirst,
         );
@@ -413,7 +422,7 @@ class _QuizScreenState extends State<QuizScreen> {
       Navigator.of(context).popUntil((route) => route.isFirst);
     } finally {
       if (mounted) {
-        setState(() => _buscandoProximo = false);
+        setState(() => _isLoadingNext = false);
       }
     }
   }
@@ -421,158 +430,165 @@ class _QuizScreenState extends State<QuizScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _respostas.isEmpty || _terminou,
-      onPopInvokedWithResult: (saiu, _) {
-        if (!saiu) _confirmarSaida();
+      canPop: _answers.isEmpty || _isFinished,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmExit();
       },
       child: Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(
-          child: FutureBuilder<List<Question>>(
-            future: _perguntasFuture,
-            builder: (context, snapshot) {
-              // Estado A: Carregando
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
-                  child: CircularProgressIndicator(color: _primaryBlue),
-                );
-              }
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: FutureBuilder<List<Question>>(
+                future: _questionsFuture,
+                builder: (context, snapshot) {
+                  // State A: Loading
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: _primaryBlue),
+                    );
+                  }
 
-              // Estado B: Erro ao buscar as perguntas
-              if (snapshot.hasError) {
-                return _mensagemCentral(
-                  'Ops! Não conseguimos carregar as perguntas deste desafio.',
-                  detalhe: '${snapshot.error}',
-                  cor: _errorRed,
-                  acao: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryBlue,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                  // State B: Error fetching questions
+                  if (snapshot.hasError) {
+                    return _buildCenteredMessage(
+                      'Ops! Não conseguimos carregar as perguntas deste desafio.',
+                      detail: '${snapshot.error}',
+                      color: _errorRed,
+                      action: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _primaryBlue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => setState(() {
+                          _questionsFuture = _loadQuestions();
+                        }),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(
+                          'Tentar novamente',
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                        ),
                       ),
-                    ),
-                    onPressed: () => setState(() {
-                      _perguntasFuture = _carregarPerguntas();
-                    }),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: Text(
-                      'Tentar novamente',
-                      style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                );
-              }
+                    );
+                  }
 
-              final perguntas = snapshot.data ?? [];
+                  final questions = snapshot.data ?? [];
 
-              // Estado C: Problema sem perguntas cadastradas
-              if (perguntas.isEmpty) {
-                return _mensagemCentral(
-                  'Este problema ainda não possui perguntas cadastradas.',
-                  acao: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _primaryBlue,
-                      side: const BorderSide(color: _primaryBlue),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                  // State C: Problem has no registered questions
+                  if (questions.isEmpty) {
+                    return _buildCenteredMessage(
+                      'Este problema ainda não possui perguntas cadastradas.',
+                      action: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _primaryBlue,
+                          side: const BorderSide(color: _primaryBlue),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(
+                          'Voltar ao problema',
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                        ),
                       ),
-                    ),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(
-                      'Voltar ao problema',
-                      style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                );
-              }
+                    );
+                  }
 
-              // Estado D: Quiz em andamento ou tela de conclusão
-              return _terminou
-                  ? _buildResultado(perguntas.length)
-                  : _buildPergunta(perguntas);
-            },
+                  // State D: Active quiz or result screen
+                  return _isFinished
+                      ? _buildResult(questions.length)
+                      : _buildQuestionView(questions);
+                },
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _mensagemCentral(
-    String texto, {
-    String? detalhe,
-    Color? cor,
-    Widget? acao,
+  Widget _buildCenteredMessage(
+    String text, {
+    String? detail,
+    Color? color,
+    Widget? action,
   }) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                color: _softBlueBg,
-                shape: BoxShape.circle,
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: _softBlueBg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.quiz_outlined,
+                  color: color ?? _primaryBlue,
+                  size: 28,
+                ),
               ),
-              child: Icon(
-                Icons.quiz_outlined,
-                color: cor ?? _primaryBlue,
-                size: 28,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              texto,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                color: _textDark,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            if (detalhe != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               Text(
-                detalhe,
+                text,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.inter(color: _textMuted, fontSize: 12.5),
+                style: GoogleFonts.poppins(
+                  color: _textDark,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
+              if (detail != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  detail,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(color: _textMuted, fontSize: 12.5),
+                ),
+              ],
+              if (action != null) ...[const SizedBox(height: 18), action],
             ],
-            if (acao != null) ...[const SizedBox(height: 18), acao],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  // ---------- Fluxo de Perguntas (Telas 1, 2 e 3 do Figma) ----------
+  // ---------- Question Flow (Figma Screens 1, 2, and 3) ----------
 
-  Widget _buildPergunta(List<Question> perguntas) {
-    final pergunta = perguntas[_indiceAtual];
-    final total = perguntas.length;
-    final acertou = _confirmada && _selecionada == pergunta.correct;
+  Widget _buildQuestionView(List<Question> questions) {
+    final question = questions[_currentIndex];
+    final total = questions.length;
+    final isCorrect = _isConfirmed && _selectedOption == question.correct;
 
-    // A barra de progresso fica verde quando a resposta correta é confirmada (Tela 2)
-    final Color corBarraProgresso = acertou ? _successGreen : _primaryBlue;
+    // Progress bar turns green once a correct answer is confirmed (Screen 2)
+    final Color progressBarColor = isCorrect ? _successGreen : _primaryBlue;
 
     return Column(
       children: [
-        // 1. Topo: Botão Fechar (X) + Barra de Progresso + Vidas + Contador (1/3) + Ver Problema
+        // 1. Top bar: Close (X) + Progress Bar + Lives + Counter (1/3) + View Problem
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
           child: Row(
             children: [
-              // Botão circular de fechar (X)
+              // Circular close button (X)
               Material(
                 color: _softBlueBg,
                 shape: const CircleBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: _tentarSair,
+                  onTap: _tryExit,
                   child: const SizedBox(
                     width: 36,
                     height: 36,
@@ -586,7 +602,7 @@ class _QuizScreenState extends State<QuizScreen> {
               ),
               const SizedBox(width: 12),
 
-              // Barra de progresso arredondada
+              // Rounded progress bar
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(999),
@@ -594,39 +610,39 @@ class _QuizScreenState extends State<QuizScreen> {
                     duration: const Duration(milliseconds: 300),
                     curve: Curves.easeOutCubic,
                     tween: Tween<double>(
-                      begin: _indiceAtual / total,
-                      end: (_indiceAtual + 1) / total,
+                      begin: _currentIndex / total,
+                      end: (_currentIndex + 1) / total,
                     ),
-                    builder: (context, valor, _) => LinearProgressIndicator(
-                      value: valor,
+                    builder: (context, value, _) => LinearProgressIndicator(
+                      value: value,
                       minHeight: 8,
                       backgroundColor: _softBlueBg,
-                      color: corBarraProgresso,
+                      color: progressBarColor,
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 10),
 
-              // Indicador gamificado de Vidas (3 corações)
+              // Gamified lives indicator (3 hearts)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: _vidas > 0 ? const Color(0xFFFFF1F2) : _errorRedBg,
+                  color: _lives > 0 ? const Color(0xFFFFF1F2) : _errorRedBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (int i = 0; i < _maxVidas; i++)
+                    for (int i = 0; i < _maxLives; i++)
                       Padding(
                         padding: EdgeInsets.only(left: i == 0 ? 0 : 2),
                         child: Icon(
-                          i < _vidas
+                          i < _lives
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
                           size: 14,
-                          color: i < _vidas
+                          color: i < _lives
                               ? const Color(0xFFEF4444)
                               : const Color(0xFFFCA5A5),
                         ),
@@ -636,9 +652,9 @@ class _QuizScreenState extends State<QuizScreen> {
               ),
               const SizedBox(width: 10),
 
-              // Contador "1/3"
+              // Question counter "1/3"
               Text(
-                '${_indiceAtual + 1}/$total',
+                '${_currentIndex + 1}/$total',
                 style: GoogleFonts.poppins(
                   color: _textDark,
                   fontSize: 13.5,
@@ -647,13 +663,13 @@ class _QuizScreenState extends State<QuizScreen> {
               ),
               const SizedBox(width: 8),
 
-              // Botão compacto para abrir o enunciado completo do problema
+              // Compact button to open the full problem statement
               Material(
                 color: _softBlueBg,
                 shape: const CircleBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: _abrirProblema,
+                  onTap: _openProblemStatement,
                   child: const Tooltip(
                     message: 'Ver enunciado do problema',
                     child: SizedBox(
@@ -672,50 +688,50 @@ class _QuizScreenState extends State<QuizScreen> {
           ),
         ),
 
-        // 2. Área rolável: Card da Pergunta (com robô animado e dica) + Lista de Alternativas
+        // 2. Scrollable area: Question Card (animated robot + hint) + Options List
         Expanded(
           child: SingleChildScrollView(
-            controller: _rolagem,
+            controller: _scrollController,
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildCardEnunciado(pergunta),
+                _buildQuestionCard(question),
                 const SizedBox(height: 16),
-                for (var i = 0; i < pergunta.alternatives.length; i++)
-                  _buildAlternativa(pergunta, i, _ordens[_indiceAtual][i]),
+                for (var i = 0; i < question.alternatives.length; i++)
+                  _buildOptionCard(question, i, _optionOrders[_currentIndex][i]),
               ],
             ),
           ),
         ),
 
-        // 3. Rodapé: Botão "Verificar resposta" (Tela 1) OU Painel de Feedback (Telas 2 e 3)
+        // 3. Footer: "Verificar resposta" button (Screen 1) OR Feedback sheet (Screens 2 & 3)
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 220),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
-          child: !_confirmada
-              ? _buildBotaoVerificar(pergunta, total)
-              : _buildPainelFeedback(pergunta, perguntas),
+          child: !_isConfirmed
+              ? _buildVerifyButton(question, total)
+              : _buildFeedbackPanel(question, questions),
         ),
       ],
     );
   }
 
-  /// Humor atual do robô no card da pergunta:
-  /// - Antes de confirmar: esperando/piscando (`waiting`)
-  /// - Depois de confirmar acerto: feliz (`happy`)
-  /// - Depois de confirmar erro: triste (`sad`)
-  _RobotMood _humorRoboPergunta(Question pergunta) {
-    if (!_confirmada) return _RobotMood.waiting;
-    return _selecionada == pergunta.correct
+  /// Current robot mood inside the question card:
+  /// - Before confirmation: waiting/blinking (`waiting`)
+  /// - After correct confirmation: happy (`happy`)
+  /// - After wrong confirmation: sad (`sad`)
+  _RobotMood _questionRobotMood(Question question) {
+    if (!_isConfirmed) return _RobotMood.waiting;
+    return _selectedOption == question.correct
         ? _RobotMood.happy
         : _RobotMood.sad;
   }
 
-  /// Card azul-claro do enunciado da pergunta, com mascote animado, tag do passo e dica.
-  Widget _buildCardEnunciado(Question pergunta) {
-    final humor = _humorRoboPergunta(pergunta);
+  /// Soft-blue question prompt card with animated mascot, step badge, and hint.
+  Widget _buildQuestionCard(Question question) {
+    final mood = _questionRobotMood(question);
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -728,35 +744,44 @@ class _QuizScreenState extends State<QuizScreen> {
         children: [
           Row(
             children: [
-              _QuizRobotHeadIcon(mood: humor, size: 38),
+              _QuizRobotHeadIcon(mood: mood, size: 38),
               const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  'Passo ${_indiceAtual + 1} • Raciocínio',
-                  style: GoogleFonts.poppins(
-                    color: _primaryBlue,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'Passo ${_currentIndex + 1} • Raciocínio',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        color: _primaryBlue,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
-              if (!_confirmada && pergunta.temDica) _buildBotaoDica(),
+              if (!_isConfirmed && question.hasHint) ...[
+                const SizedBox(width: 8),
+                _buildHintButton(),
+              ],
             ],
           ),
           const SizedBox(height: 12),
 
-          // Enunciado da pergunta
+          // Question statement
           Text(
-            pergunta.statement,
+            question.statement,
             style: GoogleFonts.poppins(
               color: _textDark,
               fontSize: 15.5,
@@ -765,18 +790,18 @@ class _QuizScreenState extends State<QuizScreen> {
             ),
           ),
 
-          // Dica integrada dentro do card (exibida ao tocar no botão Dica)
-          if (!_confirmada && pergunta.temDica)
+          // Integrated hint inside the card (toggled via Hint pill button)
+          if (!_isConfirmed && question.hasHint)
             Padding(
-              key: _chaveDica,
-              padding: EdgeInsets.only(top: _mostrarDica ? 12 : 0),
+              key: _hintKey,
+              padding: EdgeInsets.only(top: _showHint ? 12 : 0),
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
                 switchInCurve: Curves.easeOut,
                 switchOutCurve: Curves.easeIn,
-                child: _mostrarDica
+                child: _showHint
                     ? Container(
-                        key: ValueKey('dica-aberta-${pergunta.id}'),
+                        key: ValueKey('hint-open-${question.id}'),
                         width: double.infinity,
                         padding: const EdgeInsets.only(top: 10),
                         decoration: const BoxDecoration(
@@ -785,7 +810,7 @@ class _QuizScreenState extends State<QuizScreen> {
                           ),
                         ),
                         child: Text(
-                          pergunta.hint!,
+                          question.hint!,
                           style: GoogleFonts.inter(
                             color: _textMuted,
                             fontSize: 12.5,
@@ -793,7 +818,7 @@ class _QuizScreenState extends State<QuizScreen> {
                           ),
                         ),
                       )
-                    : const SizedBox.shrink(key: ValueKey('dica-fechada')),
+                    : const SizedBox.shrink(key: ValueKey('hint-closed')),
               ),
             ),
         ],
@@ -801,14 +826,14 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  /// Botão em formato de pílula para abrir/esconder a dica da questão.
-  Widget _buildBotaoDica() {
+  /// Pill-shaped button to toggle the question hint.
+  Widget _buildHintButton() {
     return Material(
-      color: _mostrarDica ? const Color(0xFFFEF3C7) : Colors.white,
+      color: _showHint ? const Color(0xFFFEF3C7) : Colors.white,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: _alternarDica,
+        onTap: _toggleHint,
         customBorder: const StadiumBorder(),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -816,13 +841,13 @@ class _QuizScreenState extends State<QuizScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                _mostrarDica ? Icons.lightbulb : Icons.lightbulb_outline,
+                _showHint ? Icons.lightbulb : Icons.lightbulb_outline,
                 color: const Color(0xFFD97706),
                 size: 15,
               ),
               const SizedBox(width: 4),
               Text(
-                _mostrarDica ? 'Ocultar' : 'Dica',
+                _showHint ? 'Ocultar' : 'Dica',
                 style: GoogleFonts.poppins(
                   color: const Color(0xFFB45309),
                   fontSize: 11,
@@ -836,126 +861,124 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  /// Card de alternativa seguindo os estados visuais das Telas 1, 2 e 3 do Figma.
-  Widget _buildAlternativa(Question pergunta, int posicao, int indice) {
-    final selecionada = _selecionada == indice;
-    final ehCorreta = pergunta.correct == indice;
-    final acertouPergunta = _confirmada && _selecionada == pergunta.correct;
-    final jaErrouEstaOpcao = _opcoesErradasNaPergunta.contains(indice);
+  /// Option card matching the visual states of Figma Screens 1, 2, and 3.
+  Widget _buildOptionCard(Question question, int position, int optionIndex) {
+    final isSelected = _selectedOption == optionIndex;
+    final isCorrectOption = question.correct == optionIndex;
+    final answeredCorrectly =
+        _isConfirmed && _selectedOption == question.correct;
+    final alreadyFailedOption = _wrongOptionsForQuestion.contains(optionIndex);
 
-    Color corFundo = Colors.white;
-    Color corBorda = _borderLight;
-    double larguraBorda = 1.5;
+    Color backgroundColor = Colors.white;
+    Color borderColor = _borderLight;
+    double borderWidth = 1.5;
 
-    Color corQuadradoLetra = _softBlueBg;
-    Color corTextoLetra = _textDark;
-    Widget? iconeQuadrado;
+    Color letterBoxColor = _softBlueBg;
+    Color letterTextColor = _textDark;
+    Widget? boxIcon;
 
-    Color corTextoAlternativa = _textBody;
-    FontWeight pesoTextoAlternativa = FontWeight.w500;
-    double opacidade = 1.0;
+    Color optionTextColor = _textBody;
+    FontWeight optionFontWeight = FontWeight.w500;
+    double opacity = 1.0;
 
-    if (!_confirmada) {
-      if (selecionada) {
-        corFundo = _softBlueBg;
-        corBorda = _primaryBlue;
-        larguraBorda = 2.0;
-        corQuadradoLetra = _primaryBlue;
-        corTextoLetra = Colors.white;
-        corTextoAlternativa = _textDark;
-        pesoTextoAlternativa = FontWeight.w700;
-      } else if (jaErrouEstaOpcao) {
-        // Quando o aluno usa "Tentar novamente", a opção que ele já errou fica marcada e desabilitada
-        opacidade = 0.5;
-        corFundo = const Color(0xFFFFF5F5);
-        corBorda = const Color(0xFFFECACA);
-        corQuadradoLetra = const Color(0xFFFECACA);
-        iconeQuadrado = const Icon(
-          Icons.close_rounded,
-          color: _errorRed,
-          size: 18,
-        );
-        corTextoAlternativa = const Color(0xFF94A3B8);
+    if (!_isConfirmed) {
+      if (isSelected) {
+        backgroundColor = _softBlueBg;
+        borderColor = _primaryBlue;
+        borderWidth = 2.0;
+        letterBoxColor = _primaryBlue;
+        letterTextColor = Colors.white;
+        optionTextColor = _textDark;
+        optionFontWeight = FontWeight.w700;
+      } else if (alreadyFailedOption) {
+        // When retrying a question, previously missed options stay marked and disabled
+        opacity = 0.5;
+        backgroundColor = const Color(0xFFFFF5F5);
+        borderColor = const Color(0xFFFECACA);
+        letterBoxColor = const Color(0xFFFECACA);
+        boxIcon = const Icon(Icons.close_rounded, color: _errorRed, size: 18);
+        optionTextColor = const Color(0xFF94A3B8);
       }
     } else {
-      if ((selecionada && acertouPergunta) || (_respostaRevelada && ehCorreta)) {
-        // Estado Tela 2 (ou quando o aluno pediu para revelar a resposta correta): Verde!
-        corFundo = _successGreenBg;
-        corBorda = _successGreen;
-        larguraBorda = 2.0;
-        corQuadradoLetra = _successGreen;
-        iconeQuadrado = const Icon(
+      if ((isSelected && answeredCorrectly) ||
+          (_answerRevealed && isCorrectOption)) {
+        // Screen 2 state (or revealed correct answer): Green
+        backgroundColor = _successGreenBg;
+        borderColor = _successGreen;
+        borderWidth = 2.0;
+        letterBoxColor = _successGreen;
+        boxIcon = const Icon(
           Icons.check_rounded,
           color: Colors.white,
           size: 20,
         );
-        corTextoAlternativa = _textDark;
-        pesoTextoAlternativa = FontWeight.w700;
-      } else if (selecionada && !acertouPergunta) {
-        // Estado Tela 3: Alternativa selecionada está INCORRETA
-        corFundo = _errorRedBg;
-        corBorda = _errorRed;
-        larguraBorda = 2.0;
-        corQuadradoLetra = _errorRed;
-        iconeQuadrado = const Icon(
+        optionTextColor = _textDark;
+        optionFontWeight = FontWeight.w700;
+      } else if (isSelected && !answeredCorrectly) {
+        // Screen 3 state: selected option is incorrect
+        backgroundColor = _errorRedBg;
+        borderColor = _errorRed;
+        borderWidth = 2.0;
+        letterBoxColor = _errorRed;
+        boxIcon = const Icon(
           Icons.close_rounded,
           color: Colors.white,
           size: 20,
         );
-        corTextoAlternativa = _textDark;
-        pesoTextoAlternativa = FontWeight.w700;
+        optionTextColor = _textDark;
+        optionFontWeight = FontWeight.w700;
       } else {
-        // Demais alternativas não selecionadas ficam suaves como nas Telas 2 e 3
-        opacidade = 0.55;
-        corFundo = Colors.white;
-        corBorda = const Color(0xFFF1F5F9);
-        corQuadradoLetra = const Color(0xFFF1F5F9);
-        corTextoLetra = const Color(0xFF94A3B8);
-        corTextoAlternativa = const Color(0xFF94A3B8);
+        // Unselected options dim subtly as in Screens 2 and 3
+        opacity = 0.55;
+        backgroundColor = Colors.white;
+        borderColor = const Color(0xFFF1F5F9);
+        letterBoxColor = const Color(0xFFF1F5F9);
+        letterTextColor = const Color(0xFF94A3B8);
+        optionTextColor = const Color(0xFF94A3B8);
       }
     }
 
-    final letra = posicao < _letras.length
-        ? _letras[posicao]
-        : '${posicao + 1}';
+    final letter = position < _optionLetters.length
+        ? _optionLetters[position]
+        : '${position + 1}';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Opacity(
-        opacity: opacidade,
+        opacity: opacity,
         child: Material(
-          color: corFundo,
+          color: backgroundColor,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: corBorda, width: larguraBorda),
+            side: BorderSide(color: borderColor, width: borderWidth),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: (_confirmada || jaErrouEstaOpcao)
+            onTap: (_isConfirmed || alreadyFailedOption)
                 ? null
                 : () {
                     DeviceFeedbackService.instance.selection();
-                    setState(() => _selecionada = indice);
+                    setState(() => _selectedOption = optionIndex);
                   },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               child: Row(
                 children: [
-                  // Quadrado arredondado com a letra (A, B, C, D) ou ícone (✓ / ✕)
+                  // Rounded badge with letter (A, B, C, D) or status icon (✓ / ✕)
                   Container(
                     width: 32,
                     height: 32,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: corQuadradoLetra,
+                      color: letterBoxColor,
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child:
-                        iconeQuadrado ??
+                        boxIcon ??
                         Text(
-                          letra,
+                          letter,
                           style: GoogleFonts.poppins(
-                            color: corTextoLetra,
+                            color: letterTextColor,
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
                           ),
@@ -964,11 +987,11 @@ class _QuizScreenState extends State<QuizScreen> {
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(
-                      pergunta.alternatives[indice],
+                      question.alternatives[optionIndex],
                       style: GoogleFonts.inter(
-                        color: corTextoAlternativa,
+                        color: optionTextColor,
                         fontSize: 13.5,
-                        fontWeight: pesoTextoAlternativa,
+                        fontWeight: optionFontWeight,
                         height: 1.35,
                       ),
                     ),
@@ -982,16 +1005,15 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  /// Rodapé da Tela 1: Botão azul "Verificar resposta".
-  Widget _buildBotaoVerificar(Question pergunta, int totalPerguntas) {
-    final habilitado = _selecionada != null;
+  /// Footer for Screen 1: primary blue "Verificar resposta" button.
+  Widget _buildVerifyButton(Question question, int totalQuestions) {
+    final enabled = _selectedOption != null;
 
     return Padding(
-      key: const ValueKey('botao-verificar'),
+      key: const ValueKey('verify-button'),
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       child: SizedBox(
         width: double.infinity,
-        height: 52,
         child: ElevatedButton(
           style: ElevatedButton.styleFrom(
             backgroundColor: _primaryBlue,
@@ -999,12 +1021,14 @@ class _QuizScreenState extends State<QuizScreen> {
             disabledBackgroundColor: const Color(0xFFCBD5E1),
             disabledForegroundColor: Colors.white,
             elevation: 0,
+            minimumSize: const Size.fromHeight(52),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
           ),
-          onPressed: habilitado
-              ? () => _confirmar(pergunta, totalPerguntas)
+          onPressed: enabled
+              ? () => _submitAnswer(question, totalQuestions)
               : null,
           child: Text(
             'Verificar resposta',
@@ -1018,221 +1042,243 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  /// Painel inferior de feedback:
-  /// - Verde quando acerta (Tela 2)
-  /// - Vermelho quando erra (Tela 3), com limite de 1 "Tentar novamente", controle de vidas
-  ///   e opção de "Mostrar resposta correta" mantendo o erro computado.
-  Widget _buildPainelFeedback(Question pergunta, List<Question> perguntas) {
-    final acertou = _selecionada == pergunta.correct;
-    final podeTentarDeNovo =
-        !acertou && !_usouSegundaChance && !_respostaRevelada && _vidas > 0;
+  /// Bottom feedback sheet:
+  /// - Green on correct answer (Screen 2)
+  /// - Red on wrong answer (Screen 3), offering 1 retry chance or revealing
+  ///   the correct answer while keeping the mistake recorded.
+  Widget _buildFeedbackPanel(Question question, List<Question> questions) {
+    final isCorrect = _selectedOption == question.correct;
+    final canRetry =
+        !isCorrect && !_usedSecondChance && !_answerRevealed && _lives > 0;
 
-    final Color corPrincipal = acertou ? _successGreen : _errorRed;
-    final Color corFundo = acertou ? _successGreenBg : _errorRedBg;
-    final Color corSubtitulo = acertou
+    final Color accentColor = isCorrect ? _successGreen : _errorRed;
+    final Color backgroundColor = isCorrect ? _successGreenBg : _errorRedBg;
+    final Color subtitleColor = isCorrect
         ? const Color(0xFF15803D)
         : const Color(0xFF991B1B);
 
-    final String titulo;
-    final String subtitulo;
-    final String textoExplicacao;
+    final String title;
+    final String subtitle;
+    final String explanationText;
 
-    if (acertou) {
-      titulo = 'Na mosca! Muito bem!';
-      subtitulo = '+10 XP de raciocínio lógico';
-      textoExplicacao = pergunta.explanation;
-    } else if (_respostaRevelada) {
-      titulo = 'Resposta correta revelada';
-      subtitulo = 'A alternativa correta foi destacada em verde acima';
-      textoExplicacao = pergunta.explanation;
+    if (isCorrect) {
+      title = 'Na mosca! Muito bem!';
+      subtitle = '+10 XP de raciocínio lógico';
+      explanationText = question.explanation;
+    } else if (_answerRevealed) {
+      title = 'Resposta correta revelada';
+      subtitle = 'A alternativa correta foi destacada em verde acima';
+      explanationText = question.explanation;
     } else {
-      titulo = 'Quase lá! Vamos pensar';
-      subtitulo =
-          'Não desanime, faz parte! • $_vidas ${_vidas == 1 ? "vida restante" : "vidas restantes"}';
-      textoExplicacao = pergunta.temDica
-          ? pergunta.hint!
-          : pergunta.explanation;
+      title = 'Quase lá! Vamos pensar';
+      subtitle =
+          'Não desanime, faz parte! • $_lives ${_lives == 1 ? "vida restante" : "vidas restantes"}';
+      explanationText = question.hasHint
+          ? question.hint!
+          : question.explanation;
     }
 
     return Container(
-      key: ValueKey('feedback-$acertou-$_respostaRevelada-${pergunta.id}'),
+      key: ValueKey('feedback-$isCorrect-$_answerRevealed-${question.id}'),
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
       decoration: BoxDecoration(
-        color: corFundo,
-        border: Border(top: BorderSide(color: corPrincipal, width: 2)),
+        color: backgroundColor,
+        border: Border(top: BorderSide(color: accentColor, width: 2)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _QuizRobotHeadIcon(
-                mood: acertou ? _RobotMood.happy : _RobotMood.sad,
-                size: 42,
+              Row(
+                children: [
+                  _QuizRobotHeadIcon(
+                    mood: isCorrect ? _RobotMood.happy : _RobotMood.sad,
+                    size: 42,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: GoogleFonts.poppins(
+                            color: accentColor,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          subtitle,
+                          style: GoogleFonts.inter(
+                            color: subtitleColor,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      titulo,
+              const SizedBox(height: 12),
+              Text(
+                explanationText,
+                style: GoogleFonts.inter(
+                  color: const Color(0xFF1E293B),
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // On first wrong attempt with remaining lives: allow 1 retry OR reveal answer
+              if (canRetry) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _errorRed,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: _retryCurrentQuestion,
+                    child: Text(
+                      'Tentar novamente (1 chance)',
+                      textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        color: corPrincipal,
-                        fontSize: 15.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
-                      subtitulo,
-                      style: GoogleFonts.inter(
-                        color: corSubtitulo,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF991B1B),
+                      minimumSize: const Size.fromHeight(44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      side: const BorderSide(
+                        color: Color(0xFFF87171),
+                        width: 1.5,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                  ],
+                    onPressed: _revealCorrectAnswer,
+                    icon: const Icon(Icons.visibility_outlined, size: 17),
+                    label: Text(
+                      'Mostrar resposta correta',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ] else
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accentColor,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      minimumSize: const Size.fromHeight(50),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () => _nextQuestion(questions),
+                    child: Text(
+                      'Continuar',
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            textoExplicacao,
-            style: GoogleFonts.inter(
-              color: const Color(0xFF1E293B),
-              fontSize: 13,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Se errou na 1ª tentativa e ainda tem vidas: pode Tentar novamente (1x) OU Mostrar resposta correta
-          if (podeTentarDeNovo) ...[
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _errorRed,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: _tentarNovamentePergunta,
-                child: Text(
-                  'Tentar novamente (1 chance)',
-                  style: GoogleFonts.poppins(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF991B1B),
-                  side: const BorderSide(color: Color(0xFFF87171), width: 1.5),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: _revelarRespostaCorreta,
-                icon: const Icon(Icons.visibility_outlined, size: 17),
-                label: Text(
-                  'Mostrar resposta correta',
-                  style: GoogleFonts.poppins(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ] else
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: corPrincipal,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: () => _proxima(perguntas),
-                child: Text(
-                  'Continuar',
-                  style: GoogleFonts.poppins(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
 
-  // ---------- Tela 4: Resultado (Vitória > 50%, Motivacional <= 50% ou Fim de Vidas) ----------
+  // ---------- Screen 4: Result (Victory > 50%, Motivational <= 50%, or Out of Lives) ----------
 
-  Widget _buildResultado(int total) {
-    final acertos = _respostas.where((r) => r.isCorrect).length;
-    final porcentagem = total == 0 ? 0 : (acertos / total * 100).round();
-    final xpGanho = acertos * 10;
+  Widget _buildResult(int total) {
+    final correctCount = _answers.where((r) => r.isCorrect).length;
+    final percentage = total == 0 ? 0 : (correctCount / total * 100).round();
+    final earnedXp = correctCount * 10;
 
-    // Acima de 50% (e sem ter perdido todas as vidas) = Comemoração de Vitória!
-    // 50% ou menos (ou quando perde todas as vidas) = Pose Neutra mas Motivacional!
-    final bool ehVitoria = !_morreuSemVidas && porcentagem > 50;
+    // Above 50% (with lives remaining) = victory celebration; otherwise motivational pose
+    final bool isVictory = !_outOfLives && percentage > 50;
 
-    final String tituloResultado;
-    final String subtituloResultado;
-    final String tituloCardMotivacional;
-    final String subtituloCardMotivacional;
-    final IconData iconeCardMotivacional;
-    final Color corIconeCardMotivacional;
+    final String resultTitle;
+    final String resultSubtitle;
+    final String motivationalTitle;
+    final String motivationalSubtitle;
+    final IconData motivationalIcon;
+    final Color motivationalIconColor;
 
-    if (_morreuSemVidas) {
-      tituloResultado = 'Suas vidas acabaram!';
-      subtituloResultado = 'Não desanime! Você estava avançando na lógica de';
-      tituloCardMotivacional = 'Cada erro fortalece a lógica!';
-      subtituloCardMotivacional =
-          'Você acertou $acertos de $total etapas antes das vidas acabarem. Recarregue suas 3 vidas e tente de novo!';
-      iconeCardMotivacional = Icons.favorite_rounded;
-      corIconeCardMotivacional = _errorRed;
-    } else if (ehVitoria) {
-      tituloResultado = 'Desafio concluído!';
-      subtituloResultado = 'Você dominou a lógica de';
-      tituloCardMotivacional = 'Primeiro Passo Lógico';
-      subtituloCardMotivacional = 'Concluiu seu primeiro desafio Bronze';
-      iconeCardMotivacional = Icons.star_rounded;
-      corIconeCardMotivacional = _accentOrange;
+    if (_outOfLives) {
+      resultTitle = 'Suas vidas acabaram!';
+      resultSubtitle = 'Não desanime! Você estava avançando na lógica de';
+      motivationalTitle = 'Cada erro fortalece a lógica!';
+      motivationalSubtitle =
+          'Você acertou $correctCount de $total etapas antes das vidas acabarem. Recarregue suas 3 vidas e tente de novo!';
+      motivationalIcon = Icons.favorite_rounded;
+      motivationalIconColor = _errorRed;
+    } else if (isVictory) {
+      resultTitle = 'Desafio concluído!';
+      resultSubtitle = 'Você dominou a lógica de';
+      motivationalTitle = 'Primeiro Passo Lógico';
+      motivationalSubtitle = 'Concluiu seu primeiro desafio Bronze';
+      motivationalIcon = Icons.star_rounded;
+      motivationalIconColor = _accentOrange;
     } else {
-      tituloResultado = 'Quase lá! Continue firme';
-      subtituloResultado = 'Você deu passos importantes na lógica de';
-      tituloCardMotivacional = 'Raciocínio em Construção';
-      subtituloCardMotivacional =
-          'Revise as dicas de cada etapa e tente superar sua marca de $porcentagem%!';
-      iconeCardMotivacional = Icons.bolt_rounded;
-      corIconeCardMotivacional = _primaryBlue;
+      resultTitle = 'Quase lá! Continue firme';
+      resultSubtitle = 'Você deu passos importantes na lógica de';
+      motivationalTitle = 'Raciocínio em Construção';
+      motivationalSubtitle =
+          'Revise as dicas de cada etapa e tente superar sua marca de $percentage%!';
+      motivationalIcon = Icons.bolt_rounded;
+      motivationalIconColor = _primaryBlue;
     }
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
       child: Column(
         children: [
-          // Tag especial quando o quiz encerra por falta de vidas ("morreu")
-          if (_morreuSemVidas) ...[
+          // Special badge when the attempt was interrupted by running out of lives
+          if (_outOfLives) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
@@ -1248,13 +1294,16 @@ class _QuizScreenState extends State<QuizScreen> {
                     size: 16,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '0/3 VIDAS • TENTATIVA INTERROMPIDA',
-                    style: GoogleFonts.poppins(
-                      color: _errorRed,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.3,
+                  Flexible(
+                    child: Text(
+                      '0/3 VIDAS • TENTATIVA INTERROMPIDA',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        color: _errorRed,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
+                      ),
                     ),
                   ),
                 ],
@@ -1264,13 +1313,13 @@ class _QuizScreenState extends State<QuizScreen> {
           ] else
             const SizedBox(height: 12),
 
-          // 1. Ilustração do Robô: Vitória (> 50%) OU Pose Neutra Motivacional (<= 50% / Sem Vidas)
-          _ResultRobotHero(isVictory: ehVitoria),
+          // 1. Robot hero illustration: Victory (> 50%) OR calm motivational pose
+          _ResultRobotHero(isVictory: isVictory),
           const SizedBox(height: 22),
 
-          // 2. Título e nome do problema
+          // 2. Result title and problem name
           Text(
-            tituloResultado,
+            resultTitle,
             textAlign: TextAlign.center,
             style: GoogleFonts.poppins(
               color: _textDark,
@@ -1280,7 +1329,7 @@ class _QuizScreenState extends State<QuizScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            subtituloResultado,
+            resultSubtitle,
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(color: _textMuted, fontSize: 13.5),
           ),
@@ -1296,51 +1345,55 @@ class _QuizScreenState extends State<QuizScreen> {
           ),
           const SizedBox(height: 24),
 
-          // 3. Trio de Cards de Estatísticas (XP GANHO | ACERTOS | OFENSIVA)
-          Row(
-            children: [
-              Expanded(
-                child: _buildStatCard(
-                  backgroundColor: _softBlueBg,
-                  label: 'XP GANHO',
-                  labelColor: _textMuted,
-                  value: '+$xpGanho',
-                  valueColor: _primaryBlue,
-                  sublabel: 'pontos',
-                  sublabelColor: const Color(0xFF3B82F6),
+          // 3. Three summary stat cards (XP | ACCURACY | STREAK)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    backgroundColor: _softBlueBg,
+                    label: 'XP GANHO',
+                    labelColor: _textMuted,
+                    value: '+$earnedXp',
+                    valueColor: _primaryBlue,
+                    sublabel: 'pontos',
+                    sublabelColor: const Color(0xFF3B82F6),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildStatCard(
-                  backgroundColor: ehVitoria
-                      ? _successGreenBg
-                      : const Color(0xFFF1F5F9),
-                  label: 'ACERTOS',
-                  labelColor: ehVitoria ? const Color(0xFF15803D) : _textMuted,
-                  value: '$porcentagem%',
-                  valueColor: ehVitoria ? _successGreen : _textDark,
-                  sublabel: '$acertos de $total',
-                  sublabelColor: ehVitoria ? _successGreen : _textMuted,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildStatCard(
+                    backgroundColor: isVictory
+                        ? _successGreenBg
+                        : const Color(0xFFF1F5F9),
+                    label: 'ACERTOS',
+                    labelColor:
+                        isVictory ? const Color(0xFF15803D) : _textMuted,
+                    value: '$percentage%',
+                    valueColor: isVictory ? _successGreen : _textDark,
+                    sublabel: '$correctCount de $total',
+                    sublabelColor: isVictory ? _successGreen : _textMuted,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildStatCard(
-                  backgroundColor: _softOrangeBg,
-                  label: 'OFENSIVA',
-                  labelColor: const Color(0xFF9A3412),
-                  value: '6 dias',
-                  valueColor: _accentOrange,
-                  sublabel: 'seguidos',
-                  sublabelColor: const Color(0xFFEA580C),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildStatCard(
+                    backgroundColor: _softOrangeBg,
+                    label: 'OFENSIVA',
+                    labelColor: const Color(0xFF9A3412),
+                    value: '6 dias',
+                    valueColor: _accentOrange,
+                    sublabel: 'seguidos',
+                    sublabelColor: const Color(0xFFEA580C),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 16),
 
-          // 4. Card de Conquista / Mensagem Motivacional Personalizada
+          // 4. Achievement / personalized motivational card
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -1354,7 +1407,7 @@ class _QuizScreenState extends State<QuizScreen> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: corIconeCardMotivacional,
+                    color: motivationalIconColor,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   alignment: Alignment.center,
@@ -1366,8 +1419,8 @@ class _QuizScreenState extends State<QuizScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      iconeCardMotivacional,
-                      color: corIconeCardMotivacional,
+                      motivationalIcon,
+                      color: motivationalIconColor,
                       size: 18,
                     ),
                   ),
@@ -1378,7 +1431,7 @@ class _QuizScreenState extends State<QuizScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        tituloCardMotivacional,
+                        motivationalTitle,
                         style: GoogleFonts.poppins(
                           color: _textDark,
                           fontSize: 13.5,
@@ -1387,7 +1440,7 @@ class _QuizScreenState extends State<QuizScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        subtituloCardMotivacional,
+                        motivationalSubtitle,
                         style: GoogleFonts.inter(
                           color: _textMuted,
                           fontSize: 12,
@@ -1401,9 +1454,9 @@ class _QuizScreenState extends State<QuizScreen> {
             ),
           ),
 
-          // Status discreto de sincronização com o Supabase
+          // Subtle Supabase sync status
           const SizedBox(height: 12),
-          if (_salvando)
+          if (_isSaving)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -1422,12 +1475,12 @@ class _QuizScreenState extends State<QuizScreen> {
                 ),
               ],
             )
-          else if (_mensagemSalvamento != null)
+          else if (_saveMessage != null)
             Text(
-              _mensagemSalvamento!,
+              _saveMessage!,
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(
-                color: _salvouComSucesso ? _successGreen : _textMuted,
+                color: _savedSuccessfully ? _successGreen : _textMuted,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -1435,26 +1488,31 @@ class _QuizScreenState extends State<QuizScreen> {
 
           const SizedBox(height: 24),
 
-          // 5. Botões de Ação:
-          // Se perdeu por falta de vidas (ou fez <= 50%), o botão principal convida a tentar novamente com 3 vidas;
-          // Se foi vitória (> 50%), o botão principal avança para o "Próximo problema".
-          if (!ehVitoria) ...[
+          // 5. Action buttons:
+          // On <= 50% or out of lives, primary button invites retrying with 3 lives;
+          // on victory (> 50%), primary button advances to the next problem.
+          if (!isVictory) ...[
             SizedBox(
               width: double.infinity,
-              height: 52,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _primaryBlue,
                   foregroundColor: Colors.white,
                   elevation: 0,
+                  minimumSize: const Size.fromHeight(52),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
-                onPressed: _salvando ? null : _refazer,
+                onPressed: _isSaving ? null : _restartQuiz,
                 icon: const Icon(Icons.favorite_rounded, size: 18),
                 label: Text(
                   'Tentar novamente (3 vidas)',
+                  textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -1465,20 +1523,25 @@ class _QuizScreenState extends State<QuizScreen> {
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              height: 50,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _softBlueBg,
                   foregroundColor: _primaryBlue,
                   elevation: 0,
+                  minimumSize: const Size.fromHeight(50),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
                 onPressed: () =>
-                    Navigator.of(context).popUntil(voltarParaTrilhaOuInicio),
+                    Navigator.of(context).popUntil(popToTrailOrHome),
                 child: Text(
                   'Voltar para o início',
+                  textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -1488,7 +1551,7 @@ class _QuizScreenState extends State<QuizScreen> {
             ),
             const SizedBox(height: 6),
             TextButton(
-              onPressed: _buscandoProximo ? null : _irParaProximoProblema,
+              onPressed: _isLoadingNext ? null : _goToNextProblem,
               child: Text(
                 'Ir para o próximo problema',
                 style: GoogleFonts.inter(
@@ -1501,18 +1564,22 @@ class _QuizScreenState extends State<QuizScreen> {
           ] else ...[
             SizedBox(
               width: double.infinity,
-              height: 52,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _primaryBlue,
                   foregroundColor: Colors.white,
                   elevation: 0,
+                  minimumSize: const Size.fromHeight(52),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
-                onPressed: _buscandoProximo ? null : _irParaProximoProblema,
-                child: _buscandoProximo
+                onPressed: _isLoadingNext ? null : _goToNextProblem,
+                child: _isLoadingNext
                     ? const SizedBox(
                         width: 20,
                         height: 20,
@@ -1523,6 +1590,7 @@ class _QuizScreenState extends State<QuizScreen> {
                       )
                     : Text(
                         'Próximo problema',
+                        textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -1533,20 +1601,25 @@ class _QuizScreenState extends State<QuizScreen> {
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              height: 50,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _softBlueBg,
                   foregroundColor: _primaryBlue,
                   elevation: 0,
+                  minimumSize: const Size.fromHeight(50),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
                 onPressed: () =>
-                    Navigator.of(context).popUntil(voltarParaTrilhaOuInicio),
+                    Navigator.of(context).popUntil(popToTrailOrHome),
                 child: Text(
                   'Voltar para o início',
+                  textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -1556,7 +1629,7 @@ class _QuizScreenState extends State<QuizScreen> {
             ),
             const SizedBox(height: 6),
             TextButton.icon(
-              onPressed: _salvando ? null : _refazer,
+              onPressed: _isSaving ? null : _restartQuiz,
               icon: const Icon(
                 Icons.refresh_rounded,
                 size: 16,
@@ -1593,32 +1666,45 @@ class _QuizScreenState extends State<QuizScreen> {
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: GoogleFonts.poppins(
-              color: labelColor,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.3,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: GoogleFonts.poppins(
+                color: labelColor,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.3,
+              ),
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            value,
-            style: GoogleFonts.poppins(
-              color: valueColor,
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: GoogleFonts.poppins(
+                color: valueColor,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            sublabel,
-            style: GoogleFonts.inter(
-              color: sublabelColor,
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              sublabel,
+              maxLines: 1,
+              style: GoogleFonts.inter(
+                color: sublabelColor,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -1627,14 +1713,14 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 }
 
-// ---------- Ilustrações Vetoriais Animadas do Mascote Robô no Quiz ----------
+// ---------- Animated Vector Robot Mascot Illustrations in Quiz ----------
 
 enum _RobotMood { waiting, happy, sad }
 
-/// Ícone vetorial animado da cabeça do robô PAPA:
-/// - `waiting`: flutua sutilmente, pisca os olhos, olha para os lados esperando a resposta.
-/// - `happy`: olhinhos felizes (^ ^), sorriso aberto e balanço comemorativo.
-/// - `sad`: expressão triste/empática com leve balanço de cabeça.
+/// Animated vector icon of the PAPA robot head:
+/// - `waiting`: subtly hovers, blinks, and looks around while waiting for an answer.
+/// - `happy`: cheerful arched eyes (^ ^), open smile, and celebratory sway.
+/// - `sad`: empathetic/sad expression with a gentle head shake.
 class _QuizRobotHeadIcon extends StatefulWidget {
   final _RobotMood mood;
   final double size;
@@ -1667,7 +1753,7 @@ class _QuizRobotHeadIconState extends State<_QuizRobotHeadIcon>
     super.dispose();
   }
 
-  // Calcula o fator de abertura dos olhos (piscada dupla natural durante a espera)
+  // Computes eye openness factor (natural double blink while waiting)
   double _computeEyeOpenFactor(double t) {
     if (t >= 0.08 && t <= 0.14) {
       final local = (t - 0.08) / 0.06;
@@ -1759,7 +1845,7 @@ class _QuizRobotHeadPainter extends CustomPainter {
     final Paint darkPaint = Paint()..color = darkNavy;
     final Paint orangePaint = Paint()..color = accentOrange;
 
-    // 1. Antena e bolinha laranja no topo
+    // 1. Antenna stem and orange tip at the top
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -1780,7 +1866,7 @@ class _QuizRobotHeadPainter extends CustomPainter {
     }
     canvas.drawCircle(Offset(cx, h * 0.10), w * 0.075, orangePaint);
 
-    // 2. Orelhinhas laterais
+    // 2. Side ears
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -1804,7 +1890,7 @@ class _QuizRobotHeadPainter extends CustomPainter {
       bluePaint,
     );
 
-    // 3. Cabeça azul
+    // 3. Blue head
     final RRect headRRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(cx, h * 0.60),
@@ -1815,7 +1901,7 @@ class _QuizRobotHeadPainter extends CustomPainter {
     );
     canvas.drawRRect(headRRect, bluePaint);
 
-    // 4. Visor escuro
+    // 4. Dark visor
     final RRect visorRRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(cx, h * 0.58),
@@ -1826,7 +1912,7 @@ class _QuizRobotHeadPainter extends CustomPainter {
     );
     canvas.drawRRect(visorRRect, darkPaint);
 
-    // 5. Olhos e boca de acordo com o humor (waiting, happy ou sad)
+    // 5. Eyes and mouth according to mood (waiting, happy, or sad)
     final double leftEyeX = cx - w * 0.13 + w * eyeGlanceX;
     final double rightEyeX = cx + w * 0.13 + w * eyeGlanceX;
     final double eyeY = h * 0.56;
@@ -1949,11 +2035,11 @@ class _QuizRobotHeadPainter extends CustomPainter {
       oldDelegate.antennaPulse != antennaPulse;
 }
 
-/// Ilustração animada do Robô PAPA na tela de Resultado (Tela 4):
-/// - `isVictory == true` (acima de 50% de acertos): Comemoração de vitória com os dois braços
-///   erguidos, olhinhos felizes (^ ^), pulinhos e confetes coloridos!
-/// - `isVictory == false` (50% ou menos, ou quando perde todas as vidas): Pose neutra mas
-///   motivacional, piscando os olhos com expressão amigável e acenando com uma mão para incentivar!
+/// Animated illustration of the PAPA robot on the Result screen (Screen 4):
+/// - `isVictory == true` (> 50% accuracy): victory celebration with both arms
+///   raised, happy arched eyes (^ ^), hops, and colorful confetti.
+/// - `isVictory == false` (<= 50% or out of lives): calm motivational pose,
+///   blinking gently and waving one hand to encourage the student.
 class _ResultRobotHero extends StatefulWidget {
   final bool isVictory;
 
@@ -2054,7 +2140,7 @@ class _ResultRobotPainter extends CustomPainter {
     final double cx = w * 0.5;
     final double cy = h * 0.52;
 
-    // 1. Círculo azul-claro de fundo
+    // 1. Soft blue background circle
     canvas.drawCircle(
       Offset(cx, cy),
       w * 0.42,
@@ -2064,7 +2150,7 @@ class _ResultRobotPainter extends CustomPainter {
     final double floatParticle = math.sin(phase * math.pi * 2) * 2.5;
 
     if (isVictory) {
-      // 2A. Confetes de Vitória ao redor (acima de 50%)
+      // 2A. Victory confetti (> 50%)
       _drawRotatedSquare(
         canvas,
         center: Offset(w * 0.16, h * 0.24 + floatParticle),
@@ -2097,7 +2183,7 @@ class _ResultRobotPainter extends CustomPainter {
         color: robotBlue,
       );
     } else {
-      // 2B. Brilhos suaves motivacionais (50% ou menos / sem vidas)
+      // 2B. Soft motivational sparkles (<= 50% / out of lives)
       canvas.drawCircle(
         Offset(w * 0.19, h * 0.30 + floatParticle * 0.7),
         3.5,
@@ -2128,9 +2214,9 @@ class _ResultRobotPainter extends CustomPainter {
       ..strokeWidth = w * 0.055
       ..strokeCap = StrokeCap.round;
 
-    // 3. Posição dos braços:
+    // 3. Arm positions:
     if (isVictory) {
-      // Vitória: ambos os braços erguidos vibrando!
+      // Victory: both arms raised and cheering
       final Path leftArm = Path()
         ..moveTo(cx - w * 0.15, h * 0.56)
         ..quadraticBezierTo(
@@ -2150,8 +2236,8 @@ class _ResultRobotPainter extends CustomPainter {
       canvas.drawPath(leftArm, armStroke);
       canvas.drawPath(rightArm, armStroke);
     } else {
-      // Pose neutra mas motivacional: braço esquerdo relaxado ao lado do corpo
-      // e braço direito acenando num gesto amigável de incentivo ("vamos lá!")
+      // Calm motivational pose: left arm relaxed at side, right arm waving
+      // in an encouraging gesture
       final Path leftArmCalm = Path()
         ..moveTo(cx - w * 0.15, h * 0.55)
         ..quadraticBezierTo(
@@ -2172,7 +2258,7 @@ class _ResultRobotPainter extends CustomPainter {
       canvas.drawPath(rightArmEncouraging, armStroke);
     }
 
-    // 4. Perninhas
+    // 4. Legs
     final Paint legStroke = Paint()
       ..color = robotBlue
       ..style = PaintingStyle.stroke
@@ -2189,7 +2275,7 @@ class _ResultRobotPainter extends CustomPainter {
       legStroke,
     );
 
-    // 5. Corpo escuro arredondado com núcleo laranja
+    // 5. Rounded dark torso with orange core
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -2203,7 +2289,7 @@ class _ResultRobotPainter extends CustomPainter {
     );
     canvas.drawCircle(Offset(cx, h * 0.62), w * 0.068, orangePaint);
 
-    // 6. Antena e bolinha laranja no topo
+    // 6. Antenna stem and orange tip at the top
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -2217,7 +2303,7 @@ class _ResultRobotPainter extends CustomPainter {
     );
     canvas.drawCircle(Offset(cx, h * 0.15), w * 0.036, orangePaint);
 
-    // 7. Orelhinhas e cabeça azul
+    // 7. Side ears and blue head
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -2253,7 +2339,7 @@ class _ResultRobotPainter extends CustomPainter {
       bluePaint,
     );
 
-    // 8. Visor e expressão facial (Vitória vs Neutra/Motivacional)
+    // 8. Visor and facial expression (Victory vs. Motivational)
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -2271,7 +2357,7 @@ class _ResultRobotPainter extends CustomPainter {
     final double eyeY = h * 0.345;
 
     if (isVictory) {
-      // Olhinhos em arco (^ ^) de comemoração e sorriso aberto
+      // Celebratory arched eyes (^ ^) and open smile
       final Paint eyeStroke = Paint()
         ..color = eyeWhite
         ..style = PaintingStyle.stroke
@@ -2307,7 +2393,7 @@ class _ResultRobotPainter extends CustomPainter {
         ..quadraticBezierTo(cx, h * 0.42, cx + w * 0.045, h * 0.385);
       canvas.drawPath(smile, smilePaint);
     } else {
-      // Olhinhos serenos piscando e sorriso leve de encorajamento
+      // Calm blinking eyes and gentle encouraging smile
       final double eyeW = w * 0.042;
       final double eyeH = (h * 0.048 * eyeOpenFactor).clamp(1.5, h * 0.052);
 

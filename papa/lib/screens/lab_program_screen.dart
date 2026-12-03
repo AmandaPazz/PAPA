@@ -26,27 +26,27 @@ import '../services/lab_storage.dart';
 import 'lab_screen.dart';
 import 'lab_steps_screen.dart';
 
-/// Juiz que analisa o programa.
+/// Judge callback that evaluates a block program.
 typedef LabJudge = Future<LabVerdict> Function(
-  LabChallenge desafio,
-  List<LabStmt> programa,
+  LabChallenge challenge,
+  List<LabStmt> program,
 );
 
-LabVerdict _julgarNoIsolado((int, List<Map<String, dynamic>>) pedido) =>
-    julgar(labChallenges[pedido.$1]!, LabStmt.listFromJson(pedido.$2));
+LabVerdict _judgeInIsolate((int, List<Map<String, dynamic>>) request) =>
+    judgeProgram(labChallenges[request.$1]!, LabStmt.listFromJson(request.$2));
 
-/// Julga fora da linha da interface (não trava a tela).
-Future<LabVerdict> julgarEmSegundoPlano(
-  LabChallenge desafio,
-  List<LabStmt> programa,
-) => compute(_julgarNoIsolado, (
-  desafio.problemId,
-  LabStmt.listToJson(programa),
+/// Runs judging on a background isolate so the UI stays responsive.
+Future<LabVerdict> judgeInBackground(
+  LabChallenge challenge,
+  List<LabStmt> program,
+) => compute(_judgeInIsolate, (
+  challenge.problemId,
+  LabStmt.listToJson(program),
 ));
 
-/// Desafio da Oficina: o aluno monta um algoritmo em blocos, roda passo a
-/// passo no exemplo e manda analisar nos casos escondidos. Com [optimal],
-/// mostra a solução ótima só para ver e rodar.
+/// Logic Lab challenge screen: the student builds a block algorithm, steps
+/// through the sample input, and submits it against hidden test cases. When
+/// [optimal] is true, displays the optimal solution in read-only mode.
 class LabProgramScreen extends StatefulWidget {
   final LabProblem problem;
   final LabChallenge challenge;
@@ -60,7 +60,7 @@ class LabProgramScreen extends StatefulWidget {
     required this.challenge,
     this.storage = const LabStorage(),
     this.optimal = false,
-    this.judge = julgarEmSegundoPlano,
+    this.judge = judgeInBackground,
   });
 
   @override
@@ -68,141 +68,148 @@ class LabProgramScreen extends StatefulWidget {
 }
 
 class _LabProgramScreenState extends State<LabProgramScreen> {
-  /// Passos máximos rodando na tela (protege de laço sem fim).
-  static const _limiteNaTela = 20000;
+  /// Maximum interactive steps on screen (guards against infinite loops).
+  static const _maxInteractiveSteps = 20000;
 
-  LabChallenge get _d => widget.challenge;
+  LabChallenge get _challenge => widget.challenge;
 
-  late final _programa = LabProgramController(
-    _d,
-    program: widget.optimal ? _d.optimalProgram() : null,
+  late final _programController = LabProgramController(
+    _challenge,
+    program: widget.optimal ? _challenge.optimalProgram() : null,
     readOnly: widget.optimal,
   );
-  late LabMachine _maquina = _nova();
-  bool _rodou = false;
-  Timer? _relogio;
-  double _velocidade = 1;
+  late LabMachine _machine = _createMachine();
+  bool _hasRun = false;
+  Timer? _timer;
+  double _speed = 1;
 
-  LabChallengeStats _situacao = const LabChallengeStats();
-  LabVerdict? _veredito;
-  bool _analisando = false;
-  bool _confete = false;
+  LabChallengeStats _stats = const LabChallengeStats();
+  LabVerdict? _verdict;
+  bool _isAnalyzing = false;
+  bool _showConfetti = false;
 
-  /// Medidas da solução ótima (no modo solução).
-  late final _medidasOtimas = widget.optimal
-      ? medir(_d, _d.optimalProgram()) ?? const <LabComplexityPoint>[]
+  /// Complexity points for the optimal solution (in optimal-view mode).
+  late final _optimalMeasurements = widget.optimal
+      ? measureComplexity(_challenge, _challenge.optimalProgram()) ??
+            const <LabComplexityPoint>[]
       : const <LabComplexityPoint>[];
 
   @override
   void initState() {
     super.initState();
-    widget.storage.loadChallenge(_d.problemId).then((s) {
-      if (mounted) setState(() => _situacao = s);
+    widget.storage.loadChallenge(_challenge.problemId).then((s) {
+      if (mounted) setState(() => _stats = s);
     });
     if (!widget.optimal) {
       Future.wait([
-        widget.storage.loadProgram(_d.problemId),
-        widget.storage.loadVariables(_d.problemId),
-      ]).then((r) {
+        widget.storage.loadProgram(_challenge.problemId),
+        widget.storage.loadVariables(_challenge.problemId),
+      ]).then((results) {
         if (!mounted) return;
-        final (salvo, criadas) = (r[0] as List<LabStmt>?, r[1] as List<String>);
-        _programa.restoreCreated(criadas);
-        if (salvo != null) _programa.replaceAll(salvo);
-        setState(() => _maquina = _nova());
-        _programa.addListener(_mudou);
+        final (saved, created) = (
+          results[0] as List<LabStmt>?,
+          results[1] as List<String>,
+        );
+        _programController.restoreCreated(created);
+        if (saved != null) _programController.replaceAll(saved);
+        setState(() => _machine = _createMachine());
+        _programController.addListener(_onProgramChanged);
       });
     }
   }
 
   @override
   void dispose() {
-    _relogio?.cancel();
-    _programa.dispose();
+    _timer?.cancel();
+    _programController.dispose();
     super.dispose();
   }
 
-  /// Máquina no exemplo; as variáveis criadas pelo aluno começam em 0.
-  LabMachine _nova() {
-    final w = _d.world(_d.example);
+  /// Creates a machine for the sample input; student variables start at 0.
+  LabMachine _createMachine() {
+    final w = _challenge.world(_challenge.example);
     return LabMachine(
       LabWorld(
         vectors: w.vectors,
-        variables: {for (final v in _programa.created) v: 0, ...w.variables},
+        variables: {
+          for (final v in _programController.created) v: 0,
+          ...w.variables,
+        },
         markSizes: w.markSizes,
         lines: w.lines,
       ),
-      _programa.program,
+      _programController.program,
     );
   }
 
-  /// Mudou o programa: salva, para de rodar e esquece a última análise.
-  void _mudou() {
+  /// Program changed: persist it, stop playback, and clear previous verdict.
+  void _onProgramChanged() {
     widget.storage.saveProgram(
-      _d.problemId,
-      _programa.program,
-      _programa.created,
+      _challenge.problemId,
+      _programController.program,
+      _programController.created,
     );
-    _relogio?.cancel();
+    _timer?.cancel();
     setState(() {
-      _relogio = null;
-      _maquina = _nova();
-      _rodou = false;
-      _veredito = null;
+      _timer = null;
+      _machine = _createMachine();
+      _hasRun = false;
+      _verdict = null;
     });
   }
 
-  void _passo() {
-    if (_maquina.finished) return _pausarRelogio();
-    _maquina.step();
-    if (!_maquina.finished && _maquina.ops >= _limiteNaTela) {
-      _maquina.error = LabRunError(
-        'Parou depois de $_limiteNaTela passos: parece um laço que não '
+  void _executeStep() {
+    if (_machine.finished) return _stopTimer();
+    _machine.step();
+    if (!_machine.finished && _machine.ops >= _maxInteractiveSteps) {
+      _machine.error = LabRunError(
+        'Parou depois de $_maxInteractiveSteps passos: parece um laço que não '
         'termina.',
-        _maquina.currentBlock,
+        _machine.currentBlock,
       );
     }
-    if (_maquina.finished) _pausarRelogio();
+    if (_machine.finished) _stopTimer();
   }
 
-  void _proximo() {
-    _pausarRelogio();
+  void _stepForward() {
+    _stopTimer();
     setState(() {
-      _rodou = true;
-      _passo();
+      _hasRun = true;
+      _executeStep();
     });
   }
 
-  void _tocar() {
-    if (_maquina.finished) _maquina = _nova();
-    _pausarRelogio();
+  void _play() {
+    if (_machine.finished) _machine = _createMachine();
+    _stopTimer();
     setState(() {
-      _rodou = true;
-      _relogio = Timer.periodic(
-        Duration(milliseconds: (450 / _velocidade).round()),
-        (_) => setState(_passo),
+      _hasRun = true;
+      _timer = Timer.periodic(
+        Duration(milliseconds: (450 / _speed).round()),
+        (_) => setState(_executeStep),
       );
     });
   }
 
-  void _pausarRelogio() {
-    _relogio?.cancel();
-    _relogio = null;
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
   }
 
-  void _pausar() {
-    _pausarRelogio();
+  void _pause() {
+    _stopTimer();
     if (mounted) setState(() {});
   }
 
-  /// Área livre do desafio (vetor, tabela, grade...), salva à parte: não
-  /// mexe no programa, na execução nem no juiz.
-  void _abrirRascunho() {
-    _pausar();
+  /// Opens the challenge's freeform scratchpad (saved separately; does not
+  /// affect the program, execution, or judge).
+  void _openScratchpad() {
+    _pause();
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => LabScreen(
-          problemId: _d.problemId,
+          problemId: _challenge.problemId,
           problem: widget.problem,
           storage: widget.storage,
           scratch: true,
@@ -211,51 +218,54 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
     );
   }
 
-  void _reiniciar() {
-    _pausarRelogio();
+  void _reset() {
+    _stopTimer();
     setState(() {
-      _maquina = _nova();
-      _rodou = false;
+      _machine = _createMachine();
+      _hasRun = false;
     });
   }
 
-  void _mudarVelocidade(double v) {
-    setState(() => _velocidade = v);
-    if (_relogio != null) _tocar();
+  void _setSpeed(double speed) {
+    setState(() => _speed = speed);
+    if (_timer != null) _play();
   }
 
-  Future<void> _analisar() async {
-    _pausarRelogio();
-    setState(() => _analisando = true);
-    final v = await widget.judge(_d, copiarPrograma(_programa.program));
+  Future<void> _analyze() async {
+    _stopTimer();
+    setState(() => _isAnalyzing = true);
+    final verdict = await widget.judge(
+      _challenge,
+      copyProgram(_programController.program),
+    );
     if (!mounted) return;
-    final s = _situacao.withVerdict(v);
+    final nextStats = _stats.withVerdict(verdict);
     setState(() {
-      _analisando = false;
-      _veredito = v;
-      _situacao = s;
-      _confete = v.accepted;
+      _isAnalyzing = false;
+      _verdict = verdict;
+      _stats = nextStats;
+      _showConfetti = verdict.accepted;
     });
-    await widget.storage.saveChallenge(_d.problemId, s);
+    await widget.storage.saveChallenge(_challenge.problemId, nextStats);
   }
 
-  Future<void> _dica() async {
-    final s = _situacao.copyWith(hints: _situacao.hints + 1);
-    setState(() => _situacao = s);
-    await widget.storage.saveChallenge(_d.problemId, s);
+  Future<void> _revealHint() async {
+    final nextStats = _stats.copyWith(hints: _stats.hints + 1);
+    setState(() => _stats = nextStats);
+    await widget.storage.saveChallenge(_challenge.problemId, nextStats);
   }
 
-  Future<void> _verSolucao() async {
-    final s = _situacao.copyWith(solutionViewed: true);
-    setState(() => _situacao = s);
-    await widget.storage.saveChallenge(_d.problemId, s);
+  Future<void> _viewOptimalSolution() async {
+    final nextStats = _stats.copyWith(solutionViewed: true);
+    setState(() => _stats = nextStats);
+    await widget.storage.saveChallenge(_challenge.problemId, nextStats);
     if (!mounted) return;
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => LabProgramScreen(
           problem: widget.problem,
-          challenge: _d,
+          challenge: _challenge,
           storage: widget.storage,
           optimal: true,
         ),
@@ -263,155 +273,169 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
     );
   }
 
-  String get _situacaoDaExecucao {
-    final m = _maquina;
-    if (!_rodou) {
-      return _programa.program.isEmpty
+  String get _executionStatus {
+    final m = _machine;
+    if (!_hasRun) {
+      return _programController.program.isEmpty
           ? 'Monte o algoritmo e toque no botão laranja para rodar no exemplo.'
           : 'Toque no botão laranja para rodar no exemplo, ou avance passo a passo.';
     }
     if (m.finished && m.error == null) {
-      return 'Terminou com ${milhares(m.ops)} operações. Resultado: '
-          '${_d.describeOutput(_d.output(m))}.';
+      return 'Terminou com ${formatThousands(m.ops)} operações. Resultado: '
+          '${_challenge.describeOutput(_challenge.output(m))}.';
     }
-    final bloco = todosOsBlocos(_programa.program)
-        .where((s) => s.id == m.currentBlock)
-        .firstOrNull;
-    return 'Passo ${m.ops} · ${bloco == null ? '' : textoDoBloco(bloco)}';
+    final currentStmt = allBlocks(
+      _programController.program,
+    ).where((s) => s.id == m.currentBlock).firstOrNull;
+    return 'Passo ${m.ops} · ${currentStmt == null ? '' : blockLabel(currentStmt)}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final m = _maquina;
-    final erro = _rodou ? m.error : null;
-    final blocoComErro = erro?.blockId ?? _veredito?.blockId;
+    final m = _machine;
+    final runtimeError = _hasRun ? m.error : null;
+    final errorBlockId = runtimeError?.blockId ?? _verdict?.blockId;
     return Scaffold(
       backgroundColor: ProgressStyle.neutral,
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: BetaTitle(widget.optimal ? 'Solução ótima' : 'Oficina'),
+        title: Text(
+          widget.optimal ? 'Solução ótima' : 'Oficina',
+          style: ProgressStyle.title(18),
+        ),
         actions: [
           if (!widget.optimal)
             IconButton(
               tooltip: 'Rascunho',
-              onPressed: _abrirRascunho,
+              onPressed: _openScratchpad,
               icon: const Icon(Icons.edit_note_rounded),
             ),
           if (!widget.optimal)
             IconButton(
               tooltip: 'Apagar o algoritmo',
-              onPressed: _programa.program.isEmpty
+              onPressed: _programController.program.isEmpty
                   ? null
-                  : () => _programa.replaceAll([]),
+                  : () => _programController.replaceAll([]),
               icon: const Icon(Icons.delete_sweep_rounded),
             ),
         ],
       ),
       bottomNavigationBar: LabPlayerControls(
-        playing: _relogio != null,
-        finished: _rodou && m.finished,
-        speed: _velocidade,
-        status: _situacaoDaExecucao,
-        error: erro?.message,
-        onPlay: _relogio != null ? _pausar : _tocar,
-        onStep: m.finished ? null : _proximo,
-        onReset: _rodou ? _reiniciar : null,
-        onSpeed: _mudarVelocidade,
+        playing: _timer != null,
+        finished: _hasRun && m.finished,
+        speed: _speed,
+        status: _executionStatus,
+        error: runtimeError?.message,
+        onPlay: _timer != null ? _pause : _play,
+        onStep: m.finished ? null : _stepForward,
+        onReset: _hasRun ? _reset : null,
+        onSpeed: _setSpeed,
       ),
-      body: Stack(
-        children: [
-          ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Stack(
             children: [
-              if (widget.optimal)
-                _CartaoOtimo(desafio: _d, medidas: _medidasOtimas)
-              else ...[
-                _Cabecalho(problema: widget.problem),
-                const SizedBox(height: 14),
-                LabGoalCard(
-                  challenge: _d,
-                  steps: passosDaLogica(widget.problem.logic),
-                  hintsShown: _situacao.hints,
-                  onHint: _dica,
-                  onSolution: _verSolucao,
-                ),
-              ],
-              const SizedBox(height: 18),
-              Text('Estruturas (exemplo)', style: ProgressStyle.title(16)),
-              const SizedBox(height: 8),
-              LabMachineView(
-                machine: m,
-                variables: widget.optimal ? null : _programa,
-              ),
-              const SizedBox(height: 18),
-              Text(
-                widget.optimal ? 'Algoritmo ótimo' : 'Seu algoritmo',
-                style: ProgressStyle.title(16),
-              ),
-              const SizedBox(height: 8),
-              // Só em debug: em release o kDebugMode é falso e o código sai
-              if (kDebugMode) LabDevTools(controller: _programa),
-              LabCard(
-                padding: const EdgeInsets.fromLTRB(10, 10, 6, 6),
-                child: LabProgramEditor(
-                  controller: _programa,
-                  running: _rodou ? m.currentBlock : null,
-                  error: blocoComErro,
-                ),
-              ),
-              if (!widget.optimal) ...[
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _analisando || _programa.program.isEmpty
-                      ? null
-                      : _analisar,
-                  icon: _analisando
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.fact_check_rounded),
-                  label: Text(
-                    _analisando ? 'Analisando...' : 'Analisar meu algoritmo',
+              ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                children: [
+                  if (widget.optimal)
+                    _OptimalCard(
+                      challenge: _challenge,
+                      measurements: _optimalMeasurements,
+                    )
+                  else ...[
+                    _ChallengeHeader(problem: widget.problem),
+                    const SizedBox(height: 14),
+                    LabGoalCard(
+                      challenge: _challenge,
+                      steps: extractLogicSteps(widget.problem.logic),
+                      hintsShown: _stats.hints,
+                      onHint: _revealHint,
+                      onSolution: _viewOptimalSolution,
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  Text('Estruturas (exemplo)', style: ProgressStyle.title(16)),
+                  const SizedBox(height: 8),
+                  LabMachineView(
+                    machine: m,
+                    variables: widget.optimal ? null : _programController,
                   ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: ProgressStyle.blue,
-                    minimumSize: const Size(48, 52),
-                    textStyle: ProgressStyle.title(15, Colors.white),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                  const SizedBox(height: 18),
+                  Text(
+                    widget.optimal ? 'Algoritmo ótimo' : 'Seu algoritmo',
+                    style: ProgressStyle.title(16),
+                  ),
+                  const SizedBox(height: 8),
+                  // Debug-only: tree-shaken in release builds because kDebugMode is false.
+                  if (kDebugMode) LabDevTools(controller: _programController),
+                  LabCard(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 6, 6),
+                    child: LabProgramEditor(
+                      controller: _programController,
+                      running: _hasRun ? m.currentBlock : null,
+                      error: errorBlockId,
                     ),
                   ),
-                ),
-                if (_veredito case final v?) ...[
-                  const SizedBox(height: 14),
-                  LabVerdictCard(verdict: v, challenge: _d),
+                  if (!widget.optimal) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed:
+                          _isAnalyzing || _programController.program.isEmpty
+                          ? null
+                          : _analyze,
+                      icon: _isAnalyzing
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.fact_check_rounded),
+                      label: Text(
+                        _isAnalyzing
+                            ? 'Analisando...'
+                            : 'Analisar meu algoritmo',
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: ProgressStyle.blue,
+                        minimumSize: const Size(48, 52),
+                        textStyle: ProgressStyle.title(15, Colors.white),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                    if (_verdict case final v?) ...[
+                      const SizedBox(height: 14),
+                      LabVerdictCard(verdict: v, challenge: _challenge),
+                    ],
+                  ],
                 ],
-              ],
+              ),
+              if (_showConfetti)
+                Positioned.fill(
+                  child: ConfettiBurst(
+                    preset: ConfettiPreset.cannons,
+                    onEnd: () => setState(() => _showConfetti = false),
+                  ),
+                ),
             ],
           ),
-          if (_confete)
-            Positioned.fill(
-              child: ConfettiBurst(
-                preset: ConfettiPreset.cannons,
-                onEnd: () => setState(() => _confete = false),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Topo do desafio: nome, enunciado e "Monte os passos".
-class _Cabecalho extends StatelessWidget {
-  final LabProblem problema;
+/// Challenge top card: title, statement sheet, and "Monte os passos".
+class _ChallengeHeader extends StatelessWidget {
+  final LabProblem problem;
 
-  const _Cabecalho({required this.problema});
+  const _ChallengeHeader({required this.problem});
 
   @override
   Widget build(BuildContext context) {
@@ -426,7 +450,7 @@ class _Cabecalho extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '${problema.id}. ${problema.title}',
+            '${problem.id}. ${problem.title}',
             style: ProgressStyle.title(18),
           ),
           const SizedBox(height: 12),
@@ -437,7 +461,7 @@ class _Cabecalho extends StatelessWidget {
               LabPillButton(
                 label: 'Ver problema',
                 icon: Icons.description_outlined,
-                onPressed: () => mostrarProblema(context, problema),
+                onPressed: () => showLabProblemSheet(context, problem),
               ),
               LabPillButton(
                 label: 'Monte os passos',
@@ -446,7 +470,7 @@ class _Cabecalho extends StatelessWidget {
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => LabStepsScreen(problem: problema),
+                    builder: (_) => LabStepsScreen(problem: problem),
                   ),
                 ),
               ),
@@ -458,12 +482,12 @@ class _Cabecalho extends StatelessWidget {
   }
 }
 
-/// Complexidade da solução ótima: O(...), a frase e o gráfico.
-class _CartaoOtimo extends StatelessWidget {
-  final LabChallenge desafio;
-  final List<LabComplexityPoint> medidas;
+/// Optimal solution complexity card: Big-O tag, explanation, and chart.
+class _OptimalCard extends StatelessWidget {
+  final LabChallenge challenge;
+  final List<LabComplexityPoint> measurements;
 
-  const _CartaoOtimo({required this.desafio, required this.medidas});
+  const _OptimalCard({required this.challenge, required this.measurements});
 
   @override
   Widget build(BuildContext context) {
@@ -476,19 +500,20 @@ class _CartaoOtimo extends StatelessWidget {
               Expanded(
                 child: Text('Complexidade', style: ProgressStyle.title(16)),
               ),
+              const SizedBox(width: 8),
               TrailTag(
-                text: bigO(desafio.optimalExponent),
+                text: bigO(challenge.optimalExponent),
                 color: LabChartColors.optimal,
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            desafio.bigONote,
+            challenge.bigONote,
             style: ProgressStyle.text(13, ProgressStyle.dark),
           ),
           const SizedBox(height: 12),
-          LabComplexityChart(optimal: medidas),
+          LabComplexityChart(optimal: measurements),
           const SizedBox(height: 6),
           Text(
             'Toque no botão laranja para ver o algoritmo rodando no exemplo.',
