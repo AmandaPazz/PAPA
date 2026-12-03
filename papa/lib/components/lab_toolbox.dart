@@ -26,15 +26,21 @@ class LabToolbox extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
-          child: Row(
-            children: [
-              for (final kind in LabBlockKind.values)
-                Expanded(
-                  child: _ToolButton(kind: kind, onTap: () => onAdd(kind)),
-                ),
-            ],
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+              child: Row(
+                children: [
+                  for (final kind in LabBlockKind.values)
+                    Expanded(
+                      child: _ToolButton(kind: kind, onTap: () => onAdd(kind)),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -73,8 +79,12 @@ class _ToolButton extends StatelessWidget {
                 child: Icon(icon, color: color, size: 22),
               ),
               const SizedBox(height: 4),
-              FittedBox(
-                child: Text(kind.label, style: ProgressStyle.strong(11.5)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(kind.label, style: ProgressStyle.strong(11.5)),
+                ),
               ),
             ],
           ),
@@ -89,17 +99,20 @@ Future<void> showLabProblemSheet(BuildContext context, LabProblem problem) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (context) => ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+    builder: (context) => SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -120,6 +133,7 @@ Future<void> showLabProblemSheet(BuildContext context, LabProblem problem) {
           ],
         ),
       ),
+    ),
     ),
   );
 }

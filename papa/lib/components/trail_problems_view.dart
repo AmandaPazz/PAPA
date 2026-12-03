@@ -1,14 +1,17 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../controllers/progress_controller.dart';
 import '../controllers/trail_progress.dart';
 import '../models/trail.dart';
 import '../services/progress_calculator.dart';
+import 'container_dot.dart';
 import 'progress_style.dart';
 import 'reveal.dart';
 import 'trail_cards.dart';
 import 'trail_filter.dart';
-import 'trail_style.dart';
 
 /// Lowercase, accent-stripped version of [text] for diacritic-insensitive search.
 String stripDiacritics(String text) {
@@ -24,10 +27,11 @@ String stripDiacritics(String text) {
 }
 
 /// Filters [problems] whose title matches [query] (ignoring accents) and whose
-/// [topic] / [difficulty] match when provided (null = all).
+/// [area] / [topic] / [difficulty] match when provided (null = all).
 List<Map<String, dynamic>> filterProblems(
   List<Map<String, dynamic>> problems, {
   String query = '',
+  String? area,
   String? topic,
   String? difficulty,
 }) {
@@ -35,6 +39,8 @@ List<Map<String, dynamic>> filterProblems(
   return [
     for (final p in problems)
       if (stripDiacritics(p['title']?.toString() ?? '').contains(term) &&
+          (area == null ||
+              ProgressCalculator.areaOf(p['topic']?.toString()) == area) &&
           (topic == null || p['topic'] == topic) &&
           (difficulty == null || p['difficulty'] == difficulty))
         p,
@@ -54,6 +60,9 @@ class TrailProblemsView extends StatefulWidget {
   /// Optional widget placed directly below the trails carousel (e.g., Logic Lab card).
   final Widget? belowTrails;
 
+  /// Triggers automatic scrolling to the catalog section when incremented.
+  final ValueListenable<int>? scrollToCatalogSignal;
+
   const TrailProblemsView({
     super.key,
     required this.problems,
@@ -61,16 +70,42 @@ class TrailProblemsView extends StatefulWidget {
     required this.cardBuilder,
     this.controller,
     this.belowTrails,
+    this.scrollToCatalogSignal,
   });
 
   @override
   State<TrailProblemsView> createState() => _TrailProblemsViewState();
 }
 
+sealed class _CatalogItem {
+  const _CatalogItem();
+}
+
+final class _CategoryHeaderItem extends _CatalogItem {
+  final String areaKey;
+  final int count;
+  final bool isFirst;
+
+  const _CategoryHeaderItem(
+    this.areaKey,
+    this.count, {
+    this.isFirst = false,
+  });
+}
+
+final class _ProblemEntryItem extends _CatalogItem {
+  final Map<String, dynamic> problem;
+
+  const _ProblemEntryItem(this.problem);
+}
+
 class _TrailProblemsViewState extends State<TrailProblemsView> {
   late final _progressController = widget.controller ?? trailProgress;
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
   final _trailsScrollController = ScrollController();
+  final _catalogSectionKey = GlobalKey();
+  int _handledScrollSignal = 0;
 
   // Trail ID already centered in the horizontal carousel
   String? _centeredTrailId;
@@ -78,14 +113,83 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
   static const _cardWidth = 230.0;
   static const _cardGap = 12.0;
   static const _horizontalPadding = 20.0;
+  String? _selectedArea;
   String? _selectedTopic;
   String? _selectedDifficulty;
 
   @override
+  void initState() {
+    super.initState();
+    widget.scrollToCatalogSignal?.addListener(_onScrollSignalChanged);
+    if ((widget.scrollToCatalogSignal?.value ?? 0) > _handledScrollSignal) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCatalog());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant TrailProblemsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollToCatalogSignal != widget.scrollToCatalogSignal) {
+      oldWidget.scrollToCatalogSignal?.removeListener(_onScrollSignalChanged);
+      widget.scrollToCatalogSignal?.addListener(_onScrollSignalChanged);
+      if ((widget.scrollToCatalogSignal?.value ?? 0) > _handledScrollSignal) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCatalog());
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    widget.scrollToCatalogSignal?.removeListener(_onScrollSignalChanged);
     _searchController.dispose();
+    _scrollController.dispose();
     _trailsScrollController.dispose();
     super.dispose();
+  }
+
+  void _onScrollSignalChanged() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCatalog());
+  }
+
+  void _scrollToCatalog() {
+    final signalValue = widget.scrollToCatalogSignal?.value ?? 0;
+    if (!mounted || signalValue <= _handledScrollSignal) return;
+    _handledScrollSignal = signalValue;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 450);
+
+    final ctx = _catalogSectionKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        alignment: 0.0,
+      );
+      return;
+    }
+
+    if (_scrollController.hasClients) {
+      final approx = math.min(
+        360.0,
+        _scrollController.position.maxScrollExtent,
+      );
+      _scrollController.jumpTo(approx);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final mountedCtx = _catalogSectionKey.currentContext;
+        if (mountedCtx != null) {
+          Scrollable.ensureVisible(
+            mountedCtx,
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            alignment: 0.0,
+          );
+        }
+      });
+    }
   }
 
   /// Centers [focused] in the horizontal trail carousel when it changes and
@@ -125,40 +229,161 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
 
   void _clearFilters() => setState(() {
     _searchController.clear();
+    _selectedArea = null;
     _selectedTopic = null;
     _selectedDifficulty = null;
   });
+
+  Widget _buildCategoryChip({
+    required String label,
+    required bool selected,
+    Color? color,
+    required VoidCallback onTap,
+  }) {
+    final activeColor = color ?? ProgressStyle.blue;
+    return Material(
+      color: selected ? activeColor : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: selected ? activeColor : ProgressStyle.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (color != null) ...[
+                  ContainerDot(
+                    color: selected ? Colors.white : color,
+                    size: 8,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: ProgressStyle.strong(
+                    12.5,
+                    selected ? Colors.white : ProgressStyle.dark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryHeader(_CategoryHeaderItem header) {
+    final areaColor = ProgressStyle.area(header.areaKey);
+    final label = ProgressStyle.areaLabel(header.areaKey);
+    return Padding(
+      padding: EdgeInsets.only(top: header.isFirst ? 4 : 12, bottom: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 18,
+            decoration: BoxDecoration(
+              color: areaColor,
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(label, style: ProgressStyle.title(15))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: areaColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Semantics(
+              label: header.count == 1
+                  ? '1 problema'
+                  : '${header.count} problemas',
+              excludeSemantics: true,
+              child: Text(
+                '${header.count}',
+                style: ProgressStyle.strong(11.5, areaColor),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final filtered = filterProblems(
       widget.problems,
       query: _searchController.text,
+      area: _selectedArea,
       topic: _selectedTopic,
       difficulty: _selectedDifficulty,
     );
+    final availableAreas = [
+      for (final areaKey in ProgressCalculator.areaKeys)
+        if (widget.problems.any(
+          (p) => ProgressCalculator.areaOf(p['topic']?.toString()) == areaKey,
+        ))
+          areaKey,
+    ];
     final topics = {
       for (final p in widget.problems)
-        if (p['topic'] != null) p['topic'].toString(),
+        if (p['topic'] != null &&
+            (_selectedArea == null ||
+                ProgressCalculator.areaOf(p['topic']?.toString()) ==
+                    _selectedArea))
+          p['topic'].toString(),
     };
     final difficulties = [
       for (final d in const ['easy', 'medium', 'hard'])
         if (widget.problems.any((p) => p['difficulty'] == d)) d,
     ];
+    final bool showGrouped =
+        _selectedArea == null &&
+        _selectedTopic == null &&
+        _searchController.text.trim().isEmpty;
+
+    final List<_CatalogItem> groupedItems = [];
+    if (showGrouped && filtered.isNotEmpty) {
+      var isFirstHeader = true;
+      for (final areaKey in ProgressCalculator.areaKeys) {
+        final inArea = [
+          for (final p in filtered)
+            if (ProgressCalculator.areaOf(p['topic']?.toString()) == areaKey) p,
+        ];
+        if (inArea.isEmpty) continue;
+        groupedItems.add(
+          _CategoryHeaderItem(areaKey, inArea.length, isFirst: isFirstHeader),
+        );
+        isFirstHeader = false;
+        for (final p in inArea) {
+          groupedItems.add(_ProblemEntryItem(p));
+        }
+      }
+    }
 
     return RefreshIndicator(
       onRefresh: () async {
         await Future.wait([widget.onRefresh(), _progressController.refresh()]);
       },
       child: CustomScrollView(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: BetaTitle('Trilhas'),
+                child: Text('Trilhas', style: ProgressStyle.title(18)),
               ),
             ),
           ),
@@ -216,6 +441,7 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             sliver: SliverToBoxAdapter(
               child: Column(
+                key: _catalogSectionKey,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Todos os problemas', style: ProgressStyle.title(18)),
@@ -243,6 +469,40 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
                       ),
                     ),
                   ),
+                  if (availableAreas.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildCategoryChip(
+                            label: 'Todos',
+                            selected: _selectedArea == null,
+                            onTap: () => setState(() => _selectedArea = null),
+                          ),
+                          for (final areaKey in availableAreas) ...[
+                            const SizedBox(width: 8),
+                            _buildCategoryChip(
+                              label: ProgressStyle.areaLabel(areaKey),
+                              selected: _selectedArea == areaKey,
+                              color: ProgressStyle.area(areaKey),
+                              onTap: () => setState(() {
+                                _selectedArea = _selectedArea == areaKey
+                                    ? null
+                                    : areaKey;
+                                if (_selectedTopic != null &&
+                                    _selectedArea != null &&
+                                    ProgressCalculator.areaOf(_selectedTopic) !=
+                                        _selectedArea) {
+                                  _selectedTopic = null;
+                                }
+                              }),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
@@ -306,14 +566,26 @@ class _TrailProblemsViewState extends State<TrailProblemsView> {
               20,
               24 + MediaQuery.paddingOf(context).bottom,
             ),
-            sliver: SliverList.builder(
-              itemCount: filtered.length,
-              itemBuilder: (_, i) => Padding(
-                key: ValueKey(filtered[i]['id']),
-                padding: const EdgeInsets.only(bottom: 12),
-                child: widget.cardBuilder(filtered[i]),
-              ),
-            ),
+            sliver: showGrouped
+                ? SliverList.builder(
+                    itemCount: groupedItems.length,
+                    itemBuilder: (_, i) => switch (groupedItems[i]) {
+                      final _CategoryHeaderItem h => _buildCategoryHeader(h),
+                      final _ProblemEntryItem entry => Padding(
+                        key: ValueKey(entry.problem['id']),
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: widget.cardBuilder(entry.problem),
+                      ),
+                    },
+                  )
+                : SliverList.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (_, i) => Padding(
+                      key: ValueKey(filtered[i]['id']),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: widget.cardBuilder(filtered[i]),
+                    ),
+                  ),
           ),
         ],
       ),

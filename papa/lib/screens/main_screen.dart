@@ -12,7 +12,10 @@ class MainScreen extends StatefulWidget {
   /// Override with a [ProgressServiceMock] controller to run without login.
   final ProgressController? controller;
 
-  const MainScreen({super.key, this.controller});
+  /// Optional problems loader override passed to [ProblemsScreen] in tests.
+  final Future<List<Map<String, dynamic>>> Function()? loadProblems;
+
+  const MainScreen({super.key, this.controller, this.loadProblems});
 
   @override
   State<MainScreen> createState() => _MainScreenState();
@@ -20,19 +23,27 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   late final _progressController = widget.controller ?? ProgressController();
+  final _scrollToCatalogSignal = ValueNotifier<int>(0);
   int _currentTab = 0;
 
   // Each tab is lazily instantiated on first visit and preserves its state
   final _visitedTabs = {0};
 
   late final _screens = [
-    HomeScreen(progressController: _progressController),
-    const ProblemsScreen(),
+    HomeScreen(
+      progressController: _progressController,
+      onOpenProblems: _openProblemsCatalog,
+    ),
+    ProblemsScreen(
+      loadProblems: widget.loadProblems,
+      scrollToCatalogSignal: _scrollToCatalogSignal,
+    ),
     ProfileScreen(controller: _progressController),
   ];
 
   @override
   void dispose() {
+    _scrollToCatalogSignal.dispose();
     if (widget.controller == null) _progressController.dispose();
     super.dispose();
   }
@@ -41,6 +52,11 @@ class _MainScreenState extends State<MainScreen> {
     _currentTab = index;
     _visitedTabs.add(index);
   });
+
+  void _openProblemsCatalog() {
+    _selectTab(1);
+    _scrollToCatalogSignal.value++;
+  }
 
   @override
   Widget build(BuildContext context) {

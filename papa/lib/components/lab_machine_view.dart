@@ -191,28 +191,39 @@ class _VariablePill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                '$name =',
-                style: ProgressStyle.strong(13, TrailStyle.ink(pillColor)),
+              Flexible(
+                child: Text(
+                  '$name =',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ProgressStyle.strong(13, TrailStyle.ink(pillColor)),
+                ),
               ),
               const SizedBox(width: 4),
-              TweenAnimationBuilder<double>(
-                key: ValueKey(value),
-                tween: Tween(begin: 1.3, end: 1),
-                duration: labDuration(context, 260),
-                curve: Curves.easeOutBack,
-                builder: (_, scale, child) =>
-                    Transform.scale(scale: scale, child: child),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
+              Flexible(
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(value),
+                  tween: Tween(begin: 1.3, end: 1),
+                  duration: labDuration(context, 260),
+                  curve: Curves.easeOutBack,
+                  builder: (_, scale, child) =>
+                      Transform.scale(scale: scale, child: child),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ProgressStyle.title(14),
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(value, style: ProgressStyle.title(14)),
                 ),
               ),
             ],

@@ -53,6 +53,7 @@ class ProgressCardWidget extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -89,28 +90,44 @@ class ProgressCardWidget extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
+              Wrap(
+                spacing: 24,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const ContainerDot(color: Color(0xFF16A34A), size: 10),
-                  const SizedBox(width: 7),
-                  Text(
-                    completedText,
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w400,
-                      color: const Color(0xFF475569),
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const ContainerDot(color: Color(0xFF16A34A), size: 10),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          completedText,
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w400,
+                            color: const Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 24),
-                  const ContainerDot(color: Color(0xFFFF4D00), size: 10),
-                  const SizedBox(width: 7),
-                  Text(
-                    inProgressText,
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w400,
-                      color: const Color(0xFF475569),
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const ContainerDot(color: Color(0xFFFF4D00), size: 10),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          inProgressText,
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w400,
+                            color: const Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

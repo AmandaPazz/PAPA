@@ -149,19 +149,24 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: FutureBuilder<Map<String, dynamic>>(
-          future: _problemFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return _buildLoadingState();
-            }
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: _problemFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return _buildLoadingState();
+                }
 
-            if (snapshot.hasError || !snapshot.hasData) {
-              return _buildErrorState(context);
-            }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return _buildErrorState(context);
+                }
 
-            return _buildNormalState(context, snapshot.data!);
-          },
+                return _buildNormalState(context, snapshot.data!);
+              },
+            ),
+          ),
         ),
       ),
     );
@@ -403,12 +408,18 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                                   color: _primaryBlue,
                                   shape: BoxShape.circle,
                                 ),
-                                child: Text(
-                                  '${index + 1}',
-                                  style: GoogleFonts.poppins(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${index + 1}',
+                                      style: GoogleFonts.poppins(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -649,24 +660,33 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 26),
-                    SizedBox(
-                      width: contentMaxWidth,
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: _retryFetch,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _primaryBlue,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: contentMaxWidth,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: _retryFetch,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _primaryBlue,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            minimumSize: const Size.fromHeight(52),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          'Tentar novamente',
-                          style: GoogleFonts.poppins(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                          child: Text(
+                            'Tentar novamente',
+                            style: GoogleFonts.poppins(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
@@ -707,12 +727,16 @@ class _ProblemDetailScreenState extends State<ProblemDetailScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            'Detalhes do problema',
-            style: GoogleFonts.poppins(
-              color: _textDark,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
+          Expanded(
+            child: Text(
+              'Detalhes do problema',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(
+                color: _textDark,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

@@ -172,8 +172,10 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
                 style: ProgressStyle.text(12, ProgressStyle.body),
               ),
             ),
-            if (p.level != ProgressLevel.none)
+            if (p.level != ProgressLevel.none) ...[
+              const SizedBox(width: 8),
               _fitMaxWidth(
+                maxWidth: 96,
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -189,6 +191,7 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
                   ),
                 ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 10),
@@ -209,37 +212,44 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
         const SizedBox(height: 12),
 
         // Bottom row: Latest attempt dots + "Ver histórico ›"
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            if (p.lastAttemptResults.isNotEmpty) ...[
-              _fitMaxWidth(
-                maxWidth: 80,
-                Text('Última:', style: ProgressStyle.strong(12)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Semantics(
-                  label:
-                      'Última tentativa: '
-                      '${p.lastAttemptResults.where((r) => r).length} de '
-                      '${p.lastAttemptResults.length} respostas certas',
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final isCorrect in p.lastAttemptResults)
-                        ContainerDot(
-                          color: isCorrect
-                              ? ProgressStyle.green
-                              : ProgressStyle.red,
-                          size: 10,
-                        ),
-                    ],
+            if (p.lastAttemptResults.isNotEmpty)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _fitMaxWidth(
+                    maxWidth: 80,
+                    Text('Última:', style: ProgressStyle.strong(12)),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Semantics(
+                      label:
+                          'Última tentativa: '
+                          '${p.lastAttemptResults.where((r) => r).length} de '
+                          '${p.lastAttemptResults.length} respostas certas',
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final isCorrect in p.lastAttemptResults)
+                            ContainerDot(
+                              color: isCorrect
+                                  ? ProgressStyle.green
+                                  : ProgressStyle.red,
+                              size: 10,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ] else
-              const Spacer(),
             _fitMaxWidth(
               maxWidth: 140,
               Row(
@@ -393,8 +403,8 @@ class _AnsweredProblemCardState extends State<AnsweredProblemCard> {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
-      child: RichText(
-        text: TextSpan(
+      child: Text.rich(
+        TextSpan(
           style: ProgressStyle.text(11.5, ProgressStyle.muted),
           children: [
             TextSpan(text: '$attemptIndexª: '),

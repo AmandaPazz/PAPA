@@ -183,6 +183,7 @@ class _QuizScreenState extends State<QuizScreen> {
     final shouldExit = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -436,71 +437,76 @@ class _QuizScreenState extends State<QuizScreen> {
       child: Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(
-          child: FutureBuilder<List<Question>>(
-            future: _questionsFuture,
-            builder: (context, snapshot) {
-              // State A: Loading
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
-                  child: CircularProgressIndicator(color: _primaryBlue),
-                );
-              }
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: FutureBuilder<List<Question>>(
+                future: _questionsFuture,
+                builder: (context, snapshot) {
+                  // State A: Loading
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: _primaryBlue),
+                    );
+                  }
 
-              // State B: Error fetching questions
-              if (snapshot.hasError) {
-                return _buildCenteredMessage(
-                  'Ops! Não conseguimos carregar as perguntas deste desafio.',
-                  detail: '${snapshot.error}',
-                  color: _errorRed,
-                  action: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryBlue,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                  // State B: Error fetching questions
+                  if (snapshot.hasError) {
+                    return _buildCenteredMessage(
+                      'Ops! Não conseguimos carregar as perguntas deste desafio.',
+                      detail: '${snapshot.error}',
+                      color: _errorRed,
+                      action: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _primaryBlue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => setState(() {
+                          _questionsFuture = _loadQuestions();
+                        }),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(
+                          'Tentar novamente',
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                        ),
                       ),
-                    ),
-                    onPressed: () => setState(() {
-                      _questionsFuture = _loadQuestions();
-                    }),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: Text(
-                      'Tentar novamente',
-                      style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                );
-              }
+                    );
+                  }
 
-              final questions = snapshot.data ?? [];
+                  final questions = snapshot.data ?? [];
 
-              // State C: Problem has no registered questions
-              if (questions.isEmpty) {
-                return _buildCenteredMessage(
-                  'Este problema ainda não possui perguntas cadastradas.',
-                  action: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _primaryBlue,
-                      side: const BorderSide(color: _primaryBlue),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                  // State C: Problem has no registered questions
+                  if (questions.isEmpty) {
+                    return _buildCenteredMessage(
+                      'Este problema ainda não possui perguntas cadastradas.',
+                      action: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _primaryBlue,
+                          side: const BorderSide(color: _primaryBlue),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(
+                          'Voltar ao problema',
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                        ),
                       ),
-                    ),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(
-                      'Voltar ao problema',
-                      style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                );
-              }
+                    );
+                  }
 
-              // State D: Active quiz or result screen
-              return _isFinished
-                  ? _buildResult(questions.length)
-                  : _buildQuestionView(questions);
-            },
+                  // State D: Active quiz or result screen
+                  return _isFinished
+                      ? _buildResult(questions.length)
+                      : _buildQuestionView(questions);
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -514,44 +520,46 @@ class _QuizScreenState extends State<QuizScreen> {
     Widget? action,
   }) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                color: _softBlueBg,
-                shape: BoxShape.circle,
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: const BoxDecoration(
+                  color: _softBlueBg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.quiz_outlined,
+                  color: color ?? _primaryBlue,
+                  size: 28,
+                ),
               ),
-              child: Icon(
-                Icons.quiz_outlined,
-                color: color ?? _primaryBlue,
-                size: 28,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                color: _textDark,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            if (detail != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               Text(
-                detail,
+                text,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.inter(color: _textMuted, fontSize: 12.5),
+                style: GoogleFonts.poppins(
+                  color: _textDark,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
+              if (detail != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  detail,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(color: _textMuted, fontSize: 12.5),
+                ),
+              ],
+              if (action != null) ...[const SizedBox(height: 18), action],
             ],
-            if (action != null) ...[const SizedBox(height: 18), action],
-          ],
+          ),
         ),
       ),
     );
@@ -738,26 +746,35 @@ class _QuizScreenState extends State<QuizScreen> {
             children: [
               _QuizRobotHeadIcon(mood: mood, size: 38),
               const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  'Passo ${_currentIndex + 1} • Raciocínio',
-                  style: GoogleFonts.poppins(
-                    color: _primaryBlue,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'Passo ${_currentIndex + 1} • Raciocínio',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        color: _primaryBlue,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
-              if (!_isConfirmed && question.hasHint) _buildHintButton(),
+              if (!_isConfirmed && question.hasHint) ...[
+                const SizedBox(width: 8),
+                _buildHintButton(),
+              ],
             ],
           ),
           const SizedBox(height: 12),
@@ -997,7 +1014,6 @@ class _QuizScreenState extends State<QuizScreen> {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       child: SizedBox(
         width: double.infinity,
-        height: 52,
         child: ElevatedButton(
           style: ElevatedButton.styleFrom(
             backgroundColor: _primaryBlue,
@@ -1005,6 +1021,8 @@ class _QuizScreenState extends State<QuizScreen> {
             disabledBackgroundColor: const Color(0xFFCBD5E1),
             disabledForegroundColor: Colors.white,
             elevation: 0,
+            minimumSize: const Size.fromHeight(52),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
@@ -1068,124 +1086,147 @@ class _QuizScreenState extends State<QuizScreen> {
         color: backgroundColor,
         border: Border(top: BorderSide(color: accentColor, width: 2)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _QuizRobotHeadIcon(
-                mood: isCorrect ? _RobotMood.happy : _RobotMood.sad,
-                size: 42,
+              Row(
+                children: [
+                  _QuizRobotHeadIcon(
+                    mood: isCorrect ? _RobotMood.happy : _RobotMood.sad,
+                    size: 42,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: GoogleFonts.poppins(
+                            color: accentColor,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          subtitle,
+                          style: GoogleFonts.inter(
+                            color: subtitleColor,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
+              const SizedBox(height: 12),
+              Text(
+                explanationText,
+                style: GoogleFonts.inter(
+                  color: const Color(0xFF1E293B),
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // On first wrong attempt with remaining lives: allow 1 retry OR reveal answer
+              if (canRetry) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _errorRed,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: _retryCurrentQuestion,
+                    child: Text(
+                      'Tentar novamente (1 chance)',
+                      textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        color: accentColor,
-                        fontSize: 15.5,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
-                      subtitle,
-                      style: GoogleFonts.inter(
-                        color: subtitleColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF991B1B),
+                      minimumSize: const Size.fromHeight(44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      side: const BorderSide(
+                        color: Color(0xFFF87171),
+                        width: 1.5,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                  ],
+                    onPressed: _revealCorrectAnswer,
+                    icon: const Icon(Icons.visibility_outlined, size: 17),
+                    label: Text(
+                      'Mostrar resposta correta',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ] else
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accentColor,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      minimumSize: const Size.fromHeight(50),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () => _nextQuestion(questions),
+                    child: Text(
+                      'Continuar',
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            explanationText,
-            style: GoogleFonts.inter(
-              color: const Color(0xFF1E293B),
-              fontSize: 13,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // On first wrong attempt with remaining lives: allow 1 retry OR reveal answer
-          if (canRetry) ...[
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _errorRed,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: _retryCurrentQuestion,
-                child: Text(
-                  'Tentar novamente (1 chance)',
-                  style: GoogleFonts.poppins(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF991B1B),
-                  side: const BorderSide(color: Color(0xFFF87171), width: 1.5),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: _revealCorrectAnswer,
-                icon: const Icon(Icons.visibility_outlined, size: 17),
-                label: Text(
-                  'Mostrar resposta correta',
-                  style: GoogleFonts.poppins(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ] else
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accentColor,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: () => _nextQuestion(questions),
-                child: Text(
-                  'Continuar',
-                  style: GoogleFonts.poppins(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -1253,13 +1294,16 @@ class _QuizScreenState extends State<QuizScreen> {
                     size: 16,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '0/3 VIDAS • TENTATIVA INTERROMPIDA',
-                    style: GoogleFonts.poppins(
-                      color: _errorRed,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.3,
+                  Flexible(
+                    child: Text(
+                      '0/3 VIDAS • TENTATIVA INTERROMPIDA',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        color: _errorRed,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
+                      ),
                     ),
                   ),
                 ],
@@ -1302,46 +1346,50 @@ class _QuizScreenState extends State<QuizScreen> {
           const SizedBox(height: 24),
 
           // 3. Three summary stat cards (XP | ACCURACY | STREAK)
-          Row(
-            children: [
-              Expanded(
-                child: _buildStatCard(
-                  backgroundColor: _softBlueBg,
-                  label: 'XP GANHO',
-                  labelColor: _textMuted,
-                  value: '+$earnedXp',
-                  valueColor: _primaryBlue,
-                  sublabel: 'pontos',
-                  sublabelColor: const Color(0xFF3B82F6),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildStatCard(
+                    backgroundColor: _softBlueBg,
+                    label: 'XP GANHO',
+                    labelColor: _textMuted,
+                    value: '+$earnedXp',
+                    valueColor: _primaryBlue,
+                    sublabel: 'pontos',
+                    sublabelColor: const Color(0xFF3B82F6),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildStatCard(
-                  backgroundColor: isVictory
-                      ? _successGreenBg
-                      : const Color(0xFFF1F5F9),
-                  label: 'ACERTOS',
-                  labelColor: isVictory ? const Color(0xFF15803D) : _textMuted,
-                  value: '$percentage%',
-                  valueColor: isVictory ? _successGreen : _textDark,
-                  sublabel: '$correctCount de $total',
-                  sublabelColor: isVictory ? _successGreen : _textMuted,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildStatCard(
+                    backgroundColor: isVictory
+                        ? _successGreenBg
+                        : const Color(0xFFF1F5F9),
+                    label: 'ACERTOS',
+                    labelColor:
+                        isVictory ? const Color(0xFF15803D) : _textMuted,
+                    value: '$percentage%',
+                    valueColor: isVictory ? _successGreen : _textDark,
+                    sublabel: '$correctCount de $total',
+                    sublabelColor: isVictory ? _successGreen : _textMuted,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildStatCard(
-                  backgroundColor: _softOrangeBg,
-                  label: 'OFENSIVA',
-                  labelColor: const Color(0xFF9A3412),
-                  value: '6 dias',
-                  valueColor: _accentOrange,
-                  sublabel: 'seguidos',
-                  sublabelColor: const Color(0xFFEA580C),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildStatCard(
+                    backgroundColor: _softOrangeBg,
+                    label: 'OFENSIVA',
+                    labelColor: const Color(0xFF9A3412),
+                    value: '6 dias',
+                    valueColor: _accentOrange,
+                    sublabel: 'seguidos',
+                    sublabelColor: const Color(0xFFEA580C),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 16),
 
@@ -1446,12 +1494,16 @@ class _QuizScreenState extends State<QuizScreen> {
           if (!isVictory) ...[
             SizedBox(
               width: double.infinity,
-              height: 52,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _primaryBlue,
                   foregroundColor: Colors.white,
                   elevation: 0,
+                  minimumSize: const Size.fromHeight(52),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -1460,6 +1512,7 @@ class _QuizScreenState extends State<QuizScreen> {
                 icon: const Icon(Icons.favorite_rounded, size: 18),
                 label: Text(
                   'Tentar novamente (3 vidas)',
+                  textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -1470,12 +1523,16 @@ class _QuizScreenState extends State<QuizScreen> {
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              height: 50,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _softBlueBg,
                   foregroundColor: _primaryBlue,
                   elevation: 0,
+                  minimumSize: const Size.fromHeight(50),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -1484,6 +1541,7 @@ class _QuizScreenState extends State<QuizScreen> {
                     Navigator.of(context).popUntil(popToTrailOrHome),
                 child: Text(
                   'Voltar para o início',
+                  textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -1506,12 +1564,16 @@ class _QuizScreenState extends State<QuizScreen> {
           ] else ...[
             SizedBox(
               width: double.infinity,
-              height: 52,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _primaryBlue,
                   foregroundColor: Colors.white,
                   elevation: 0,
+                  minimumSize: const Size.fromHeight(52),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -1528,6 +1590,7 @@ class _QuizScreenState extends State<QuizScreen> {
                       )
                     : Text(
                         'Próximo problema',
+                        textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -1538,12 +1601,16 @@ class _QuizScreenState extends State<QuizScreen> {
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              height: 50,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _softBlueBg,
                   foregroundColor: _primaryBlue,
                   elevation: 0,
+                  minimumSize: const Size.fromHeight(50),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -1552,6 +1619,7 @@ class _QuizScreenState extends State<QuizScreen> {
                     Navigator.of(context).popUntil(popToTrailOrHome),
                 child: Text(
                   'Voltar para o início',
+                  textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -1598,32 +1666,45 @@ class _QuizScreenState extends State<QuizScreen> {
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: GoogleFonts.poppins(
-              color: labelColor,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.3,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: GoogleFonts.poppins(
+                color: labelColor,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.3,
+              ),
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            value,
-            style: GoogleFonts.poppins(
-              color: valueColor,
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: GoogleFonts.poppins(
+                color: valueColor,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            sublabel,
-            style: GoogleFonts.inter(
-              color: sublabelColor,
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              sublabel,
+              maxLines: 1,
+              style: GoogleFonts.inter(
+                color: sublabelColor,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],

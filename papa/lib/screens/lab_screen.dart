@@ -155,7 +155,7 @@ class _LabScreenState extends State<LabScreen> {
             backgroundColor: ProgressStyle.neutral,
             appBar: AppBar(
               backgroundColor: Colors.white,
-              title: const BetaTitle('Oficina'),
+              title: Text('Oficina', style: ProgressStyle.title(18)),
             ),
             body: _buildLoadingOrError(snapshot),
           ),
@@ -167,7 +167,10 @@ class _LabScreenState extends State<LabScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: BetaTitle(widget.scratch ? 'Rascunho' : 'Oficina'),
+        title: Text(
+          widget.scratch ? 'Rascunho' : 'Oficina',
+          style: ProgressStyle.title(18),
+        ),
         actions: [
           IconButton(
             tooltip: 'Limpar a área',
@@ -177,38 +180,43 @@ class _LabScreenState extends State<LabScreen> {
         ],
       ),
       bottomNavigationBar: LabToolbox(onAdd: _addBlock),
-      body: FutureBuilder<LabProblem>(
-        future: _problemFuture,
-        builder: (context, snapshot) {
-          final problem = snapshot.data;
-          if (problem == null) return _buildLoadingOrError(snapshot);
-          return ListenableBuilder(
-            listenable: _workspace,
-            builder: (context, _) => ReorderableListView.builder(
-              scrollController: _scrollController,
-              buildDefaultDragHandles: false,
-              padding: const EdgeInsets.only(bottom: 24),
-              header: _WorkspaceHeader(problem, scratch: widget.scratch),
-              footer: _workspace.loaded && _workspace.blocks.isEmpty
-                  ? const _EmptyWorkspace()
-                  : null,
-              itemCount: _workspace.blocks.length,
-              onReorderItem: _workspace.reorder,
-              proxyDecorator: (child, _, _) =>
-                  Material(color: Colors.transparent, child: child),
-              itemBuilder: (context, i) {
-                final block = _workspace.blocks[i];
-                return LabBlockCard(
-                  key: ValueKey(block.id),
-                  block: block,
-                  workspace: _workspace,
-                  index: i,
-                  animateIn: block.id == _newlyAddedId,
-                );
-              },
-            ),
-          );
-        },
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: FutureBuilder<LabProblem>(
+            future: _problemFuture,
+            builder: (context, snapshot) {
+              final problem = snapshot.data;
+              if (problem == null) return _buildLoadingOrError(snapshot);
+              return ListenableBuilder(
+                listenable: _workspace,
+                builder: (context, _) => ReorderableListView.builder(
+                  scrollController: _scrollController,
+                  buildDefaultDragHandles: false,
+                  padding: const EdgeInsets.only(bottom: 24),
+                  header: _WorkspaceHeader(problem, scratch: widget.scratch),
+                  footer: _workspace.loaded && _workspace.blocks.isEmpty
+                      ? const _EmptyWorkspace()
+                      : null,
+                  itemCount: _workspace.blocks.length,
+                  onReorderItem: _workspace.reorder,
+                  proxyDecorator: (child, _, _) =>
+                      Material(color: Colors.transparent, child: child),
+                  itemBuilder: (context, i) {
+                    final block = _workspace.blocks[i];
+                    return LabBlockCard(
+                      key: ValueKey(block.id),
+                      block: block,
+                      workspace: _workspace,
+                      index: i,
+                      animateIn: block.id == _newlyAddedId,
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }

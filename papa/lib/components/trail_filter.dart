@@ -101,6 +101,10 @@ Future<void> showTrailFilterSheet(
     backgroundColor: Colors.white,
     showDragHandle: true,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+    ),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),

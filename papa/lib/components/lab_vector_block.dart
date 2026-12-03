@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/lab_block.dart';
@@ -48,7 +50,6 @@ class LabVectorView extends StatelessWidget {
 
   static const cellSize = 44.0;
   static const cellStep = 49.0;
-  static const _arrowHeight = 34.0;
 
   static double _arrowWidth(String name) =>
       name.length > 2 ? cellSize + 30 : cellSize;
@@ -113,10 +114,11 @@ class LabVectorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = block.values.length;
     final duration = labDuration(context, 260);
-    final fontSize = cellFontSize(
-      block.values,
-      MediaQuery.textScalerOf(context),
-    );
+    final textScaler = MediaQuery.textScalerOf(context);
+    final fontSize = cellFontSize(block.values, textScaler);
+    final textScale = textScaler.scale(1);
+    final arrowHeight = math.max(34.0, 18.0 * textScale + 18.0);
+    final indexHeight = math.max(20.0, 14.0 * textScale + 6.0);
     // Pointers targeting the same cell sit side-by-side, centered.
     final groups = <int, List<String>>{};
     for (final MapEntry(:key, :value) in block.pointers.entries) {
@@ -131,16 +133,17 @@ class LabVectorView extends StatelessWidget {
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SizedBox(
             width: n == 0 ? 0 : n * cellStep - (cellStep - cellSize),
-            height: _arrowHeight + cellSize + 20,
+            height: arrowHeight + cellSize + indexHeight,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 for (var i = 0; i < n; i++)
                   Positioned(
                     left: i * cellStep,
-                    top: _arrowHeight,
+                    top: arrowHeight,
                     child: _VectorCell(
                       value: block.values[i],
                       fontSize: fontSize,

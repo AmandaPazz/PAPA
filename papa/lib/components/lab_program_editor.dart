@@ -135,9 +135,10 @@ class _StmtBlockCard extends StatelessWidget {
         : isRunning
         ? ProgressStyle.blue
         : color.withValues(alpha: 0.35);
+    final compact = MediaQuery.sizeOf(context).width < 360;
     Widget buildBody(List<LabStmt> body) => Container(
-      margin: const EdgeInsets.only(left: 6, top: 6),
-      padding: const EdgeInsets.only(left: 10),
+      margin: EdgeInsets.only(left: compact ? 4 : 6, top: 6),
+      padding: EdgeInsets.only(left: compact ? 6 : 10),
       decoration: BoxDecoration(
         border: Border(left: BorderSide(color: color, width: 3)),
       ),
@@ -186,6 +187,11 @@ class _StmtBlockCard extends StatelessWidget {
                   IconButton(
                     tooltip: 'Apagar bloco',
                     visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
                     iconSize: 18,
                     color: ProgressStyle.muted,
                     onPressed: () => controller.remove(stmt.id),

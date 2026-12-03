@@ -4,6 +4,7 @@ import '../models/problem_progress.dart';
 import '../models/problem_progress_detail.dart';
 import '../models/profile_data.dart';
 import '../models/progress_summary.dart';
+import '../models/trail.dart';
 import 'progress_rows.dart';
 
 /// Builds progress domain models from raw database rows.
@@ -50,6 +51,182 @@ abstract final class ProgressCalculator {
 
   /// Localized topic label; falls back to the raw key if unknown.
   static String topicLabel(String key) => _topics[key] ?? key;
+
+  /// Ordered skill-map area keys matching the Radar Chart in Progress.
+  static List<String> get areaKeys => [for (final a in _areas) a.$1];
+
+  /// Resolves the skill-map area key for a raw database [topic].
+  /// Unknown or empty topics default to `'reasoning'`.
+  static String areaOf(String? topic) =>
+      _areaOf(topic?.trim().toLowerCase() ?? '');
+
+  /// Curated problem list for the Home screen:
+  /// - [inProgress]: all problems with [ProgressStatus.inProgress], most recent first.
+  /// - [recommended]: up to [recommendationLimit] additional problems not in
+  ///   [inProgress], prioritized via unlocked trail progression ([focusedTrail]
+  ///   next node -> other unlocked trail next/open nodes), then uncompleted
+  ///   problems prioritizing [weakestArea] and easier difficulty, and finally
+  ///   lowest-score completed problems for review if all are completed.
+  static ({
+    List<Map<String, dynamic>> inProgress,
+    List<Map<String, dynamic>> recommended,
+  })
+  curateHomeProblems(
+    List<Map<String, dynamic>> problems,
+    ProgressSummary? summary, {
+    int recommendationLimit = 5,
+  }) {
+    final byId = <int, Map<String, dynamic>>{};
+    final validProblems = <Map<String, dynamic>>[];
+    for (final p in problems) {
+      final id = (p['id'] as num?)?.toInt();
+      if (id == null) continue;
+      byId[id] = p;
+      validProblems.add(p);
+    }
+
+    int idOf(Map<String, dynamic> p) => (p['id'] as num).toInt();
+
+    int difficultyRank(Map<String, dynamic> p) =>
+        switch (_normalizeKey(p['difficulty'])) {
+          'easy' => 0,
+          'medium' => 1,
+          'hard' => 2,
+          _ => 3,
+        };
+
+    if (summary == null) {
+      final firstTrailOrder = <int, int>{
+        for (final (idx, id) in trails.first.problemIds.indexed) id: idx,
+      };
+      final sorted = [...validProblems]
+        ..sort((a, b) {
+          final ta = firstTrailOrder[idOf(a)] ?? firstTrailOrder.length;
+          final tb = firstTrailOrder[idOf(b)] ?? firstTrailOrder.length;
+          if (ta != tb) return ta.compareTo(tb);
+          final da = difficultyRank(a);
+          final db = difficultyRank(b);
+          return da != db ? da.compareTo(db) : idOf(a).compareTo(idOf(b));
+        });
+      return (
+        inProgress: const [],
+        recommended: sorted.take(recommendationLimit).toList(),
+      );
+    }
+
+    final progressById = {
+      for (final p in summary.problems) p.problemId: p,
+    };
+
+    final inProgress = [
+      for (final p in validProblems)
+        if (progressById[idOf(p)]?.status == ProgressStatus.inProgress) p,
+    ]..sort((a, b) {
+      final da = progressById[idOf(a)]?.lastAttemptAt;
+      final db = progressById[idOf(b)]?.lastAttemptAt;
+      if (da != null && db != null) {
+        final cmp = db.compareTo(da);
+        if (cmp != 0) return cmp;
+      } else if (da != null) {
+        return -1;
+      } else if (db != null) {
+        return 1;
+      }
+      return idOf(a).compareTo(idOf(b));
+    });
+
+    final pickedIds = <int>{for (final p in inProgress) idOf(p)};
+    final recommended = <Map<String, dynamic>>[];
+
+    void tryAddId(int? id) {
+      if (id == null || recommended.length >= recommendationLimit) return;
+      final row = byId[id];
+      if (row == null) return;
+      if (pickedIds.add(id)) {
+        recommended.add(row);
+      }
+    }
+
+    final weakArea = summary.highlights.weakestArea?.key;
+
+    // 1. Trail progression: focused trail first, then other unlocked trails.
+    final trailList = computeTrails(summary.problems);
+    final focused = focusedTrail(trailList);
+    final orderedTrails = <TrailProgress>[
+      if (focused != null && !focused.locked) focused,
+      for (final t in trailList)
+        if (!t.locked && t != focused) t,
+    ];
+
+    for (final t in orderedTrails) {
+      tryAddId(t.next?.problemId);
+    }
+
+    for (final t in orderedTrails) {
+      final openNodes = [
+        for (final (idx, node) in t.nodes.indexed)
+          if (node.state == TrailNodeState.open) (idx: idx, node: node),
+      ]..sort((a, b) {
+        final rowA = byId[a.node.problem.problemId];
+        final rowB = byId[b.node.problem.problemId];
+        if (weakArea != null && rowA != null && rowB != null) {
+          final wa = areaOf(rowA['topic']?.toString()) == weakArea ? 0 : 1;
+          final wb = areaOf(rowB['topic']?.toString()) == weakArea ? 0 : 1;
+          if (wa != wb) return wa.compareTo(wb);
+        }
+        if (rowA != null && rowB != null) {
+          final da = difficultyRank(rowA);
+          final db = difficultyRank(rowB);
+          if (da != db) return da.compareTo(db);
+        }
+        return a.idx.compareTo(b.idx);
+      });
+      for (final entry in openNodes) {
+        tryAddId(entry.node.problem.problemId);
+      }
+    }
+
+    // 2. Remaining uncompleted problems (prioritizing weakest area & easier difficulty).
+    final uncompleted = [
+      for (final p in validProblems)
+        if (!pickedIds.contains(idOf(p)) &&
+            progressById[idOf(p)]?.status != ProgressStatus.completed)
+          p,
+    ]..sort((a, b) {
+      if (weakArea != null) {
+        final wa = areaOf(a['topic']?.toString()) == weakArea ? 0 : 1;
+        final wb = areaOf(b['topic']?.toString()) == weakArea ? 0 : 1;
+        if (wa != wb) return wa.compareTo(wb);
+      }
+      final da = difficultyRank(a);
+      final db = difficultyRank(b);
+      return da != db ? da.compareTo(db) : idOf(a).compareTo(idOf(b));
+    });
+    for (final p in uncompleted) {
+      tryAddId(idOf(p));
+    }
+
+    // 3. Review fallback: lowest-score completed problems if fewer than limit remain.
+    if (recommended.length < recommendationLimit) {
+      final completed = [
+        for (final p in validProblems)
+          if (!pickedIds.contains(idOf(p))) p,
+      ]..sort((a, b) {
+        final sa = progressById[idOf(a)]?.bestScore ?? 0;
+        final sb = progressById[idOf(b)]?.bestScore ?? 0;
+        final scoreCmp = sa.compareTo(sb);
+        if (scoreCmp != 0) return scoreCmp;
+        final da = difficultyRank(a);
+        final db = difficultyRank(b);
+        return da != db ? da.compareTo(db) : idOf(a).compareTo(idOf(b));
+      });
+      for (final p in completed) {
+        tryAddId(idOf(p));
+      }
+    }
+
+    return (inProgress: inProgress, recommended: recommended);
+  }
 
   /// Builds [ProfileData]. The `users` row may be missing (RLS); falls back to
   /// auth metadata in that case.

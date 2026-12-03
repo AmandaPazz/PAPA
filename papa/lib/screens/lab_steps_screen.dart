@@ -110,83 +110,88 @@ class _LabStepsScreenState extends State<LabStepsScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: const BetaTitle('Monte os passos'),
+        title: Text('Monte os passos', style: ProgressStyle.title(18)),
       ),
       bottomNavigationBar: _steps.length < 2 || solved
           ? null
           : _ActionsBar(onHint: _hint, onVerify: _verify),
-      body: Stack(
-        children: [
-          if (_steps.length < 2)
-            const _EmptyStepsState()
-          else
-            ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              padding: const EdgeInsets.only(bottom: 24),
-              header: _StepsHeader(
-                problem: widget.problem,
-                checks: _exercise.checks,
-                hints: _exercise.hints,
-              ),
-              footer: solved
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      child: LabFinishCard(
-                        title: 'Passos em ordem!',
-                        message: [
-                          'Você montou a solução de ${widget.problem.title}.',
-                          if (_bestRecord case final best?)
-                            'Seu recorde: ${formatQuantity(best.checks, 'verificação', 'verificações')} '
-                                'e ${formatQuantity(best.hints, 'dica', 'dicas')}.',
-                        ].join(' '),
-                        stats: [
-                          LabStat(
-                            'Verificações',
-                            '${_exercise.checks}',
-                            ProgressStyle.blue,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Stack(
+            children: [
+              if (_steps.length < 2)
+                const _EmptyStepsState()
+              else
+                ReorderableListView.builder(
+                  buildDefaultDragHandles: false,
+                  padding: const EdgeInsets.only(bottom: 24),
+                  header: _StepsHeader(
+                    problem: widget.problem,
+                    checks: _exercise.checks,
+                    hints: _exercise.hints,
+                  ),
+                  footer: solved
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          child: LabFinishCard(
+                            title: 'Passos em ordem!',
+                            message: [
+                              'Você montou a solução de ${widget.problem.title}.',
+                              if (_bestRecord case final best?)
+                                'Seu recorde: ${formatQuantity(best.checks, 'verificação', 'verificações')} '
+                                    'e ${formatQuantity(best.hints, 'dica', 'dicas')}.',
+                            ].join(' '),
+                            stats: [
+                              LabStat(
+                                'Verificações',
+                                '${_exercise.checks}',
+                                ProgressStyle.blue,
+                              ),
+                              LabStat(
+                                'Dicas',
+                                '${_exercise.hints}',
+                                TrailStyle.accent,
+                              ),
+                            ],
+                            actions: [
+                              FilledButton(
+                                style: TrailStyle.ctaButton,
+                                onPressed: _restart,
+                                child: const Text('Jogar de novo'),
+                              ),
+                            ],
                           ),
-                          LabStat(
-                            'Dicas',
-                            '${_exercise.hints}',
-                            TrailStyle.accent,
-                          ),
-                        ],
-                        actions: [
-                          FilledButton(
-                            style: TrailStyle.ctaButton,
-                            onPressed: _restart,
-                            child: const Text('Jogar de novo'),
-                          ),
-                        ],
-                      ),
-                    )
-                  : null,
-              itemCount: _steps.length,
-              onReorderItem: _onReorder,
-              proxyDecorator: (child, _, _) =>
-                  Material(color: Colors.transparent, child: child),
-              itemBuilder: (context, position) {
-                final stepIndex = _exercise.order[position];
-                return _StepCard(
-                  key: ValueKey(stepIndex),
-                  position: position,
-                  text: _steps[stepIndex],
-                  locked: _exercise.locked.contains(position),
-                  selected: _selectedSlot == position,
-                  wrong: _wrongSlots.contains(position),
-                  round: _round,
-                  onTap: () => _onTapSlot(position),
-                );
-              },
-            ),
-          if (_showConfetti)
-            Positioned.fill(
-              child: ConfettiBurst(
-                preset: ConfettiPreset.cannons,
-                onEnd: () => setState(() => _showConfetti = false),
-              ),
-            ),
-        ],
+                        )
+                      : null,
+                  itemCount: _steps.length,
+                  onReorderItem: _onReorder,
+                  proxyDecorator: (child, _, _) =>
+                      Material(color: Colors.transparent, child: child),
+                  itemBuilder: (context, position) {
+                    final stepIndex = _exercise.order[position];
+                    return _StepCard(
+                      key: ValueKey(stepIndex),
+                      position: position,
+                      text: _steps[stepIndex],
+                      locked: _exercise.locked.contains(position),
+                      selected: _selectedSlot == position,
+                      wrong: _wrongSlots.contains(position),
+                      round: _round,
+                      onTap: () => _onTapSlot(position),
+                    );
+                  },
+                ),
+              if (_showConfetti)
+                Positioned.fill(
+                  child: ConfettiBurst(
+                    preset: ConfettiPreset.cannons,
+                    onEnd: () => setState(() => _showConfetti = false),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -233,6 +238,7 @@ class _StepsHeader extends StatelessWidget {
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
+            runSpacing: 6,
             children: [
               TrailTag(
                 text: 'Verificações: $checks',
@@ -329,9 +335,18 @@ class _StepCard extends StatelessWidget {
                             size: 20,
                           ),
                         )
-                      : Text(
-                          '${position + 1}',
-                          style: ProgressStyle.title(14, ProgressStyle.blue),
+                      : Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${position + 1}',
+                              style: ProgressStyle.title(
+                                14,
+                                ProgressStyle.blue,
+                              ),
+                            ),
+                          ),
                         ),
                 ),
                 const SizedBox(width: 12),
@@ -409,42 +424,53 @@ class _ActionsBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onHint,
-                  icon: const Icon(Icons.lightbulb_outline_rounded),
-                  label: const Text('Dica'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: TrailStyle.accent,
-                    minimumSize: const Size(48, 52),
-                    side: const BorderSide(color: TrailStyle.accent),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      onPressed: onHint,
+                      icon: const Icon(Icons.lightbulb_outline_rounded),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Dica', maxLines: 1),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: TrailStyle.accent,
+                        minimumSize: const Size(48, 52),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        side: const BorderSide(color: TrailStyle.accent),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: FilledButton(
-                  onPressed: onVerify,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: ProgressStyle.blue,
-                    minimumSize: const Size(48, 52),
-                    textStyle: ProgressStyle.title(15, Colors.white),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 3,
+                    child: FilledButton(
+                      onPressed: onVerify,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: ProgressStyle.blue,
+                        minimumSize: const Size(48, 52),
+                        textStyle: ProgressStyle.title(15, Colors.white),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text('Verificar'),
                     ),
                   ),
-                  child: const Text('Verificar'),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

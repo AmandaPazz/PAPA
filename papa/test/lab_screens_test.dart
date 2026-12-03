@@ -368,11 +368,10 @@ void main() {
       expect(find.text('Novo'), findsOneWidget);
       expect(find.text('Resolvido'), findsOneWidget);
       expect(find.text('Em andamento'), findsOneWidget);
-      expect(find.text('Beta'), findsOneWidget);
+      expect(find.text('Beta'), findsNothing);
       expect(
         find.text(
-          'Funcionalidade em teste: seu progresso aqui fica salvo só neste '
-          'aparelho.',
+          'Seu progresso na Oficina fica salvo localmente neste aparelho.',
         ),
         findsOneWidget,
       );
@@ -448,7 +447,7 @@ void main() {
     testWidgets('LabEntryCard opens lab home', (tester) async {
       await openScreen(tester, const Scaffold(body: LabEntryCard()));
       expect(find.text('3 desafios'), findsOneWidget);
-      expect(find.text('Beta'), findsOneWidget);
+      expect(find.text('Beta'), findsNothing);
     });
   });
 

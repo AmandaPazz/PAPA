@@ -79,18 +79,21 @@ class ProgressCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (title != null) ...[
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(title!, style: ProgressStyle.title(15)),
-                        ),
-                        if (info != null)
-                          InfoButton(title: title!, paragraphs: info!),
-                      ],
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(title!, style: ProgressStyle.title(15)),
+                      ),
+                      if (info != null)
+                        InfoButton(title: title!, paragraphs: info!),
+                    ],
                   ),
                   if (trailing != null)
                     // Scale down only on narrow screens or large font scales
@@ -178,11 +181,15 @@ class StatTile extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  CountUp(
-                    value: value,
-                    trigger: trigger,
-                    format: format,
-                    style: ProgressStyle.title(18, accentColor),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: CountUp(
+                      value: value,
+                      trigger: trigger,
+                      format: format,
+                      style: ProgressStyle.title(18, accentColor),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(

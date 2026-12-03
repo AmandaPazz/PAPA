@@ -154,6 +154,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -191,14 +192,16 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               Navigator.of(context).pop(true);
             }
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                12,
-                20,
-                24 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: Form(
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  12,
+                  20,
+                  24 + MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: Form(
                 key: formKey,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -318,13 +321,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
-                      height: 50,
                       child: ElevatedButton(
                         onPressed: isSaving ? null : submit,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: ProgressStyle.blue,
                           foregroundColor: Colors.white,
                           elevation: 0,
+                          minimumSize: const Size.fromHeight(50),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -340,12 +347,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                               )
                             : Text(
                                 'Salvar nome de usuário',
+                                textAlign: TextAlign.center,
                                 style: ProgressStyle.strong(14, Colors.white),
                               ),
                       ),
                     ),
                   ],
                 ),
+              ),
               ),
             );
           },
@@ -371,6 +380,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -405,14 +415,16 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               Navigator.of(context).pop(true);
             }
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                12,
-                20,
-                24 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: Form(
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  12,
+                  20,
+                  24 + MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: Form(
                 key: formKey,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -484,13 +496,17 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
-                      height: 50,
                       child: ElevatedButton(
                         onPressed: isSaving ? null : submit,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: ProgressStyle.blue,
                           foregroundColor: Colors.white,
                           elevation: 0,
+                          minimumSize: const Size.fromHeight(50),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -506,12 +522,14 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                               )
                             : Text(
                                 'Salvar nome',
+                                textAlign: TextAlign.center,
                                 style: ProgressStyle.strong(14, Colors.white),
                               ),
                       ),
                     ),
                   ],
                 ),
+              ),
               ),
             );
           },
@@ -538,6 +556,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('Redefinir senha?', style: ProgressStyle.title(17)),
@@ -586,41 +605,49 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   Future<void> _openDailyGoalSheet() async {
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(99),
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              ListenableBuilder(
-                listenable: _controller,
-                builder: (context, _) => DailyGoalCard(controller: _controller),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 48,
-                child: ElevatedButton(
+                const SizedBox(height: 18),
+                ListenableBuilder(
+                  listenable: _controller,
+                  builder: (context, _) =>
+                      DailyGoalCard(controller: _controller),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
                   onPressed: () => Navigator.of(sheetContext).pop(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: ProgressStyle.blue,
                     foregroundColor: Colors.white,
                     elevation: 0,
+                    minimumSize: const Size.fromHeight(48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -630,8 +657,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                     style: ProgressStyle.strong(14, Colors.white),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -652,30 +679,27 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: ProgressStyle.softBlue,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.smart_toy_rounded,
-                color: ProgressStyle.blue,
-                size: 20,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                'assets/images/app_icon.png',
+                width: 36,
+                height: 36,
+                fit: BoxFit.cover,
               ),
             ),
             const SizedBox(width: 10),
-            Text('Sobre o PAPA', style: ProgressStyle.title(17)),
+            Expanded(child: Text('Sobre o PAPA', style: ProgressStyle.title(17))),
           ],
         ),
         content: Text(
           'O PAPA ajuda estudantes a desenvolverem raciocínio lógico e '
-          'algorítmico passo a passo com desafios inspirados na trilha USACO Bronze.\n\n'
+          'algorítmico passo a passo com desafios progressivos.\n\n'
           'Versão 1.0.0',
           style: ProgressStyle.text(13.5, ProgressStyle.body),
         ),
@@ -703,6 +727,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('Sair da conta?', style: ProgressStyle.title(17)),
@@ -788,35 +813,45 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: Column(
-          children: [
-            // Header matching the ProgressScreen visual style
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-              child: Row(
-                children: [
-                  InkWell(
-                    onTap: () => Navigator.maybePop(context),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: ProgressStyle.softBlue,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: Column(
+              children: [
+                // Header matching the ProgressScreen visual style
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                  child: Row(
+                    children: [
+                      InkWell(
+                        onTap: () => Navigator.maybePop(context),
                         borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: ProgressStyle.softBlue,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.chevron_left_rounded,
+                            color: ProgressStyle.dark,
+                            size: 24,
+                          ),
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.chevron_left_rounded,
-                        color: ProgressStyle.dark,
-                        size: 24,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Minha Conta',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ProgressStyle.title(20),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Text('Minha Conta', style: ProgressStyle.title(20)),
-                ],
-              ),
-            ),
+                ),
 
             Expanded(
               child: ListenableBuilder(
@@ -988,6 +1023,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ),
             ),
           ],
+            ),
+          ),
         ),
       ),
     );

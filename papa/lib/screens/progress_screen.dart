@@ -44,63 +44,97 @@ class _ProgressScreenState extends State<ProgressScreen> {
           child: Column(
             children: [
               // Custom header matching Figma design
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                child: Row(
-                  children: [
-                    InkWell(
-                      onTap: () => Navigator.maybePop(context),
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: ProgressStyle.softBlue,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.chevron_left_rounded,
-                          color: ProgressStyle.dark,
-                          size: 24,
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                        child: Row(
+                          children: [
+                            InkWell(
+                              onTap: () => Navigator.maybePop(context),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: ProgressStyle.softBlue,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: ProgressStyle.dark,
+                                  size: 24,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: Text(
+                                'Meu Progresso',
+                                style: ProgressStyle.title(20),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        'Meu Progresso',
-                        style: ProgressStyle.title(20),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
 
-              // Pill-style tab selector (#EAF0FF + #0047F7)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Container(
-                  height: 42,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: ProgressStyle.softBlue,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: TabBar(
-                    dividerColor: Colors.transparent,
-                    indicatorSize: TabBarIndicatorSize.tab,
-                    indicator: BoxDecoration(
-                      color: ProgressStyle.blue,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    labelColor: Colors.white,
-                    unselectedLabelColor: ProgressStyle.muted,
-                    labelStyle: ProgressStyle.strong(12.5, Colors.white),
-                    unselectedLabelStyle: ProgressStyle.text(12.5),
-                    tabs: const [
-                      Tab(text: 'Visão Geral'),
-                      Tab(text: 'Evolução'),
-                      Tab(text: 'Problemas'),
+                      // Pill-style tab selector (#EAF0FF + #0047F7)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 42),
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: ProgressStyle.softBlue,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: TabBar(
+                            dividerColor: Colors.transparent,
+                            indicatorSize: TabBarIndicatorSize.tab,
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                            ),
+                            indicator: BoxDecoration(
+                              color: ProgressStyle.blue,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            labelColor: Colors.white,
+                            unselectedLabelColor: ProgressStyle.muted,
+                            labelStyle: ProgressStyle.strong(
+                              12.5,
+                              Colors.white,
+                            ),
+                            unselectedLabelStyle: ProgressStyle.text(12.5),
+                            tabs: const [
+                              Tab(
+                                height: 34,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('Visão Geral', maxLines: 1),
+                                ),
+                              ),
+                              Tab(
+                                height: 34,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('Evolução', maxLines: 1),
+                                ),
+                              ),
+                              Tab(
+                                height: 34,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('Problemas', maxLines: 1),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),

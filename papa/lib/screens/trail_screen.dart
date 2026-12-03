@@ -149,15 +149,25 @@ class _TrailScreenState extends State<TrailScreen>
                     32 + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
-                    _TrailHeader(progress, widget.heroTag, summary),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: _TrailHeader(progress, widget.heroTag, summary),
+                      ),
+                    ),
                     const SizedBox(height: 24),
-                    AnimatedBuilder(
-                      animation: _greenController,
-                      builder: (_, _) => _TrailPath(
-                        progress,
-                        trigger: summary,
-                        celebrating: _celebratingNodes,
-                        greenProgress: _greenController.value,
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: AnimatedBuilder(
+                          animation: _greenController,
+                          builder: (_, _) => _TrailPath(
+                            progress,
+                            trigger: summary,
+                            celebrating: _celebratingNodes,
+                            greenProgress: _greenController.value,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -286,7 +296,7 @@ class _TrailPath extends StatelessWidget {
           for (final (i, _) in nodes.indexed)
             Offset(
               width / 2 + _waves[i % _waves.length] * math.max(amplitude, 0),
-              _nodeSize / 2 + i * _stepY,
+              _stepY / 2 + i * _stepY,
             ),
         ];
         // The colored line extends up to the last reached node.
@@ -297,7 +307,7 @@ class _TrailPath extends StatelessWidget {
         );
 
         return SizedBox(
-          height: nodes.isEmpty ? 0 : (nodes.length - 1) * _stepY + _nodeSize + 48,
+          height: nodes.isEmpty ? 0 : nodes.length * _stepY + 24,
           child: Stack(
             // Node confetti may overflow the stack bounds.
             clipBehavior: Clip.none,
@@ -676,7 +686,16 @@ class _TrailNodeTileState extends State<_TrailNodeTile>
       ),
       TrailNodeState.open => (
         Colors.white,
-        Text('${widget.index + 1}', style: ProgressStyle.title(24, color)),
+        Padding(
+          padding: const EdgeInsets.all(6),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${widget.index + 1}',
+              style: ProgressStyle.title(24, color),
+            ),
+          ),
+        ),
       ),
       TrailNodeState.locked => (
         ProgressStyle.neutral,
@@ -794,6 +813,7 @@ class _TrailNodeTileState extends State<_TrailNodeTile>
     // Staggered entrance scaling out from the circle.
     final delayMs = math.min(widget.index, 8) * 90;
     final totalMs = 400 + delayMs;
+    final labelGap = MediaQuery.sizeOf(context).width < 360 ? 14.0 : 24.0;
     return Semantics(
       button: true,
       label: '${widget.index + 1}. ${node.problem.title}: ${node.state.label}',
@@ -814,10 +834,14 @@ class _TrailNodeTileState extends State<_TrailNodeTile>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: right
-                    ? [PressScale(child: face), const SizedBox(width: 24), label]
+                    ? [
+                        PressScale(child: face),
+                        SizedBox(width: labelGap),
+                        label,
+                      ]
                     : [
                         label,
-                        const SizedBox(width: 24),
+                        SizedBox(width: labelGap),
                         PressScale(child: face),
                       ],
               ),

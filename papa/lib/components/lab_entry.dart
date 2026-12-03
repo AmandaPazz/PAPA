@@ -49,7 +49,6 @@ class LabEntryCard extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text('Oficina', style: ProgressStyle.title(16)),
-                      betaPill,
                       TrailTag(
                         text: '${labChallengeIds.length} desafios',
                         color: TrailStyle.accent,

@@ -183,7 +183,7 @@ class _RadarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final radius = math.min(size.width, size.height) / 2 - 36;
+    final radius = math.max(24.0, math.min(size.width, size.height) / 2 - 36);
 
     Offset pointAt(int i, double distance) {
       final angle = -math.pi / 2 + 2 * math.pi * i / areas.length;
@@ -263,9 +263,10 @@ class _RadarPainter extends CustomPainter {
                 : ProgressStyle.dark,
           ),
         ),
+        textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
         textScaler: textScaler,
-      )..layout();
+      )..layout(maxWidth: (size.width * 0.36).clamp(64.0, 120.0));
 
       final vertex = pointAt(i, 1);
       final sideX = (vertex.dx - center.dx) / radius;
@@ -274,7 +275,10 @@ class _RadarPainter extends CustomPainter {
       final y = vertex.dy - labelPainter.height * (1 - sideY) / 2 + sideY * 8;
       labelPainter.paint(
         canvas,
-        Offset(x.clamp(0, math.max(0, size.width - labelPainter.width)), y),
+        Offset(
+          x.clamp(0.0, math.max<double>(0.0, size.width - labelPainter.width)),
+          y.clamp(0.0, math.max<double>(0.0, size.height - labelPainter.height)),
+        ),
       );
       labelPainter.dispose();
     }
@@ -434,7 +438,11 @@ class _ScoreLinePainter extends CustomPainter {
       0.0,
       math.max<double>(0, size.width - painter.width),
     );
-    painter.paint(canvas, Offset(x, center.dy - painter.height / 2));
+    final y = (center.dy - painter.height / 2).clamp(
+      0.0,
+      math.max<double>(0, size.height - painter.height),
+    );
+    painter.paint(canvas, Offset(x, y));
     painter.dispose();
   }
 

@@ -3,6 +3,7 @@ import 'package:papa/components/trail_problems_view.dart';
 import 'package:papa/mocks/progress_mock.dart';
 import 'package:papa/models/problem_progress.dart';
 import 'package:papa/models/trail.dart';
+import 'package:papa/services/progress_calculator.dart';
 import 'package:papa/services/trail_celebrations.dart';
 
 /// Problem with status and, if attempted, last attempt day in Nov 2026.
@@ -297,6 +298,95 @@ void main() {
         ),
         isNull,
       );
+    });
+  });
+
+  group('skill-map categories & home curation', () {
+    test('ProgressCalculator.areaOf resolves all known topics and fallback', () {
+      expect(ProgressCalculator.areaOf('simulation'), 'implementation');
+      expect(ProgressCalculator.areaOf('complete_search'), 'brute_force');
+      expect(ProgressCalculator.areaOf('recursion'), 'brute_force');
+      expect(ProgressCalculator.areaOf('sorting'), 'techniques');
+      expect(ProgressCalculator.areaOf('two_pointers'), 'techniques');
+      expect(ProgressCalculator.areaOf('prefix_sum'), 'techniques');
+      expect(ProgressCalculator.areaOf('greedy'), 'strategy');
+      expect(ProgressCalculator.areaOf('ad_hoc'), 'reasoning');
+      expect(ProgressCalculator.areaOf('other'), 'reasoning');
+      expect(ProgressCalculator.areaOf('unknown_topic'), 'reasoning');
+      expect(ProgressCalculator.areaOf(null), 'reasoning');
+    });
+
+    test('filterProblems filters by skill-map area', () {
+      final rows = [
+        {'id': 1, 'title': 'A', 'topic': 'simulation', 'difficulty': 'easy'},
+        {'id': 2, 'title': 'B', 'topic': 'two_pointers', 'difficulty': 'hard'},
+        {'id': 3, 'title': 'C', 'topic': 'sorting', 'difficulty': 'easy'},
+        {'id': 4, 'title': 'D', 'topic': 'greedy', 'difficulty': 'easy'},
+      ];
+      List<Object?> ids(List<Map<String, dynamic>> list) =>
+          list.map((x) => x['id']).toList();
+
+      expect(ids(filterProblems(rows, area: 'techniques')), [2, 3]);
+      expect(
+        ids(filterProblems(rows, area: 'techniques', difficulty: 'easy')),
+        [3],
+      );
+      expect(ids(filterProblems(rows, area: 'strategy', query: 'd')), [4]);
+    });
+
+    test('curateHomeProblems separates in-progress plus 5 recommendations', () {
+      final rawProblems = [
+        for (final p in ProgressMock.buildSummary().problems)
+          {
+            'id': p.problemId,
+            'title': p.title,
+            'topic': p.topic,
+            'difficulty': p.difficulty,
+          },
+      ];
+
+      final standard = ProgressMock.buildSummary(scenario: MockScenario.standard);
+      final curated = ProgressCalculator.curateHomeProblems(
+        rawProblems,
+        standard,
+      );
+      final expectedInProgressIds = {
+        for (final p in standard.problems)
+          if (p.status == ProgressStatus.inProgress) p.problemId,
+      };
+      final actualInProgressIds = {
+        for (final p in curated.inProgress) p['id'] as int,
+      };
+      expect(actualInProgressIds, expectedInProgressIds);
+      expect(curated.recommended.length, 5);
+      // Problem 12 is already inProgress in MockScenario.standard so it must not
+      // be duplicated in recommended.
+      expect(actualInProgressIds.contains(12), isTrue);
+      final recIds = {for (final p in curated.recommended) p['id'] as int};
+      expect(recIds.intersection(actualInProgressIds), isEmpty);
+
+      // Fresh student: Primeiros Passos first node (2) is recommended first
+      final fresh = ProgressMock.buildSummary(scenario: MockScenario.newStudent);
+      final freshCurated = ProgressCalculator.curateHomeProblems(
+        rawProblems,
+        fresh,
+      );
+      expect(freshCurated.inProgress, isEmpty);
+      expect(freshCurated.recommended.length, 5);
+      expect(freshCurated.recommended.first['id'], 2);
+
+      // Review fallback when all 18 problems are completed
+      final allDone = ProgressMock.buildSummary(
+        scenario: MockScenario.allCompleted,
+      );
+      final review = ProgressCalculator.curateHomeProblems(rawProblems, allDone);
+      expect(review.inProgress, isEmpty);
+      expect(review.recommended.length, 5);
+
+      // Summary == null (loading/offline fallback)
+      final guest = ProgressCalculator.curateHomeProblems(rawProblems, null);
+      expect(guest.inProgress, isEmpty);
+      expect(guest.recommended.length, 5);
     });
   });
 }

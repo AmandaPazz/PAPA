@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../models/trail.dart';
 import 'progress_style.dart';
-import 'progress_widgets.dart';
 
 /// Color tokens and shared UI helpers for learning trails: orange for primary
 /// highlights and each trail's own color for backgrounds, paths, and badges.
@@ -89,35 +88,6 @@ class TrailTag extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Badge marking beta features (Trails and Logic Lab).
-const betaPill = PillLabel(text: 'Beta', color: ProgressStyle.orange);
-
-/// Section heading [text] paired with the Beta pill badge.
-class BetaTitle extends StatelessWidget {
-  final String text;
-  final double size;
-
-  const BetaTitle(this.text, {super.key, this.size = 18});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            text,
-            overflow: TextOverflow.ellipsis,
-            style: ProgressStyle.title(size),
-          ),
-        ),
-        const SizedBox(width: 8),
-        betaPill,
-      ],
     );
   }
 }

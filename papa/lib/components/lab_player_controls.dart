@@ -32,6 +32,8 @@ class LabPlayerControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compactLandscape = MediaQuery.sizeOf(context).height < 450;
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -45,89 +47,106 @@ class LabPlayerControls extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                container: true,
-                liveRegion: true,
-                child: error == null
-                    ? Text(
-                        status,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: ProgressStyle.strong(12.5, ProgressStyle.body),
-                      )
-                    : Text(
-                        error!,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: ProgressStyle.strong(12.5, ProgressStyle.red),
-                      ),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                compactLandscape ? 4 : 8,
+                16,
+                compactLandscape ? 4 : 8,
               ),
-              const SizedBox(height: 8),
-              Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Speed pills shrink if space is tight; action buttons stay fixed.
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        children: [
-                          for (final v in const [0.5, 1.0, 2.0]) ...[
-                            LabPillButton(
-                              label: '${v == 0.5 ? '0,5' : v.round()}x',
-                              selected: speed == v,
-                              onPressed: () => onSpeed(v),
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: error == null
+                        ? Text(
+                            status,
+                            maxLines: compactLandscape ? 1 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: ProgressStyle.strong(
+                              12.5,
+                              ProgressStyle.body,
                             ),
-                            const SizedBox(width: 4),
-                          ],
-                        ],
-                      ),
-                    ),
+                          )
+                        : Text(
+                            error!,
+                            maxLines: compactLandscape ? 1 : 3,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: ProgressStyle.strong(
+                              12.5,
+                              ProgressStyle.red,
+                            ),
+                          ),
                   ),
-                  const SizedBox(width: 8),
-                  LabIconButton(
-                    icon: Icons.replay_rounded,
-                    tooltip: 'Reiniciar',
-                    onPressed: onReset,
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: onPlay,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: TrailStyle.accent,
-                        shape: const CircleBorder(),
-                        padding: EdgeInsets.zero,
+                  SizedBox(height: compactLandscape ? 4 : 8),
+                  Row(
+                    children: [
+                      // Speed pills shrink if space is tight; action buttons stay fixed.
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            children: [
+                              for (final v in const [0.5, 1.0, 2.0]) ...[
+                                LabPillButton(
+                                  label: '${v == 0.5 ? '0,5' : v.round()}x',
+                                  selected: speed == v,
+                                  onPressed: () => onSpeed(v),
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
-                      child: Icon(
-                        playing
-                            ? Icons.pause_rounded
-                            : finished
-                            ? Icons.replay_rounded
-                            : Icons.play_arrow_rounded,
-                        size: 30,
-                        semanticLabel: playing ? 'Pausar' : 'Tocar',
+                      const SizedBox(width: 8),
+                      LabIconButton(
+                        icon: Icons.replay_rounded,
+                        tooltip: 'Reiniciar',
+                        onPressed: onReset,
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  LabIconButton(
-                    icon: Icons.skip_next_rounded,
-                    tooltip: 'Próximo passo',
-                    onPressed: onStep,
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: FilledButton(
+                          onPressed: onPlay,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: TrailStyle.accent,
+                            shape: const CircleBorder(),
+                            padding: EdgeInsets.zero,
+                          ),
+                          child: Icon(
+                            playing
+                                ? Icons.pause_rounded
+                                : finished
+                                ? Icons.replay_rounded
+                                : Icons.play_arrow_rounded,
+                            size: 30,
+                            semanticLabel: playing ? 'Pausar' : 'Tocar',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      LabIconButton(
+                        icon: Icons.skip_next_rounded,
+                        tooltip: 'Próximo passo',
+                        onPressed: onStep,
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

@@ -300,7 +300,10 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: BetaTitle(widget.optimal ? 'Solução ótima' : 'Oficina'),
+        title: Text(
+          widget.optimal ? 'Solução ótima' : 'Oficina',
+          style: ProgressStyle.title(18),
+        ),
         actions: [
           if (!widget.optimal)
             IconButton(
@@ -329,92 +332,100 @@ class _LabProgramScreenState extends State<LabProgramScreen> {
         onReset: _hasRun ? _reset : null,
         onSpeed: _setSpeed,
       ),
-      body: Stack(
-        children: [
-          ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Stack(
             children: [
-              if (widget.optimal)
-                _OptimalCard(
-                  challenge: _challenge,
-                  measurements: _optimalMeasurements,
-                )
-              else ...[
-                _ChallengeHeader(problem: widget.problem),
-                const SizedBox(height: 14),
-                LabGoalCard(
-                  challenge: _challenge,
-                  steps: extractLogicSteps(widget.problem.logic),
-                  hintsShown: _stats.hints,
-                  onHint: _revealHint,
-                  onSolution: _viewOptimalSolution,
-                ),
-              ],
-              const SizedBox(height: 18),
-              Text('Estruturas (exemplo)', style: ProgressStyle.title(16)),
-              const SizedBox(height: 8),
-              LabMachineView(
-                machine: m,
-                variables: widget.optimal ? null : _programController,
-              ),
-              const SizedBox(height: 18),
-              Text(
-                widget.optimal ? 'Algoritmo ótimo' : 'Seu algoritmo',
-                style: ProgressStyle.title(16),
-              ),
-              const SizedBox(height: 8),
-              // Debug-only: tree-shaken in release builds because kDebugMode is false.
-              if (kDebugMode) LabDevTools(controller: _programController),
-              LabCard(
-                padding: const EdgeInsets.fromLTRB(10, 10, 6, 6),
-                child: LabProgramEditor(
-                  controller: _programController,
-                  running: _hasRun ? m.currentBlock : null,
-                  error: errorBlockId,
-                ),
-              ),
-              if (!widget.optimal) ...[
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _isAnalyzing || _programController.program.isEmpty
-                      ? null
-                      : _analyze,
-                  icon: _isAnalyzing
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.fact_check_rounded),
-                  label: Text(
-                    _isAnalyzing ? 'Analisando...' : 'Analisar meu algoritmo',
+              ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                children: [
+                  if (widget.optimal)
+                    _OptimalCard(
+                      challenge: _challenge,
+                      measurements: _optimalMeasurements,
+                    )
+                  else ...[
+                    _ChallengeHeader(problem: widget.problem),
+                    const SizedBox(height: 14),
+                    LabGoalCard(
+                      challenge: _challenge,
+                      steps: extractLogicSteps(widget.problem.logic),
+                      hintsShown: _stats.hints,
+                      onHint: _revealHint,
+                      onSolution: _viewOptimalSolution,
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  Text('Estruturas (exemplo)', style: ProgressStyle.title(16)),
+                  const SizedBox(height: 8),
+                  LabMachineView(
+                    machine: m,
+                    variables: widget.optimal ? null : _programController,
                   ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: ProgressStyle.blue,
-                    minimumSize: const Size(48, 52),
-                    textStyle: ProgressStyle.title(15, Colors.white),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                  const SizedBox(height: 18),
+                  Text(
+                    widget.optimal ? 'Algoritmo ótimo' : 'Seu algoritmo',
+                    style: ProgressStyle.title(16),
+                  ),
+                  const SizedBox(height: 8),
+                  // Debug-only: tree-shaken in release builds because kDebugMode is false.
+                  if (kDebugMode) LabDevTools(controller: _programController),
+                  LabCard(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 6, 6),
+                    child: LabProgramEditor(
+                      controller: _programController,
+                      running: _hasRun ? m.currentBlock : null,
+                      error: errorBlockId,
                     ),
                   ),
-                ),
-                if (_verdict case final v?) ...[
-                  const SizedBox(height: 14),
-                  LabVerdictCard(verdict: v, challenge: _challenge),
+                  if (!widget.optimal) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed:
+                          _isAnalyzing || _programController.program.isEmpty
+                          ? null
+                          : _analyze,
+                      icon: _isAnalyzing
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.fact_check_rounded),
+                      label: Text(
+                        _isAnalyzing
+                            ? 'Analisando...'
+                            : 'Analisar meu algoritmo',
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: ProgressStyle.blue,
+                        minimumSize: const Size(48, 52),
+                        textStyle: ProgressStyle.title(15, Colors.white),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                    if (_verdict case final v?) ...[
+                      const SizedBox(height: 14),
+                      LabVerdictCard(verdict: v, challenge: _challenge),
+                    ],
+                  ],
                 ],
-              ],
+              ),
+              if (_showConfetti)
+                Positioned.fill(
+                  child: ConfettiBurst(
+                    preset: ConfettiPreset.cannons,
+                    onEnd: () => setState(() => _showConfetti = false),
+                  ),
+                ),
             ],
           ),
-          if (_showConfetti)
-            Positioned.fill(
-              child: ConfettiBurst(
-                preset: ConfettiPreset.cannons,
-                onEnd: () => setState(() => _showConfetti = false),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -489,6 +500,7 @@ class _OptimalCard extends StatelessWidget {
               Expanded(
                 child: Text('Complexidade', style: ProgressStyle.title(16)),
               ),
+              const SizedBox(width: 8),
               TrailTag(
                 text: bigO(challenge.optimalExponent),
                 color: LabChartColors.optimal,

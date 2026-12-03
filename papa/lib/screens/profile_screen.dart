@@ -201,7 +201,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                     if (profile.email.isNotEmpty) ...[
                       const SizedBox(height: 2),
-                      Text(profile.email, style: ProgressStyle.text(12.5)),
+                      Text(
+                        profile.email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ProgressStyle.text(12.5),
+                      ),
                     ],
                     const SizedBox(height: 8),
                     Container(
@@ -251,11 +256,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ) {
       return Column(
         children: [
-          CountUp(
-            value: value,
-            trigger: summary,
-            format: format,
-            style: ProgressStyle.title(16, color),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: CountUp(
+              value: value,
+              trigger: summary,
+              format: format,
+              style: ProgressStyle.title(16, color),
+            ),
           ),
           const SizedBox(height: 2),
           Text(

@@ -1,35 +1,46 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Development shortcut: signs in using the `.env` test account
-/// (`TEST_EMAIL` and `TEST_PASSWORD`). Only rendered inside `if (kDebugMode)`
-/// on the login screen, so it is omitted from release builds and hidden when
-/// either key is missing.
+/// Development shortcut: signs in using compile-time `--dart-define`
+/// credentials (`TEST_EMAIL` and `TEST_PASSWORD`), e.g. passed via
+/// `--dart-define-from-file=dev.json` during local debug runs.
+///
+/// Only rendered inside `if (kDebugMode)` on the login screen, so it is omitted
+/// from release builds and hidden whenever either credential is empty. Test
+/// overrides ([testEmail] / [testPassword]) allow widget tests to supply mock
+/// credentials without bundling anything into app assets.
 ///
 /// Outlined in gray with a "DEV" badge so it is never confused with the
 /// primary blue "Entrar" button.
 class DevLoginButton extends StatelessWidget {
-  /// Invoked with the email and password read from `.env`.
+  static const String _envEmail = String.fromEnvironment('TEST_EMAIL');
+  static const String _envPassword = String.fromEnvironment('TEST_PASSWORD');
+
+  /// Invoked with the configured test email and password.
   final void Function(String email, String password) onLogin;
 
   /// Disables the button while a sign-in request is in progress.
   final bool enabled;
 
-  const DevLoginButton({super.key, required this.onLogin, this.enabled = true});
+  /// Optional test overrides used in widget tests instead of `--dart-define`.
+  final String? testEmail;
+  final String? testPassword;
+
+  const DevLoginButton({
+    super.key,
+    required this.onLogin,
+    this.enabled = true,
+    this.testEmail,
+    this.testPassword,
+  });
 
   static const _mutedGray = Color(0xFF64748B);
 
   @override
   Widget build(BuildContext context) {
-    final email = dotenv.isInitialized ? dotenv.maybeGet('TEST_EMAIL') : null;
-    final password = dotenv.isInitialized
-        ? dotenv.maybeGet('TEST_PASSWORD')
-        : null;
-    if (email == null ||
-        email.isEmpty ||
-        password == null ||
-        password.isEmpty) {
+    final email = testEmail ?? _envEmail;
+    final password = testPassword ?? _envPassword;
+    if (email.isEmpty || password.isEmpty) {
       return const SizedBox.shrink();
     }
 

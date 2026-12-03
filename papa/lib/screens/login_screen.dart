@@ -22,11 +22,18 @@ class LoginScreen extends StatefulWidget {
   /// Optional callback invoked when the user taps "Cadastre-se".
   final VoidCallback? onSignUpTap;
 
+  /// Optional test credentials injected in debug/widget tests instead of
+  /// reading `--dart-define`.
+  final String? debugTestEmail;
+  final String? debugTestPassword;
+
   const LoginScreen({
     super.key,
     this.onLoginSubmit,
     this.onForgotPasswordTap,
     this.onSignUpTap,
+    this.debugTestEmail,
+    this.debugTestPassword,
   });
 
   @override
@@ -273,11 +280,13 @@ class _LoginScreenState extends State<LoginScreen>
                   horizontal: 24,
                   vertical: 24,
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: math.max(0.0, constraints.maxHeight - 48),
-                  ),
-                  child: IntrinsicHeight(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(0.0, constraints.maxHeight - 48),
+                      maxWidth: 480,
+                    ),
+                    child: IntrinsicHeight(
                     child: FadeTransition(
                       opacity: _fadeAnimation,
                       child: SlideTransition(
@@ -396,6 +405,8 @@ class _LoginScreenState extends State<LoginScreen>
                                   child: DevLoginButton(
                                     enabled: !_isSubmitting,
                                     onLogin: _signInWithTestAccount,
+                                    testEmail: widget.debugTestEmail,
+                                    testPassword: widget.debugTestPassword,
                                   ),
                                 ),
                               const SizedBox(height: 28),
@@ -406,6 +417,7 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                       ),
                     ),
+                  ),
                   ),
                 ),
               );
@@ -559,8 +571,9 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildSignUpFooter() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
           'Ainda não tem conta? ',
@@ -676,6 +689,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(

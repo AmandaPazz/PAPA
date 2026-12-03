@@ -91,6 +91,11 @@ class LabVariablesView extends StatelessWidget {
                   IconButton(
                     tooltip: 'Remover ${v.name}',
                     visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
                     color: ProgressStyle.muted,
                     onPressed: () {
                       block.entries.remove(v);
@@ -133,7 +138,7 @@ class _VariableValueBadge extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minWidth: 56),
+          constraints: const BoxConstraints(minWidth: 48, maxWidth: 96),
           margin: const EdgeInsets.symmetric(horizontal: 6),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
@@ -148,7 +153,10 @@ class _VariableValueBadge extends StatelessWidget {
             curve: Curves.easeOutBack,
             builder: (_, scale, child) =>
                 Transform.scale(scale: scale, child: child),
-            child: Text('$value', style: ProgressStyle.title(17)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('$value', style: ProgressStyle.title(17)),
+            ),
           ),
         ),
       ),

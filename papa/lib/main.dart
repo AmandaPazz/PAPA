@@ -106,7 +106,7 @@ class _PapaAppState extends State<PapaApp> {
     return MaterialApp(
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'Projeto Papa',
+      title: 'PAPA',
       home: widget.initialScreen,
     );
   }

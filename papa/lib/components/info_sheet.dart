@@ -49,6 +49,7 @@ class InfoButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: 'Entenda: $title',
+      visualDensity: VisualDensity.compact,
       onPressed: () => showInfoSheet(context, title, paragraphs),
       icon: const Icon(
         Icons.info_outline_rounded,

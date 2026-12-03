@@ -213,14 +213,15 @@ class ProgressOverviewTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 2,
           children: [
-            Flexible(
-              child: Text(
-                '${d.label} (${d.completed}/${d.total})',
-                style: ProgressStyle.strong(13, color),
-              ),
+            Text(
+              '${d.label} (${d.completed}/${d.total})',
+              style: ProgressStyle.strong(13, color),
             ),
             Text(
               hasScores ? 'Média ${formatScore(d.averageScore)}' : 'Sem notas',

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:papa/screens/login_screen.dart';
@@ -18,10 +17,10 @@ void main() {
   });
 
   Future<(String, String)?> openAndSubmit(
-    WidgetTester tester,
-    String env,
-  ) async {
-    dotenv.loadFromString(envString: env, isOptional: true);
+    WidgetTester tester, {
+    String? email,
+    String? password,
+  }) async {
     // Wide viewport because the test font is wider than the app font.
     tester.view.physicalSize = const Size(800, 1000);
     tester.view.devicePixelRatio = 1;
@@ -30,8 +29,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: LoginScreen(
-          onLoginSubmit: (email, password) async {
-            submitted = (email, password);
+          debugTestEmail: email,
+          debugTestPassword: password,
+          onLoginSubmit: (submittedEmail, submittedPassword) async {
+            submitted = (submittedEmail, submittedPassword);
             return 'stopped here'; // prevents navigation
           },
         ),
@@ -46,22 +47,26 @@ void main() {
     return submitted;
   }
 
-  testWidgets('test account: fills and submits credentials from .env', (
+  testWidgets('test account: fills and submits debug credentials', (
     tester,
   ) async {
     // Dummy credentials for test only.
     final submitted = await openAndSubmit(
       tester,
-      'TEST_EMAIL=aluno@exemplo.com\nTEST_PASSWORD=senha-de-teste',
+      email: 'aluno@exemplo.com',
+      password: 'senha-de-teste',
     );
     expect(submitted, ('aluno@exemplo.com', 'senha-de-teste'));
     expect(find.text('aluno@exemplo.com'), findsOneWidget);
   });
 
-  testWidgets('test account: hidden when keys are missing from .env', (
+  testWidgets('test account: hidden when password is empty', (
     tester,
   ) async {
-    expect(await openAndSubmit(tester, 'TEST_EMAIL=aluno@exemplo.com'), isNull);
+    expect(
+      await openAndSubmit(tester, email: 'aluno@exemplo.com', password: ''),
+      isNull,
+    );
     expect(find.text('Entrar com conta de teste'), findsNothing);
   });
 }

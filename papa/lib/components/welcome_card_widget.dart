@@ -19,6 +19,10 @@ class WelcomeCardWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool compactWidth = MediaQuery.sizeOf(context).width < 340;
+    final double robotWidth = compactWidth ? 80 : 96;
+    final double robotHeight = compactWidth ? 94 : 112;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 20, 14, 20),
       decoration: BoxDecoration(
@@ -28,7 +32,6 @@ class WelcomeCardWidget extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            flex: 6,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -76,15 +79,11 @@ class WelcomeCardWidget extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           // Animated vector robot mascot (waves, blinks, and thinks)
-          const Expanded(
-            flex: 4,
-            child: Center(
-              child: _WelcomeRobotIllustration(
-                width: 96,
-                height: 112,
-              ),
-            ),
+          _WelcomeRobotIllustration(
+            width: robotWidth,
+            height: robotHeight,
           ),
         ],
       ),

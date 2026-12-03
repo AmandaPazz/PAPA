@@ -37,6 +37,7 @@ class LabTableView extends StatelessWidget {
     String text, {
     required bool isHeader,
     required String title,
+    required double colWidth,
     required void Function(String) save,
   }) {
     return Semantics(
@@ -47,7 +48,7 @@ class LabTableView extends StatelessWidget {
       child: InkWell(
         onTap: readOnly ? null : () => _editCell(context, title, text, save),
         child: Container(
-          width: _columnWidth,
+          width: colWidth,
           constraints: const BoxConstraints(minHeight: 40),
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
@@ -66,6 +67,10 @@ class LabTableView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textScale =
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4).scale(1);
+    final colWidth = _columnWidth * textScale;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -74,7 +79,7 @@ class LabTableView extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: Table(
-              defaultColumnWidth: const FixedColumnWidth(_columnWidth),
+              defaultColumnWidth: FixedColumnWidth(colWidth),
               defaultVerticalAlignment:
                   TableCellVerticalAlignment.intrinsicHeight,
               border: TableBorder.all(color: ProgressStyle.border),
@@ -86,6 +91,7 @@ class LabTableView extends StatelessWidget {
                         context,
                         h,
                         isHeader: true,
+                        colWidth: colWidth,
                         title: 'Cabeçalho da coluna ${c + 1}',
                         save: (v) => block.headers[c] = v,
                       ),
@@ -99,6 +105,7 @@ class LabTableView extends StatelessWidget {
                           context,
                           v,
                           isHeader: false,
+                          colWidth: colWidth,
                           title: '${block.headers[c]}, linha ${r + 1}',
                           save: (nextValue) => row[c] = nextValue,
                         ),

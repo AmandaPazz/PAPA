@@ -431,42 +431,45 @@ Future<void> _showCelebrationDialog(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const _JumpingRobot(),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: ProgressStyle.title(22),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: ProgressStyle.text(14, ProgressStyle.body),
-              ),
-              if (highlight != null)
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const _JumpingRobot(),
+                const SizedBox(height: 8),
                 Text(
-                  highlight,
+                  title,
                   textAlign: TextAlign.center,
-                  style: ProgressStyle.title(14, ProgressStyle.blue),
+                  style: ProgressStyle.title(22),
                 ),
-              if (extra != null) ...[const SizedBox(height: 16), extra],
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(),
-                style: TrailStyle.ctaButton.copyWith(
-                  minimumSize: const WidgetStatePropertyAll(
-                    Size(double.infinity, 52),
+                const SizedBox(height: 6),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: ProgressStyle.text(14, ProgressStyle.body),
+                ),
+                if (highlight != null)
+                  Text(
+                    highlight,
+                    textAlign: TextAlign.center,
+                    style: ProgressStyle.title(14, ProgressStyle.blue),
                   ),
+                if (extra != null) ...[const SizedBox(height: 16), extra],
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TrailStyle.ctaButton.copyWith(
+                    minimumSize: const WidgetStatePropertyAll(
+                      Size(double.infinity, 52),
+                    ),
+                  ),
+                  child: const Text('Vamos lá!'),
                 ),
-                child: const Text('Vamos lá!'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -545,11 +548,12 @@ class _JumpingRobotState extends State<_JumpingRobot>
 
   @override
   Widget build(BuildContext context) {
-    const robot = ExcludeSemantics(
+    final size = MediaQuery.sizeOf(context).height < 500 ? 96.0 : 160.0;
+    final robot = ExcludeSemantics(
       child: Image(
-        image: AssetImage('assets/images/papa_comemorando.png'),
-        width: 160,
-        height: 160,
+        image: const AssetImage('assets/images/papa_comemorando.png'),
+        width: size,
+        height: size,
       ),
     );
     return AnimatedBuilder(

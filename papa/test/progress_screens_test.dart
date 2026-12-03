@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -625,6 +626,44 @@ void main() {
     expect(find.text('7. Fila'), findsOneWidget);
     expect(find.text('Difícil'), findsOneWidget);
     expect(find.text('Guloso'), findsOneWidget);
+  });
+
+  testWidgets('home: Ver todos switches to Problems tab catalog', (
+    tester,
+  ) async {
+    final cachedProblems = [
+      for (final p in ProgressMock.buildSummary().problems)
+        {
+          'id': p.problemId,
+          'title': p.title,
+          'topic': p.topic,
+          'difficulty': p.difficulty,
+          'summary': '',
+          'logic': '1. Passo um\n2. Passo dois',
+        },
+    ];
+    SharedPreferences.setMockInitialValues({
+      'cache_problemas': jsonEncode(cachedProblems),
+    });
+
+    await openScreen(
+      tester,
+      MainScreen(
+        controller: controller,
+        loadProblems: () async => cachedProblems,
+      ),
+      size: const Size(520, 700),
+    );
+    await settleAnimations(tester);
+
+    expect(find.text('Para você hoje'), findsOneWidget);
+    expect(find.text('Ver todos'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Ver todos'));
+    await tester.tap(find.text('Ver todos'));
+    await settleAnimations(tester);
+
+    expect(find.text('Todos os problemas'), findsOneWidget);
   });
 
   // Any layout overflow automatically fails the test.

@@ -212,9 +212,17 @@ class LabComplexityChart extends StatelessWidget {
         children: [
           Text('Operações × tamanho n', style: ProgressStyle.text(11)),
           const SizedBox(height: 12),
-          AspectRatio(
-            aspectRatio: 1.3,
-            child: CustomPaint(painter: _ChartPainter(m)),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
+            child: AspectRatio(
+              aspectRatio: 1.3,
+              child: CustomPaint(
+                painter: _ChartPainter(
+                  m,
+                  MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -285,16 +293,17 @@ class _LegendItem extends StatelessWidget {
 /// Static chart painter (repaints only when curve data changes).
 class _ChartPainter extends CustomPainter {
   final LabChartModel m;
+  final TextScaler textScaler;
 
-  _ChartPainter(this.m);
+  _ChartPainter(this.m, this.textScaler);
 
-  static const _bottomMargin = 20.0;
   static const _topMargin = 8.0;
   static const _samples = 40;
 
-  static TextPainter _layoutLabel(String text) => TextPainter(
+  TextPainter _layoutLabel(String text) => TextPainter(
     text: TextSpan(text: text, style: ProgressStyle.text(10)),
     textDirection: TextDirection.ltr,
+    textScaler: textScaler,
   )..layout();
 
   @override
@@ -302,12 +311,16 @@ class _ChartPainter extends CustomPainter {
     final yLabels = [
       for (final v in m.yTicks) (v, _layoutLabel(formatThousands(v))),
     ];
+    final xSample = _layoutLabel('n = ${m.nMax}');
+    final bottomMargin = xSample.height + 8;
+    xSample.dispose();
+
     final leftMargin = yLabels.last.$2.width + 8;
     final area = Rect.fromLTRB(
       leftMargin,
       _topMargin,
       size.width - 12,
-      size.height - _bottomMargin,
+      size.height - bottomMargin,
     );
 
     Offset toPoint(num n, num ops) => Offset(
@@ -324,13 +337,16 @@ class _ChartPainter extends CustomPainter {
       tp.paint(canvas, Offset(area.left - 6 - tp.width, y - tp.height / 2));
       tp.dispose();
     }
-    for (final n in m.xTicks) {
+    final visibleXTicks = area.width < 220 && m.xTicks.length > 3
+        ? [m.xTicks.first, m.xTicks[m.xTicks.length ~/ 2], m.xTicks.last]
+        : m.xTicks;
+    for (final n in visibleXTicks) {
       final tp = _layoutLabel(n == m.nMax ? 'n = $n' : '$n');
       final x = toPoint(n, 0).dx - tp.width / 2;
       tp.paint(
         canvas,
         Offset(
-          x.clamp(area.left - 6, size.width - tp.width),
+          x.clamp(area.left - 6, math.max(area.left - 6, size.width - tp.width)),
           area.bottom + 5,
         ),
       );
@@ -413,17 +429,24 @@ class _ChartPainter extends CustomPainter {
         style: ProgressStyle.strong(9.5, color),
       ),
       textDirection: TextDirection.ltr,
+      textScaler: textScaler,
     )..layout();
-    // Place to the right of the arrow if it fits, otherwise to the left.
-    final x = edge.dx + 8 + tp.width <= area.right
+    // Place to the right of the arrow if it fits, otherwise to the left,
+    // staying inside the chart plot bounds.
+    final rawX = edge.dx + 8 + tp.width <= area.right
         ? edge.dx + 8
         : edge.dx - 8 - tp.width;
+    final x = rawX.clamp(
+      area.left + 2,
+      math.max<double>(area.left + 2, area.right - tp.width),
+    );
     tp.paint(canvas, Offset(x, edge.dy + 2 + order * (tp.height + 2)));
     tp.dispose();
   }
 
   @override
   bool shouldRepaint(_ChartPainter old) =>
+      old.textScaler != textScaler ||
       old.m.curves.length != m.curves.length ||
       [
         for (final (i, c) in m.curves.indexed)

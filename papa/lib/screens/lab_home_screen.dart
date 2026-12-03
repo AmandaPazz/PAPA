@@ -74,7 +74,7 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: const BetaTitle('Oficina'),
+        title: Text('Oficina', style: ProgressStyle.title(18)),
       ),
       body: FutureBuilder<List<LabProblem>>(
         future: _problems,
@@ -101,53 +101,57 @@ class _LabHomeScreenState extends State<LabHomeScreen> {
           final others = allProblems.where(
             (p) => !labChallengeIds.contains(p.id),
           );
-          return ListView(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              16,
-              20,
-              24 + MediaQuery.paddingOf(context).bottom,
-            ),
-            children: [
-              Text(
-                'Monte vetores, tabelas e grades para entender cada problema.',
-                style: ProgressStyle.text(13.5, ProgressStyle.body),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Funcionalidade em teste: seu progresso aqui fica salvo só '
-                'neste aparelho.',
-                style: ProgressStyle.text(12, ProgressStyle.muted),
-              ),
-              const SizedBox(height: 18),
-              Text('Desafios na Oficina', style: ProgressStyle.title(17)),
-              const SizedBox(height: 10),
-              for (final p in challenges)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: FutureBuilder<Map<int, LabChallengeStats>>(
-                    future: _statuses,
-                    builder: (_, s) => _ProblemRow(
-                      problem: p,
-                      status: LabChallengeStatus.of(
-                        s.data?[p.id] ?? const LabChallengeStats(),
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  Text(
+                    'Monte vetores, tabelas e grades para entender cada problema.',
+                    style: ProgressStyle.text(13.5, ProgressStyle.body),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Seu progresso na Oficina fica salvo localmente neste aparelho.',
+                    style: ProgressStyle.text(12, ProgressStyle.muted),
+                  ),
+                  const SizedBox(height: 18),
+                  Text('Desafios na Oficina', style: ProgressStyle.title(17)),
+                  const SizedBox(height: 10),
+                  for (final p in challenges)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: FutureBuilder<Map<int, LabChallengeStats>>(
+                        future: _statuses,
+                        builder: (_, s) => _ProblemRow(
+                          problem: p,
+                          status: LabChallengeStatus.of(
+                            s.data?[p.id] ?? const LabChallengeStats(),
+                          ),
+                          onTap: () => _openProblem(p),
+                        ),
                       ),
-                      onTap: () => _openProblem(p),
                     ),
-                  ),
-                ),
-              const SizedBox(height: 10),
-              Text('Oficina livre', style: ProgressStyle.title(17)),
-              const SizedBox(height: 10),
-              for (final p in others)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _ProblemRow(
-                    problem: p,
-                    onTap: () => _openProblem(p),
-                  ),
-                ),
-            ],
+                  const SizedBox(height: 10),
+                  Text('Oficina livre', style: ProgressStyle.title(17)),
+                  const SizedBox(height: 10),
+                  for (final p in others)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _ProblemRow(
+                        problem: p,
+                        onTap: () => _openProblem(p),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           );
         },
       ),

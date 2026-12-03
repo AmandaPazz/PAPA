@@ -109,27 +109,35 @@ class _TrailsLoaderState extends State<TrailsLoader> {
         }
         final signedOut = _controller.isSignedOut;
         return Container(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
           decoration: BoxDecoration(
             color: ProgressStyle.neutral,
             borderRadius: BorderRadius.circular(18),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.route_rounded, color: ProgressStyle.muted),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  signedOut
-                      ? 'Entre na sua conta para seguir as trilhas.'
-                      : 'Não foi possível carregar suas trilhas.',
-                  style: ProgressStyle.text(13, ProgressStyle.dark),
-                ),
+              Row(
+                children: [
+                  const Icon(Icons.route_rounded, color: ProgressStyle.muted),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      signedOut
+                          ? 'Entre na sua conta para seguir as trilhas.'
+                          : 'Não foi possível carregar suas trilhas.',
+                      style: ProgressStyle.text(13, ProgressStyle.dark),
+                    ),
+                  ),
+                ],
               ),
               if (!signedOut)
-                TextButton(
-                  onPressed: _controller.refresh,
-                  child: const Text('Tentar de novo'),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _controller.refresh,
+                    child: const Text('Tentar de novo'),
+                  ),
                 ),
             ],
           ),
@@ -384,19 +392,11 @@ class _HighlightedTrailCard extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: TrailTag(
-                                    text: badgeLabel,
-                                    color: progress.completed == 0
-                                        ? trail.color
-                                        : TrailStyle.accent,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                betaPill,
-                              ],
+                            TrailTag(
+                              text: badgeLabel,
+                              color: progress.completed == 0
+                                  ? trail.color
+                                  : TrailStyle.accent,
                             ),
                             const SizedBox(height: 8),
                             Text(trail.name, style: ProgressStyle.title(20)),
@@ -467,7 +467,10 @@ class _AllCompletedCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const BetaTitle('Você concluiu todas as trilhas!'),
+          Text(
+            'Você concluiu todas as trilhas!',
+            style: ProgressStyle.title(18),
+          ),
           const SizedBox(height: 4),
           Text(
             'Continue treinando com os problemas da lista.',

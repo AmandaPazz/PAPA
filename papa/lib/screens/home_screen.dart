@@ -8,6 +8,7 @@ import '../components/header_widget.dart';
 import '../components/home_loading_view.dart';
 import '../components/problem_card_widget.dart';
 import '../components/progress_card_widget.dart';
+import '../components/progress_style.dart';
 import '../components/section_title_widget.dart';
 import '../components/trail_cards.dart';
 import '../components/welcome_card_widget.dart';
@@ -15,14 +16,21 @@ import '../controllers/progress_controller.dart';
 import '../controllers/trail_progress.dart';
 import '../models/problem_progress.dart';
 import '../services/auth_service.dart';
+import '../services/progress_calculator.dart';
 import 'login_screen.dart';
 import 'problem_detail_screen.dart';
+import 'problems_screen.dart';
 import 'progress_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final ProgressController? progressController;
+  final VoidCallback? onOpenProblems;
 
-  const HomeScreen({super.key, this.progressController});
+  const HomeScreen({
+    super.key,
+    this.progressController,
+    this.onOpenProblems,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -107,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         backgroundColor: Colors.white,
         title: const Text('Sair da conta?'),
         content: const Text(
@@ -195,24 +204,50 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Maps raw database topic keys to localized Portuguese labels
-  String _formatTopic(String? rawTopic) {
-    if (rawTopic == null || rawTopic.trim().isEmpty) {
-      return 'Lógica Geral';
+  void _openProblemsCatalog() {
+    if (widget.onOpenProblems != null) {
+      widget.onOpenProblems!();
+      return;
     }
-    const topicMap = {
-      'simulation': 'Simulação passo a passo',
-      'sorting': 'Ordenação de dados',
-      'complete_search': 'Busca completa',
-      'two_pointers': 'Dois ponteiros',
-      'prefix_sum': 'Soma de prefixos',
-      'ad_hoc': 'Geometria básica e áreas',
-      'greedy': 'Estratégia gulosa',
-      'recursion': 'Recursão',
-      'other': 'Raciocínio lógico',
-    };
-    final key = rawTopic.trim().toLowerCase();
-    return topicMap[key] ?? rawTopic;
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ProblemsScreen()));
+  }
+
+  Widget _buildCuratedProblemCard(
+    Map<String, dynamic> problem, {
+    bool inProgress = false,
+  }) {
+    final int? problemId = (problem['id'] as num?)?.toInt();
+    final title = (problem['title'] ?? 'Sem título').toString();
+    final tagStyle = _difficultyTagStyle(problem['difficulty']?.toString());
+    final areaKey = ProgressCalculator.areaOf(problem['topic']?.toString());
+    final categoryLabel = ProgressStyle.areaLabel(areaKey);
+    final stepCount = _countLogicSteps(problem['logic']?.toString());
+    final subtitle = inProgress
+        ? 'Em andamento • $categoryLabel • $stepCount etapas'
+        : '$categoryLabel • $stepCount etapas';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12.0),
+      child: ProblemCardWidget(
+        status: tagStyle.label,
+        statusColor: tagStyle.textColor,
+        statusBgColor: tagStyle.bgColor,
+        title: problemId != null ? '$problemId. $title' : title,
+        description: subtitle,
+        onTap: () {
+          if (problemId != null) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ProblemDetailScreen(problemId: problemId),
+              ),
+            );
+          }
+        },
+      ),
+    );
   }
 
   // Counts non-empty lines in the `logic` column to display step count
@@ -241,7 +276,10 @@ class _HomeScreenState extends State<HomeScreen> {
             20,
             16 + MediaQuery.paddingOf(context).bottom,
           ),
-          child: ListenableBuilder(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: ListenableBuilder(
             listenable: Listenable.merge([_progressController, trailProgress]),
             builder: (context, _) {
               if (!_isHomeReady) return const HomeLoadingView();
@@ -292,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   // 2. Welcome card with animated robot mascot
                   WelcomeCardWidget(
                     userName: greetingName,
-                    userSubtitle: 'Vamos destravar\nmais um raciocínio hoje?',
+                    userSubtitle: 'Vamos destravar mais um raciocínio hoje?',
                     buttonText: 'PAPA Bronze',
                   ),
                   const SizedBox(height: 24),
@@ -314,8 +352,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // 4. Available problems section (loaded from Supabase)
-                  const SectionTitleWidget(title: 'Problemas disponíveis'),
+                  // 4. Curated action-focused problems (in-progress + 5 recommendations)
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: SectionTitleWidget(title: 'Para você hoje'),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: _openProblemsCatalog,
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF0047FF),
+                          textStyle: ProgressStyle.strong(
+                            13,
+                            const Color(0xFF0047FF),
+                          ),
+                        ),
+                        child: const Text('Ver todos'),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
 
                   FutureBuilder<List<dynamic>>(
@@ -379,59 +435,86 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       }
 
-                      // State D: Success - render problem cards
-                      return ListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: problems.length,
-                        itemBuilder: (context, index) {
-                          final problem = problems[index];
-                          final int? problemId = (problem['id'] as num?)
-                              ?.toInt();
+                      // State D: Success - render in-progress + up to 5 recommendations
+                      final problemMaps = problems
+                          .whereType<Map>()
+                          .map((e) => Map<String, dynamic>.from(e))
+                          .toList();
+                      final curated = ProgressCalculator.curateHomeProblems(
+                        problemMaps,
+                        summary,
+                        recommendationLimit: 5,
+                      );
 
-                          final title = (problem['title'] ?? 'Sem título')
-                              .toString();
-                          final tagStyle = _difficultyTagStyle(
-                            problem['difficulty']?.toString(),
-                          );
-                          final formattedTopic = _formatTopic(
-                            problem['topic']?.toString(),
-                          );
-                          final stepCount = _countLogicSteps(
-                            problem['logic']?.toString(),
-                          );
-                          final subtitle = '$formattedTopic • $stepCount etapas';
-
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 12.0),
-                            child: ProblemCardWidget(
-                              status: tagStyle.label,
-                              statusColor: tagStyle.textColor,
-                              statusBgColor: tagStyle.bgColor,
-                              title: '${problemId ?? (index + 1)}. $title',
-                              description: subtitle,
-                              onTap: () {
-                                if (problemId != null) {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          ProblemDetailScreen(
-                                            problemId: problemId,
-                                          ),
-                                    ),
-                                  );
-                                }
-                              },
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (curated.inProgress.isNotEmpty) ...[
+                            Text(
+                              'Em andamento (${curated.inProgress.length})',
+                              style: ProgressStyle.strong(
+                                13.5,
+                                const Color(0xFFFF4D00),
+                              ),
                             ),
-                          );
-                        },
+                            const SizedBox(height: 8),
+                            for (final problem in curated.inProgress)
+                              _buildCuratedProblemCard(
+                                problem,
+                                inProgress: true,
+                              ),
+                            if (curated.recommended.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                'Recomendados para você',
+                                style: ProgressStyle.strong(
+                                  13.5,
+                                  const Color(0xFF475569),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                          ],
+                          for (final problem in curated.recommended)
+                            _buildCuratedProblemCard(problem),
+                          const SizedBox(height: 4),
+                          OutlinedButton.icon(
+                            onPressed: _openProblemsCatalog,
+                            icon: const Icon(Icons.grid_view_rounded, size: 18),
+                            label: Text(
+                              'Explorar todos os ${problemMaps.length} problemas por categoria',
+                              textAlign: TextAlign.center,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0047FF),
+                              side: const BorderSide(
+                                color: Color(0xFFDBEAFE),
+                                width: 1.5,
+                              ),
+                              backgroundColor: const Color(0xFFEEF3FF),
+                              minimumSize: const Size.fromHeight(48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              textStyle: ProgressStyle.strong(
+                                13,
+                                const Color(0xFF0047FF),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ],
                       );
                     },
                   ),
                 ],
               );
             },
+          ),
+          ),
           ),
         ),
       ),

@@ -185,13 +185,16 @@ class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
                   opacity: selected ? 1 : 0,
                   duration: duration,
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      textScaler: MediaQuery.textScalerOf(context)
-                          .clamp(maxScaleFactor: 1.3),
-                      style: ProgressStyle.strong(11, color),
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        textScaler: MediaQuery.textScalerOf(context)
+                            .clamp(maxScaleFactor: 1.3),
+                        style: ProgressStyle.strong(11, color),
+                      ),
                     ),
                   ),
                 ),

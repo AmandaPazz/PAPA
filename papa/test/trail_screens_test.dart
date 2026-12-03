@@ -432,6 +432,39 @@ void main() {
     expect(find.text('Dificuldade'), findsOneWidget);
   });
 
+  testWidgets('problems: skill-map category chips filter and group catalog', (
+    tester,
+  ) async {
+    await controller.load();
+    await openScreen(tester, buildProblemsView());
+    await settleAnimations(tester);
+
+    // Category chips appear above the filter chips
+    expect(find.text('Todos'), findsOneWidget);
+    final areaChip = find.text('Análise de Casos').first;
+    await tester.ensureVisible(areaChip);
+    await tester.tap(areaChip);
+    await settleAnimations(tester);
+
+    // Filtered subset belongs strictly to techniques topics
+    expect(find.text('18 problemas'), findsNothing);
+    expect(find.textContaining('de 18 problemas'), findsOneWidget);
+
+    // Tópico filter options are scoped to selected category
+    await tester.tap(find.text('Tópico'));
+    await tester.pumpAndSettle();
+    expect(find.text('Guloso'), findsNothing);
+    await tester.tap(find.text('Todos').last);
+    await tester.pumpAndSettle();
+
+    // Tapping Todos chip restores all 18 problems
+    final allChip = find.text('Todos').first;
+    await tester.ensureVisible(allChip);
+    await tester.tap(allChip);
+    await settleAnimations(tester);
+    expect(find.text('18 problemas'), findsOneWidget);
+  });
+
   testWidgets('current node pulse pauses off-screen and resumes on-screen', (
     tester,
   ) async {

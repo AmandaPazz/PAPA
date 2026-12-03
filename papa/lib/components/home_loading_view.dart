@@ -54,7 +54,7 @@ class HomeLoadingView extends StatelessWidget {
 
             // Welcome card: loading message and robot head
             Container(
-              height: 128,
+              constraints: const BoxConstraints(minHeight: 128),
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
               decoration: BoxDecoration(
                 color: _blockColor,
@@ -86,6 +86,7 @@ class HomeLoadingView extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 12),
                   // Crop to the robot's head only
                   SizedBox(
                     width: 70,
